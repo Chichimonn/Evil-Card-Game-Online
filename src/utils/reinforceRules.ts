@@ -50,12 +50,8 @@ export function unitMatchesRequirement(unit: BattlefieldUnit, reqString: string)
   // Asterisk '*' or 'any' wildcard allows promoting ANY unit (e.g. Frenzied Burster)
   if (token === '*' || token === 'any' || token === 'all') return true;
 
-  const name = unit.card.name.toLowerCase();
-  const id = unit.card.id.toLowerCase();
-  const type = unit.card.type ? unit.card.type.toLowerCase() : '';
-  const hasClassTag = unit.card.classTags?.some((t) => t.toLowerCase() === token);
-
-  return name.includes(token) || id.includes(token) || type.includes(token) || !!hasClassTag;
+  // A word of its name: its classes are words of its name (e.g. "Knight"), and a requirement may name a unit (e.g. "Cook")
+  return nameHasWord(unit.card, reqString);
 }
 
 /**
@@ -160,6 +156,7 @@ export function getValidPromoteTargets(
 }
 
 import { getSurroundingHexes } from './hexGridMath';
+import { nameHasWord } from './unitClasses';
 
 // Find if player has all required materials in play for a Fusion card
 export interface FusionCombination {

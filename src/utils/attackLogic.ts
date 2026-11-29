@@ -209,7 +209,9 @@ function getStraightLineTilesBetween(fromHex: string, toHex: string): string[] |
  *   'target.attackedBySelfThisTurn' (this unit already attacked it this turn, e.g. Lock, Lock-On),
  *   'target.firstUnitInStraightLine' (it is in a straight line from this unit with nothing between, e.g. Barrel),
  *   'target.inMeleeRange' (on a tile surrounding this unit, e.g. Stock),
- *   'target.inDirectionLastMoved' (the direction this unit last moved this turn, e.g. Azure-Hot Point).
+ *   'target.inDirectionLastMoved' (the direction this unit last moved this turn, e.g. Azure-Hot Point),
+ *   'target.hasDamage' (it already has damage on it, e.g. Searing Squeeze),
+ *   'target.onScorchedTile' (it stands on a scorched tile, e.g. Searing Squeeze).
  */
 function targetConditionHolds(
   cond: unknown,
@@ -221,6 +223,8 @@ function targetConditionHolds(
   if (/^target\.hasStatus:/.test(cond)) return Boolean(target.statuses?.includes(cond.split(':')[1]));
   if (cond === 'target.hasArmour') return target.armour > 0;
   if (cond === 'target.noArmour') return target.armour <= 0;
+  if (cond === 'target.hasDamage') return target.damageCounters > 0;
+  if (cond === 'target.onScorchedTile') return isTargetOnScorchedTile(target, options);
   if (!attacker) return false;
   const units = options?.unitsOnBoard || getCurrentUnitsOnBoard();
   const targetHex = options?.targetHex || target.hexId;

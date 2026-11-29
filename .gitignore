@@ -6,3 +6,6 @@ dist/
 .env
 .env.local
 .env.*.local
+
+# Card art prepared with its halo when the game is built or the dev server starts (see vite.config.ts)
+public/assets/art-haloed/

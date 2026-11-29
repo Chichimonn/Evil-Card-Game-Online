@@ -136,6 +136,9 @@ const isSharpEnough = (face: CachedCardFace): boolean => (face.pixelRatio ?? 2) 
 
 // ---- Loading and drawing ----
 
+// How saved card faces are encoded (WebP quality, 0 to 1): high, so the text stays crisp
+const FACE_WEBP_QUALITY = 0.95;
+
 // How long to wait on any one file before going on without it
 const FILE_TIMEOUT_MS = 60000;
 
@@ -190,19 +193,44 @@ function getDefaultStyles(el: Element): Record<string, string> {
   return styles;
 }
 
-// Adds the style properties this face uses (any not at the browser's default on one of its elements)
+// The kinds of element already read (see addNeededStyleProperties)
+const scannedElementKinds = new Set<string>();
+
+/**
+ * Adds the style properties this face uses (any not at the browser's default on one of its elements). Reading every
+ * computed style of every element was a good part of each face's drawing time, and faces are mostly made of the same
+ * kinds of element, so each kind is read once: an element is the same kind as one read before when it has the same tag,
+ * classes, attribute names and inline style properties, inside the same kind of parent (all the way up to the face), so
+ * it uses the same properties (only their values differ from card to card).
+ */
 function addNeededStyleProperties(face: HTMLElement) {
-  for (const el of [face, ...Array.from(face.querySelectorAll('*'))]) {
-    const computed = getComputedStyle(el);
-    const defaults = getDefaultStyles(el);
-    for (let i = 0; i < computed.length; i++) {
-      const name = computed[i];
-      // (Tailwind's variables are already worked into the computed values)
-      if (neededStyleSet.has(name) || name.startsWith('--')) continue;
-      if (computed.getPropertyValue(name) !== defaults[name]) {
-        neededStyleSet.add(name);
-        NEEDED_STYLE_PROPERTIES.push(name);
-      }
+  const visit = (el: Element, parentKind: string) => {
+    const attrs = Array.from(el.attributes)
+      .map((a) => (a.name === 'class' ? `class=${a.value}` : a.name))
+      .sort()
+      .join(' ');
+    const inline = Array.from((el as HTMLElement).style || []).sort().join(',');
+    const kind = hashString(`${parentKind}>${el.tagName}[${attrs}]{${inline}}`);
+    if (!scannedElementKinds.has(kind)) {
+      scannedElementKinds.add(kind);
+      readNeededStyleProperties(el);
+    }
+    for (const child of Array.from(el.children)) visit(child, kind);
+  };
+  visit(face, '');
+}
+
+// Adds the properties not at the browser's default on this element
+function readNeededStyleProperties(el: Element) {
+  const computed = getComputedStyle(el);
+  const defaults = getDefaultStyles(el);
+  for (let i = 0; i < computed.length; i++) {
+    const name = computed[i];
+    // (Tailwind's variables are already worked into the computed values)
+    if (neededStyleSet.has(name) || name.startsWith('--')) continue;
+    if (computed.getPropertyValue(name) !== defaults[name]) {
+      neededStyleSet.add(name);
+      NEEDED_STYLE_PROPERTIES.push(name);
     }
   }
 }
@@ -286,12 +314,15 @@ function useRotatingMessage(active: boolean): string {
 }
 
 // ---- The loading screen's background ----
-// The sets' backgrounds (the small copies the card faces use, downloaded for them anyway), shown blurred one after
-// another, each slowly panning across. The keyframes live here rather than in index.css: that stylesheet is part of the
-// card faces' signature, so a change to it would draw every saved face again.
-const BACKDROP_IMAGES: string[] = Array.from(
+// The sets' backgrounds, shown blurred one after another, each slowly panning across. They are blurred in the files
+// (public/assets/backgrounds/loading, made by npm run card-backgrounds from the small copies the card faces use): a live
+// blur across the whole screen, redrawn every frame while it pans, took the computer's time away from drawing the
+// cards. A set without a blurred copy yet shows its card copy, blurred live. The keyframes live here rather than in
+// index.css: that stylesheet is part of the card faces' signature, so a change to it would draw every saved face again.
+const BACKDROP_IMAGES: { blurred: string; fallback: string }[] = Array.from(
   new Set(RENDERED_CARDS.map(getCardBackgroundPath).filter((p): p is string => Boolean(p)))
-);
+).map((fallback) => ({ blurred: fallback.replace('/assets/art/card-backgrounds/', '/assets/backgrounds/loading/'), fallback }));
+const BACKDROP_LIVE_BLUR = 'blur(14px) saturate(1.1)';
 const BACKDROP_SECONDS_EACH = 8;
 // Each pan moves the picture up to 12% of its size each way, scaled 1.4x: the 20% it overhangs the screen on each side
 // covers the 16.8% that moves it, so its edges never come into view
@@ -306,27 +337,37 @@ const BACKDROP_CSS = `
 `;
 
 const LoadingBackdrop: React.FC = () => {
-  const [current, setCurrent] = useState(0);
+  // The picture showing, and the one fading out under it (only those two pan)
+  const [shown, setShown] = useState<{ current: number; previous: number | null }>({ current: 0, previous: null });
+  // Sets with no blurred copy (shown blurred live instead)
+  const [noBlurredCopy, setNoBlurredCopy] = useState<Set<number>>(() => new Set());
   useEffect(() => {
     if (BACKDROP_IMAGES.length < 2) return;
-    const timer = setInterval(() => setCurrent((i) => (i + 1) % BACKDROP_IMAGES.length), BACKDROP_SECONDS_EACH * 1000);
+    const timer = setInterval(
+      () => setShown(({ current }) => ({ current: (current + 1) % BACKDROP_IMAGES.length, previous: current })),
+      BACKDROP_SECONDS_EACH * 1000
+    );
     return () => clearInterval(timer);
   }, []);
+  const { current, previous } = shown;
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
       <style>{BACKDROP_CSS}</style>
-      {BACKDROP_IMAGES.map((src, i) => (
+      {BACKDROP_IMAGES.map((image, i) => (
         <img
-          key={src}
-          src={src}
+          key={image.fallback}
+          src={noBlurredCopy.has(i) ? image.fallback : image.blurred}
+          onError={() => setNoBlurredCopy((prev) => (prev.has(i) ? prev : new Set(prev).add(i)))}
           alt=""
           className="loading-backdrop-image absolute inset-0 w-full h-full object-cover"
           style={{
             opacity: i === current ? 1 : 0,
             transition: 'opacity 1.6s ease-in-out',
-            filter: 'blur(14px) saturate(1.1)',
+            ...(noBlurredCopy.has(i) ? { filter: BACKDROP_LIVE_BLUR } : {}),
             // Each picture pans for a little longer than it's shown, so it never stops while in view
-            animation: `${BACKDROP_PANS[i % BACKDROP_PANS.length]} ${BACKDROP_SECONDS_EACH * 2}s ease-in-out infinite alternate`
+            animation: `${BACKDROP_PANS[i % BACKDROP_PANS.length]} ${BACKDROP_SECONDS_EACH * 2}s ease-in-out infinite alternate`,
+            // (only the two in view move: the rest wait, unseen)
+            animationPlayState: i === current || i === previous ? 'running' : 'paused'
           }}
         />
       ))}
@@ -482,7 +523,9 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const keep = whole && (hasArt || !expectsArt) && hasBackground;
         const canvas = face;
         encoding.push(
-          new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png')).then((png) => {
+          // (WebP: about a quarter of the time a PNG takes to encode here, at half the size, so quicker to save and to
+          // read back on later loads)
+          new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', FACE_WEBP_QUALITY)).then((png) => {
             if (!png) return;
             currentMap[card.id] = URL.createObjectURL(png);
             setLoadedCount(Object.keys(currentMap).length);
@@ -537,7 +580,7 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           <LoadingBackdrop />
 
           {/* Everything shown while loading, in one panel over the backdrop, at the game's starting size (see utils/device) */}
-          <div style={{ zoom: STARTING_SCALE }} className="relative flex flex-col items-center gap-6 px-3 pt-8 pb-5 sm:px-10 rounded-3xl border border-stone-700/60 bg-stone-950/75 backdrop-blur-md shadow-[0_30px_80px_rgba(0,0,0,0.8)] max-w-full">
+          <div style={{ zoom: STARTING_SCALE }} className="relative flex flex-col items-center gap-6 px-3 pt-8 pb-5 sm:px-10 rounded-3xl border border-stone-700/60 bg-stone-950/85 shadow-[0_30px_80px_rgba(0,0,0,0.8)] max-w-full">
           {/* Card back image rotated 90 degrees clockwise at full size and resolution */}
           <div className="relative flex items-center justify-center drop-shadow-[0_25px_60px_rgba(0,0,0,0.95)]">
             <div className="w-[336px] sm:w-[420px] h-[240px] sm:h-[300px] relative overflow-hidden rounded-2xl border-2 border-stone-800 shadow-2xl flex items-center justify-center bg-[#1e191a] animate-in fade-in zoom-in-95 duration-200">

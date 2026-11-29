@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { CardItem } from '../types/card';
+import { CLASSES, getCardClasses } from './unitClasses';
 
 /**
  * Each class's colour on a card face: a dark shade of a hue on the rainbow, different enough from its neighbours to tell
@@ -10,34 +11,12 @@ import { CardItem } from '../types/card';
  *
  * Every card is two colours side by side (see getCardSplit), fading from one to the other across a gentle, even wavy
  * line down the card: a card of several classes (e.g. Flaming Mage) its first two classes' colours, a card of one class
- * (or none) its colour and a shade of it. A card with no class tag takes the classes its reinforce requirement names (Promote a Knight,
+ * (or none) its colour and a shade of it. A card with no class in its name takes the classes its reinforce requirement names (Promote a Knight,
  * Fusion: 2 Mages and/or Fighters, Tribute 2: At least 1 Flaming); a card with none of those has a plain grey border.
  */
 
 // The classes in rainbow order: each gets an evenly spaced hue, alternately a little lighter and darker
-const CLASS_ORDER = [
-  'Fighter', // crimson
-  'Flaming', // red
-  'Wildcat', // red-orange
-  'Plunderer', // orange-brown
-  'Lancer', // bronze
-  'Solar', // amber
-  'Skeleton', // bone yellow
-  'Lightning', // yellow
-  'Ooze', // chartreuse
-  'Plant', // green
-  'Drakeling', // emerald
-  'Alien', // teal
-  'Ghost', // cyan
-  'Frozen', // ice blue
-  'Nimbus', // sky blue
-  'Knight', // steel blue
-  'Lunar', // midnight blue
-  'Mage', // indigo
-  'Assassin', // violet
-  'Sage', // purple
-  'Fairy' // magenta
-];
+const CLASS_ORDER = CLASSES;
 const START_HUE = 5;
 const CHROMA = 0.085;
 const LIGHTNESS = [0.27, 0.32];
@@ -113,7 +92,7 @@ const CLASS_SECOND_COLOURS: Record<string, string> = {
 /** The classes that colour a card (see the module comment). */
 export function getColourClasses(card: CardItem): string[] {
   const known = (words: string[]) => [...new Set(words.filter((w) => w in CLASS_COLOURS))];
-  const tagged = known(card.classTags || []);
+  const tagged = known(getCardClasses(card));
   if (tagged.length) return tagged;
   return known(((card.reinforce?.requirement || []) as string[][]).flat());
 }
@@ -155,6 +134,10 @@ const SPLIT_WAVES = 3;
 const SPLIT_FADE = 340;
 // (drawn as strips this tall, each fading across at its own height)
 const SPLIT_STRIP = 6;
+// The split is drawn once per pair of colours as a small picture, this fraction of the card's size, stretched over the
+// card (the fade is soft and wide, so it looks the same). As a picture of 175 gradients it had to be drawn again at full
+// size on the card and on each of its boxes, every time a card face was drawn, which slowed the first load right down.
+const SPLIT_PICTURE_SCALE = 0.2;
 const splitCache = new Map<string, string>();
 
 /**
@@ -162,7 +145,7 @@ const splitCache = new Map<string, string>();
  * first on the left fading into the second on the right, the middle of the fade following a gentle, even wavy line down
  * the card (three sways each way). It's drawn as thin strips across the card, each a fade between the two colours
  * centred on the line at its height. Its colours: the card's first two classes', or for a card of one class (or none),
- * its colour and a shade of it.
+ * its colour and a shade of it. In the page it's a small picture of that (see drawSplitPicture).
  */
 export function getCardSplit(card: CardItem): string {
   const classes = getColourClasses(card);
@@ -177,6 +160,12 @@ export function getCardSplit(card: CardItem): string {
   if (cached) return cached;
   const W = 750;
   const H = 1050;
+  const picture = typeof document !== 'undefined' ? drawSplitPicture(left, right, W, H) : null;
+  if (picture) {
+    const url = `url("${picture}")`;
+    splitCache.set(key, url);
+    return url;
+  }
   const defs: string[] = [];
   const strips: string[] = [];
   for (let i = 0, y = 0; y < H; i++, y += SPLIT_STRIP) {
@@ -199,6 +188,35 @@ export function getCardSplit(card: CardItem): string {
   const url = `url("data:image/svg+xml,${encoded}")`;
   splitCache.set(key, url);
   return url;
+}
+
+/**
+ * The split as a small PNG (a data URL), each row a fade between the two colours centred on the wavy line at its height;
+ * null where there's no canvas.
+ */
+function drawSplitPicture(left: string, right: string, W: number, H: number): string | null {
+  try {
+    const w = Math.round(W * SPLIT_PICTURE_SCALE);
+    const h = Math.round(H * SPLIT_PICTURE_SCALE);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    for (let y = 0; y < h; y++) {
+      const mid = (y + 0.5) / SPLIT_PICTURE_SCALE;
+      const x = (W / 2 + SPLIT_SWAY * Math.sin((2 * Math.PI * SPLIT_WAVES * mid) / H)) * SPLIT_PICTURE_SCALE;
+      const half = (SPLIT_FADE / 2) * SPLIT_PICTURE_SCALE;
+      const fade = ctx.createLinearGradient(x - half, 0, x + half, 0);
+      fade.addColorStop(0, left);
+      fade.addColorStop(1, right);
+      ctx.fillStyle = fade;
+      ctx.fillRect(0, y, w, 1);
+    }
+    return canvas.toDataURL('image/png');
+  } catch {
+    return null;
+  }
 }
 
 /**

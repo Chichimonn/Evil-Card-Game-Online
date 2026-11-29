@@ -201,7 +201,7 @@ export const TYPE_LINES: Record<string, string> = {
   "predatory_alien": "Basic Unit.", // Predatory Alien
   "alien_triblade": "Basic Unit.", // Alien Triblade
   "conjured_bonelord": "Promote a Skeleton.", // Conjured Bonelord
-  "clammering_bone_serpent": "Promote a Skeleton.", // Clammering Bone Serpent
+  "clammering_bone_serpent": "Promote a Skeleton.", // Clammering Bonesnake
   "wailing_revenant": "Promote a Ghost.", // Wailing Revenant
   "cackling_puppeteer": "Promote a Ghost.", // Cackling Puppeteer
   "assault_lander": "Promote an Alien.", // Assault Lander
@@ -263,4 +263,6 @@ export const TYPE_LINES: Record<string, string> = {
   "lightning_plunderer": "Basic Unit.", // Lightning Plunderer
   "ooze_assassin": "Basic Unit.", // Ooze Assassin
   "plant_lancer": "Basic Unit.", // Plant Lancer
+  "lightning_nimbus": "Basic Unit.", // Lightning Nimbus
+  "flaming_serpent": "Basic Unit.", // Flaming Serpent
 };

@@ -7,7 +7,8 @@ const STORE_NAME = 'card_faces';
 // Earlier stores (older formats): removed to free the space
 const OLD_DB_NAMES = ['tactics_card_images_v5', 'tactics_card_faces_v6'];
 
-// The face as a PNG (kept as binary, which is smaller and quicker to read than text)
+// The face as a picture file (WebP; PNG for faces saved before), kept as binary, which is smaller and quicker to read
+// than text
 export interface CachedCardFace {
   sig: string;
   png: Blob;

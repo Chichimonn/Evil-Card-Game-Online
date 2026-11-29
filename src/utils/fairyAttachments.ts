@@ -2,6 +2,7 @@ import { CardItem, CardPassive } from '../types/card';
 import { BattlefieldUnit } from '../types/game';
 import { PASSIVES_REMOVED, PASSIVES_REMOVED_THIS_TURN } from './unitPassives';
 import { getRequirementsList, unitMatchesRequirement } from './reinforceRules';
+import { getCardClasses } from './unitClasses';
 
 /**
  * Attaching (the fairies' Harmony passives): "If this unit has no cards under it, it may attach to a friendly unit with
@@ -12,8 +13,8 @@ import { getRequirementsList, unitMatchesRequirement } from './reinforceRules';
  * action, or any other move that ends there, e.g. Fairy Flutter). Once attached, the bonus applies for as long as the
  * card stays attached, even if that unit later stops meeting the requirement:
  *   { promotedCards: { exactly: N } }                                   exactly N cards under it
- *   { promotedCards: { exactly: 2, differentTypes: true } }             ...that share no class tag
- *   { promotedCards: { exactly: 2, sameTypeOrSharedNameWord: true } }   ...that share a class tag or a word in their names
+ *   { promotedCards: { exactly: 2, differentTypes: true } }             ...that share no class
+ *   { promotedCards: { exactly: 2, sameTypeOrSharedNameWord: true } }   ...that share a class or a word in their names
  *   { tribute: N }                                                      a Tribute N card
  * The attached card leaves play and rides on the unit (unit.attachedCards); it goes to the graveyard when that unit
  * leaves play, and stays with it when it is promoted or fused.
@@ -95,13 +96,13 @@ const nameWords = (card: CardItem) =>
       .split(/[^a-z0-9']+/)
       .filter((w) => w && !NAME_STOP_WORDS.has(w))
   );
-const tags = (card: CardItem) => new Set((card.classTags || []).map((t) => t.toLowerCase()));
+const tags = (card: CardItem) => new Set(getCardClasses(card).map((t) => t.toLowerCase()));
 const shareAny = (a: Set<string>, b: Set<string>) => [...a].some((x) => b.has(x));
 
 /**
  * The types a promoted card could have (rules: Type, "the requirement word a promoted card was chosen to satisfy when
  * its unit was fused"): the words of the unit's own fusion requirement that this card matches. A unit whose
- * requirement names no words (e.g. "Fusion: 3 Basic Units") falls back to the card's class tags.
+ * requirement names no words (e.g. "Fusion: 3 Basic Units") falls back to the card's classes (the class words of its name).
  */
 const promotedCardTypes = (unit: BattlefieldUnit, card: CardItem): Set<string> => {
   const words = getRequirementsList(unit.card).filter((w) => w !== '*');
@@ -123,7 +124,7 @@ export function meetsAttachRequirement(unit: BattlefieldUnit, requires: any): bo
   if (pc) {
     const under = getCardsUnder(unit);
     if (typeof pc.exactly === 'number' && under.length !== pc.exactly) return false;
-    // Every pair of cards under it: "of different types" shares no class tag; "of the same type or have a word in
+    // Every pair of cards under it: "of different types" shares no class; "of the same type or have a word in
     // common in their names" shares one or the other
     for (let i = 0; i < under.length; i++) {
       for (let j = i + 1; j < under.length; j++) {

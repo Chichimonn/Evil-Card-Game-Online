@@ -229,9 +229,6 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": [
-        "Knight"
       ]
     },
     {
@@ -318,9 +315,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Fighter"
       ]
     },
     {
@@ -393,9 +387,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Assassin"
       ]
     },
     {
@@ -472,9 +463,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Sage"
       ]
     },
     {
@@ -548,9 +536,6 @@ export const initialCardsData: CardsDataSchema = {
           "rangeText": "2",
           "targetText": "targets tile"
         }
-      ],
-      "classTags": [
-        "Plunderer"
       ]
     },
     {
@@ -626,8 +611,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "battle_engineer", "set": "Realms of Man",
@@ -700,8 +684,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "rangeText": "1"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "conflict_correspondent",
@@ -799,8 +782,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "happy_camper",
@@ -896,8 +878,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "imbued_knight", "set": "Realms of Man",
@@ -995,9 +976,6 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": [
-        "Knight"
       ]
     },
     {
@@ -1088,9 +1066,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Knight"
       ]
     },
     {
@@ -1164,9 +1139,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Knight"
       ]
     },
     {
@@ -1251,9 +1223,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Knight"
       ]
     },
     {
@@ -1328,9 +1297,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Knight"
       ]
     },
     {
@@ -1405,9 +1371,6 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": [
-        "Mage"
       ]
     },
     {
@@ -1487,9 +1450,6 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "targetText": "targets tile"
         }
-      ],
-      "classTags": [
-        "Mage"
       ]
     },
     {
@@ -1589,9 +1549,6 @@ export const initialCardsData: CardsDataSchema = {
           "script": null,
           "targetText": "targets tile"
         }
-      ],
-      "classTags": [
-        "Mage"
       ]
     },
     {
@@ -1679,9 +1636,6 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": [
-        "Mage"
       ]
     },
     {
@@ -1756,9 +1710,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Mage"
       ]
     },
     {
@@ -1839,9 +1790,6 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": [
-        "Fighter"
       ]
     },
     {
@@ -1911,9 +1859,6 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": [
-        "Fighter"
       ]
     },
     {
@@ -1992,9 +1937,6 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "targetText": "Choose a direction. Hits first unit in a straight line"
         }
-      ],
-      "classTags": [
-        "Fighter"
       ]
     },
     {
@@ -2066,9 +2008,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Fighter"
       ]
     },
     {
@@ -2143,9 +2082,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Fighter"
       ]
     },
     {
@@ -2220,9 +2156,6 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": [
-        "Assassin"
       ]
     },
     {
@@ -2299,9 +2232,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Assassin"
       ]
     },
     {
@@ -2370,9 +2300,6 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": [
-        "Sage"
       ]
     },
     {
@@ -2452,9 +2379,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Sage"
       ]
     },
     {
@@ -2520,9 +2444,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Plunderer"
       ]
     },
     {
@@ -2595,9 +2516,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Plunderer"
       ]
     },
     {
@@ -2670,8 +2588,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "orders_chosen", "set": "Realms of Man",
@@ -2760,8 +2677,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "ironclad_peacekeeper",
@@ -2843,8 +2759,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "vanguard_commander", "set": "Realms of Man",
@@ -2951,8 +2866,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "nexus_sorcerer",
@@ -3046,8 +2960,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "rangeText": "1-3"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "catalyst_curator",
@@ -3159,8 +3072,7 @@ export const initialCardsData: CardsDataSchema = {
           "target": "direction",
           "targetText": "Choose a direction. Hits all units in a line"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "leyline_invoker",
@@ -3245,8 +3157,7 @@ export const initialCardsData: CardsDataSchema = {
           "rangeText": "1-3",
           "tags": []
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "frostbinder",
@@ -3351,8 +3262,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "rangeText": "1-3"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "barbarian_tyrant",
@@ -3410,8 +3320,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "veteran_armsmaster", "set": "Realms of Man",
@@ -3505,8 +3414,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "defiant_adept",
@@ -3631,8 +3539,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "skirmish_captain",
@@ -3712,8 +3619,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "wielder_of_night", "set": "Realms of Man",
@@ -3803,8 +3709,7 @@ export const initialCardsData: CardsDataSchema = {
           "range": [1, 2],
           "rangeText": "2"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "blight_phantom",
@@ -3894,8 +3799,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "rangeText": "1-3"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "high_seas_captain", "set": "Realms of Man",
@@ -3977,8 +3881,7 @@ export const initialCardsData: CardsDataSchema = {
           "range": [1, 2],
           "rangeText": "2"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "corsair_saboteur",
@@ -4072,8 +3975,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "rangeText": "1-3"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "grandfather_mystic",
@@ -4152,8 +4054,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "frenzied_burster",
@@ -4231,8 +4132,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "giant_boar", "set": "Realms of Man",
@@ -4303,8 +4203,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "requires": "self.movedThisTurn"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "siege_mammoth", "set": "Realms of Man",
@@ -4381,8 +4280,7 @@ export const initialCardsData: CardsDataSchema = {
           "target": "tile",
           "targetText": "targets tile"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "savage_grizzly", "set": "Realms of Man",
@@ -4486,8 +4384,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "rangeText": "2"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "spitfire_drake",
@@ -4579,8 +4476,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "tempest_roc",
@@ -4693,8 +4589,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "rangeText": "1-3"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "corrosive_wyvern", "set": "Realms of Man",
@@ -4768,8 +4663,7 @@ export const initialCardsData: CardsDataSchema = {
           "range": [1, 2],
           "rangeText": "1-2"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "carapace_crusher", "set": "Realms of Man",
@@ -4850,8 +4744,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "octopod_titan",
@@ -4929,8 +4822,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "marsh_hydra",
@@ -5018,8 +4910,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "rangeText": "1-2"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "gateway_guardians",
@@ -5115,8 +5006,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "drakerider_paladin",
@@ -5215,8 +5105,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "animus_twin",
@@ -5335,8 +5224,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "starburst_wizard", "set": "Realms of Man",
@@ -5418,8 +5306,7 @@ export const initialCardsData: CardsDataSchema = {
           "range": [1, 9],
           "rangeText": "1-9"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "dawnglow_archer", "set": "Realms of Man",
@@ -5516,8 +5403,7 @@ export const initialCardsData: CardsDataSchema = {
           "range": [2, 4],
           "rangeText": "2-4"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "breaker_swordsman",
@@ -5601,8 +5487,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "blade_singer",
@@ -5692,8 +5577,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "rangeText": "2"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "gemstone_paladin", "set": "Realms of Man",
@@ -5783,8 +5667,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "hexbinder",
@@ -5857,8 +5740,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "lobber_gang",
@@ -5943,8 +5825,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "blind_seer",
@@ -6056,8 +5937,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "shadowguard",
@@ -6154,8 +6034,7 @@ export const initialCardsData: CardsDataSchema = {
           "rangeText": "1-2",
           "tags": []
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "dreadnought_privateer", "set": "Realms of Man",
@@ -6265,8 +6144,7 @@ export const initialCardsData: CardsDataSchema = {
           "range": [1, 3],
           "rangeText": "1-3"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "magnetic_marauder", "set": "Realms of Man",
@@ -6366,8 +6244,7 @@ export const initialCardsData: CardsDataSchema = {
           "range": [1, 2],
           "rangeText": "1-2"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "harsh_inquisitor", "set": "Realms of Man",
@@ -6469,8 +6346,7 @@ export const initialCardsData: CardsDataSchema = {
           "range": [1, 2],
           "rangeText": "2"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "heavy_cannoneer", "set": "Realms of Man",
@@ -6575,8 +6451,7 @@ export const initialCardsData: CardsDataSchema = {
           "range": [1, 2],
           "rangeText": "2"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "prismatic_pikemen",
@@ -6671,8 +6546,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "rangeText": "1-2"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "codex_defender",
@@ -6749,8 +6623,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "sparring_partners", "set": "Realms of Man",
@@ -6863,8 +6736,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "elite_sniper",
@@ -6952,8 +6824,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "warden_of_the_gate", "set": "Realms of Man",
@@ -7033,8 +6904,7 @@ export const initialCardsData: CardsDataSchema = {
             "oncePerTurn": true
           }
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "simian_sovereign",
@@ -7116,8 +6986,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "cannon_squadron",
@@ -7213,8 +7082,7 @@ export const initialCardsData: CardsDataSchema = {
           "target": "direction",
           "targetText": "Choose a direction. Hits first unit in a straight line"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "anima_magi",
@@ -7313,8 +7181,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "rangeText": "1-3"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "renegade_trio",
@@ -7400,8 +7267,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "faceless_king",
@@ -7481,8 +7347,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "the_cyclotron",
@@ -7589,8 +7454,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "requires": "thisIsNthActionOfTurn:7"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "frozen_knight",
@@ -7662,10 +7526,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Frozen",
-        "Knight"
       ]
     },
     {
@@ -7733,10 +7593,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Frozen",
-        "Fighter"
       ]
     },
     {
@@ -7807,9 +7663,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Frozen", "Lancer"
       ]
     },
     {
@@ -7883,9 +7736,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Frozen"
       ]
     },
     {
@@ -7973,10 +7823,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Frozen",
-        "Wildcat"
       ]
     },
     {
@@ -7998,8 +7844,7 @@ export const initialCardsData: CardsDataSchema = {
             { "type": "move", "target": "self", "tile": "target" },
             { "type": "damage", "amount": 6, "hits": 1, "target": "enemyInDirectionMoved" }
           ] }
-      ],
-      "classTags": ["Flaming", "Fighter"]
+      ]
     },
     {
       "id": "flaming_mage", "set": "Wrath of the Elements", "name": "Flaming Mage", "type": "unit", "basic": true,
@@ -8020,8 +7865,7 @@ export const initialCardsData: CardsDataSchema = {
             { "type": "damage", "amount": 4, "hits": 1 },
             { "type": "scorchTile", "tile": "targetTile", "duration": "untilEndOfOpponentNextTurn", "damage": 4 }
           ] }
-      ],
-      "classTags": ["Flaming", "Mage"]
+      ]
     },
     {
       "id": "flaming_salamander",
@@ -8089,9 +7933,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Flaming"
       ]
     },
     {
@@ -8168,10 +8009,6 @@ export const initialCardsData: CardsDataSchema = {
             "oncePerTurn": true
           }
         }
-      ],
-      "classTags": [
-        "Flaming",
-        "Drakeling"
       ]
     },
     {
@@ -8189,8 +8026,7 @@ export const initialCardsData: CardsDataSchema = {
         { "id": "intense_radiation", "name": "Intense Radiation", "cost": 1,
           "text": "Deals 5 damage to all surrounding units (including friendly units).",
           "effects": [{ "type": "damage", "amount": 5, "hits": 1, "area": "allUnitsSurroundingSelf" }] }
-      ],
-      "classTags": ["Flaming", "Ooze"]
+      ]
     },
     {
       "id": "plant_mage", "set": "Wrath of the Elements", "name": "Plant Mage", "type": "unit", "basic": true,
@@ -8214,8 +8050,7 @@ export const initialCardsData: CardsDataSchema = {
             { "type": "damage", "amount": 8, "hits": 1 },
             { "type": "increaseMoveCost", "target": "hitUnit", "amount": 1, "scope": "firstMoveOfTurn", "duration": "nextTurnIfTargetTakesIt" }
           ] }
-      ],
-      "classTags": ["Plant", "Mage"]
+      ]
     },
     {
       "id": "plant_knight", "set": "Wrath of the Elements", "name": "Plant Knight", "type": "unit", "basic": true,
@@ -8232,8 +8067,7 @@ export const initialCardsData: CardsDataSchema = {
         { "id": "green_execution", "name": "Green Execution", "cost": 2, "tags": ["melee", "inspiring"],
           "text": "Deals 11 damage. If this attack would kill a unit, it leaves that unit alive at 1HP instead.",
           "effects": [{ "type": "damage", "amount": 11, "hits": 1, "nonLethal": true }] }
-      ],
-      "classTags": ["Plant", "Knight"]
+      ]
     },
     {
       "id": "plant_lasher",
@@ -8312,9 +8146,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Plant"
       ]
     },
     {
@@ -8390,9 +8221,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Plant"
       ]
     },
     {
@@ -8410,10 +8238,7 @@ export const initialCardsData: CardsDataSchema = {
         { "id": "chew_up", "name": "Chew Up", "cost": 1, "tags": ["melee"], "requires": "target.attackedBySelfThisTurn",
           "text": "Deals 5 damage. Use only against targets that this unit has already attacked this turn.",
           "effects": [{ "type": "damage", "amount": 5, "hits": 1 }] }
-      ],
-      "classTags": [
-	"Plant"
-	]
+      ]
     },
     {
       "id": "abominable_snowman", "set": "Wrath of the Elements", "name": "Abominable Snowman", "type": "unit", "basic": false,
@@ -8432,8 +8257,7 @@ export const initialCardsData: CardsDataSchema = {
             { "type": "damage", "amount": 18, "hits": 1, "area": "targetTile" },
             { "type": "damage", "amount": 6, "hits": 1, "area": "surroundingTargetTile" }
           ] }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "frostbreath_howler",
@@ -8512,8 +8336,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "burning_rager",
@@ -8601,8 +8424,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "lava_elemental", "set": "Wrath of the Elements", "name": "Lava Elemental", "type": "unit", "basic": false,
@@ -8619,8 +8441,7 @@ export const initialCardsData: CardsDataSchema = {
         { "id": "burning_barrier_wall", "name": "Burning Barrier", "cost": 2, "tags": ["inspiring"],
           "text": "All tiles surrounding this unit become scorched until the end of your next turn.",
           "effects": [{ "type": "scorchTiles", "tiles": "surroundingSelf", "duration": "untilEndOfYourNextTurn", "damage": 4 }] }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "hungering_overgrowth",
@@ -8693,8 +8514,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "seed_bombardier",
@@ -8782,8 +8602,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "voracious_firemaw",
@@ -8877,8 +8696,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "bonechiller_greatwurm", "set": "Wrath of the Elements", "name": "Bonechiller Greatwurm", "type": "unit", "basic": false,
@@ -8903,8 +8721,7 @@ export const initialCardsData: CardsDataSchema = {
             { "type": "place", "target": "self", "tile": "targetPreviousTile", "if": "targetMoved" },
             { "type": "damage", "amount": 12, "hits": 1, "if": "targetMoved" }
           ] }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "lumbering_treeback", "set": "Wrath of the Elements", "name": "Lumbering Treeback", "type": "unit", "basic": false,
@@ -8927,8 +8744,7 @@ export const initialCardsData: CardsDataSchema = {
         { "id": "shell_cover", "name": "Shell Cover", "cost": 1,
           "text": "Armour up to 8.",
           "effects": [{ "type": "armour", "target": "self", "upTo": 8 }] }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "canyonguard_iceberg", "set": "Wrath of the Elements", "name": "Canyonguard Iceberg", "type": "unit", "basic": false,
@@ -8948,8 +8764,7 @@ export const initialCardsData: CardsDataSchema = {
         { "id": "freezing_crash", "name": "Freezing Crash", "cost": 1, "tags": ["melee"],
           "text": "This attack deals an additional 6 damage for each tile this unit has moved this turn. Deals 6 damage.",
           "effects": [{ "type": "damage", "amount": 6, "hits": 1, "modifiers": [{ "addAmount": { "perTileMovedThisTurn": 6 } }] }] }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "volcanic_tyrant",
@@ -9038,8 +8853,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "elder_pine_treant", "set": "Wrath of the Elements", "name": "Elder Pine Treant", "type": "unit", "basic": false,
@@ -9057,8 +8871,7 @@ export const initialCardsData: CardsDataSchema = {
           "limits": { "oncePerTurn": true },
           "text": "Heal 5 damage from the target. Use only once per turn.",
           "effects": [{ "type": "heal", "target": "friendlyTarget", "amount": 5 }] }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "direfrost_spectre",
@@ -9158,8 +8971,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "firebrand_raider",
@@ -9254,8 +9066,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "spore_mystic",
@@ -9345,8 +9156,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "nimbus_mage",
@@ -9423,10 +9233,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Nimbus",
-        "Mage"
       ]
     },
     {
@@ -9522,10 +9328,6 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": [
-        "Nimbus",
-        "Assassin"
       ]
     },
     {
@@ -9604,10 +9406,6 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": [
-        "Nimbus",
-        "Drakeling"
       ]
     },
     {
@@ -9682,10 +9480,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Frozen",
-        "Nimbus"
       ]
     },
     {
@@ -9763,10 +9557,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Flaming",
-        "Nimbus"
       ]
     },
     {
@@ -9840,10 +9630,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Lightning",
-        "Fighter"
       ]
     },
     {
@@ -9927,10 +9713,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Lightning",
-        "Plant"
       ]
     },
     {
@@ -10009,10 +9791,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Lightning",
-        "Assassin"
       ]
     },
     {
@@ -10102,10 +9880,6 @@ export const initialCardsData: CardsDataSchema = {
           "rangeText": "1",
           "targetText": "move 1 tile, then a surrounding enemy"
         }
-      ],
-      "classTags": [
-        "Lightning",
-        "Wildcat"
       ]
     },
     {
@@ -10181,10 +9955,6 @@ export const initialCardsData: CardsDataSchema = {
             "assist"
           ]
         }
-      ],
-      "classTags": [
-        "Lightning",
-        "Ooze"
       ]
     },
     {
@@ -10270,10 +10040,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Lunar",
-        "Assassin"
       ]
     },
     {
@@ -10355,10 +10121,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Lunar",
-        "Lancer"
       ]
     },
     {
@@ -10429,10 +10191,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Lunar",
-        "Wildcat"
       ]
     },
     {
@@ -10506,10 +10264,6 @@ export const initialCardsData: CardsDataSchema = {
             "oncePerTurn": true
           }
         }
-      ],
-      "classTags": [
-        "Solar",
-        "Knight"
       ]
     },
     {
@@ -10593,10 +10347,6 @@ export const initialCardsData: CardsDataSchema = {
           "rangeText": "1-3",
           "targetText": "empty tile target (ignores units in the way)"
         }
-      ],
-      "classTags": [
-        "Solar",
-        "Drakeling"
       ]
     },
     {
@@ -10674,10 +10424,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Solar",
-        "Lancer"
       ]
     },
     {
@@ -10757,9 +10503,6 @@ export const initialCardsData: CardsDataSchema = {
           "rangeText": "1",
           "targetText": "move 1 tile"
         }
-      ],
-      "classTags": [
-        "Ooze"
       ]
     },
     {
@@ -10845,8 +10588,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "overcharged_rootnexus",
@@ -10950,8 +10692,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "fulgur_scale_skywyrm",
@@ -11070,8 +10811,7 @@ export const initialCardsData: CardsDataSchema = {
           "rangeText": "1-4",
           "targetText": "empty tile target (ignores units in the way)"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "firebrand_wingserpent",
@@ -11153,8 +10893,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "zenith_charger",
@@ -11244,8 +10983,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "target": "self"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "boastful_champion",
@@ -11335,8 +11073,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "eclipse_prowler",
@@ -11415,8 +11152,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "jungle_stalker",
@@ -11516,8 +11252,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "caustic_terror_slime",
@@ -11608,8 +11343,7 @@ export const initialCardsData: CardsDataSchema = {
           "rangeText": "1",
           "targetText": "move 1 tile"
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "great_gel_prism",
@@ -11692,8 +11426,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "feverish_manifestation",
@@ -11784,8 +11517,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "glacial_monolith",
@@ -11878,8 +11610,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "moons_acolyte",
@@ -11970,8 +11701,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "full_moon_strider",
@@ -12092,8 +11822,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "brightwing_phoenix",
@@ -12196,8 +11925,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "shimmering_bulwark",
@@ -12281,8 +12009,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "master_of_weather",
@@ -12394,8 +12121,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "gelatinous_blimp",
@@ -12491,8 +12217,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "rimewind_direwyrm",
@@ -12569,8 +12294,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "biogenic_mass",
@@ -12661,8 +12385,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "zigzag_cavalry",
@@ -12754,8 +12477,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "arbiter_of_transience",
@@ -12853,8 +12575,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "rampant_weretiger",
@@ -12932,8 +12653,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "tempest_incarnate",
@@ -13042,8 +12762,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "blustering_gale_spirit",
@@ -13133,8 +12852,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "pride_leader_lioness",
@@ -13213,8 +12931,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "primal_elder_drake",
@@ -13317,8 +13034,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "sunborn_hierarch",
@@ -13399,8 +13115,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "nightruler_cobra",
@@ -13497,8 +13212,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "double_dragoon",
@@ -13607,8 +13321,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "phalanx_greatooze",
@@ -13706,8 +13419,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "radiant_shine_avatar",
@@ -13799,8 +13511,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "serene_glow_avatar",
@@ -13918,8 +13629,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "skeleton_fighter",
@@ -13990,10 +13700,6 @@ export const initialCardsData: CardsDataSchema = {
             "oncePerTurn": true
           }
         }
-      ],
-      "classTags": [
-        "Skeleton",
-        "Fighter"
       ]
     },
     {
@@ -14066,10 +13772,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Skeleton",
-        "Drakeling"
       ]
     },
     {
@@ -14137,10 +13839,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Skeleton",
-        "Sage"
       ]
     },
     {
@@ -14226,9 +13924,6 @@ export const initialCardsData: CardsDataSchema = {
             "oncePerTurn": true
           }
         }
-      ],
-      "classTags": [
-        "Skeleton"
       ]
     },
     {
@@ -14301,9 +13996,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Skeleton"
       ]
     },
     {
@@ -14375,9 +14067,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Skeleton"
       ]
     },
     {
@@ -14461,10 +14150,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Ghost",
-        "Knight"
       ]
     },
     {
@@ -14546,10 +14231,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Ghost",
-        "Plunderer"
       ]
     },
     {
@@ -14632,10 +14313,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Ghost",
-        "Assassin"
       ]
     },
     {
@@ -14716,9 +14393,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Ghost"
       ]
     },
     {
@@ -14806,9 +14480,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Ghost"
       ]
     },
     {
@@ -14914,9 +14585,6 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": [
-        "Ghost"
       ]
     },
     {
@@ -14992,10 +14660,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Alien",
-        "Mage"
       ]
     },
     {
@@ -15065,10 +14729,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Alien",
-        "Ooze"
       ]
     },
     {
@@ -15138,10 +14798,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Alien",
-        "Wildcat"
       ]
     },
     {
@@ -15234,10 +14890,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Frozen",
-        "Alien"
       ]
     },
     {
@@ -15321,9 +14973,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Alien"
       ]
     },
     {
@@ -15393,9 +15042,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Alien"
       ]
     },
     {
@@ -15492,13 +15138,12 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "clammering_bone_serpent",
       "set": "Soul Festival 2026",
-      "name": "Clammering Bone Serpent",
+      "name": "Clammering Bonesnake",
       "type": "unit",
       "basic": false,
       "reinforce": {
@@ -15623,8 +15268,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "wailing_revenant",
@@ -15703,8 +15347,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "cackling_puppeteer",
@@ -15803,8 +15446,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "assault_lander",
@@ -15906,8 +15548,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "soundwave_shock_trooper",
@@ -15986,8 +15627,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "ossified_direwyrm",
@@ -16107,8 +15747,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "deadly_brain_symbiote",
@@ -16193,8 +15832,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "terrifying_executioner",
@@ -16290,8 +15928,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "skull_union_monarchy",
@@ -16414,8 +16051,7 @@ export const initialCardsData: CardsDataSchema = {
             "inspiring"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "tally_ho_laser_squad",
@@ -16510,8 +16146,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "revenant_trio",
@@ -16617,8 +16252,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "western_wind_avatar",
@@ -16740,8 +16374,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "crimson_dusk_avatar",
@@ -16858,8 +16491,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "endothermic_geo_vent_avatar",
@@ -16980,8 +16612,7 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "cruel_maelstrom_avatar",
@@ -17084,8 +16715,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": []
+      ]
     },
     {
       "id": "catalytic_fairy",
@@ -17151,9 +16781,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Fairy"
       ]
     },
     {
@@ -17232,9 +16859,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Fairy"
       ]
     },
     {
@@ -17302,9 +16926,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Fairy"
       ]
     },
     {
@@ -17367,9 +16988,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Fairy"
       ]
     },
     {
@@ -17433,9 +17051,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Fairy"
       ]
     },
     {
@@ -17498,9 +17113,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Fairy"
       ]
     },
     {
@@ -17564,9 +17176,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Fairy"
       ]
     },
     {
@@ -17628,9 +17237,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Solar"
       ]
     },
     {
@@ -17713,10 +17319,6 @@ export const initialCardsData: CardsDataSchema = {
             "oncePerTurn": true
           }
         }
-      ],
-      "classTags": [
-        "Solar",
-        "Mage"
       ]
     },
     {
@@ -17787,9 +17389,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Lunar"
       ]
     },
     {
@@ -17863,10 +17462,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Lunar",
-        "Sage"
       ]
     },
     {
@@ -17943,9 +17538,6 @@ export const initialCardsData: CardsDataSchema = {
           "rangeText": "1-2",
           "target": "unit"
         }
-      ],
-      "classTags": [
-        "Plunderer"
       ]
     },
     {
@@ -18027,9 +17619,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Plunderer"
       ]
     },
     {
@@ -18102,9 +17691,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Plunderer"
       ]
     },
     {
@@ -18179,9 +17765,6 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "requires": "selfOnTileBehindTarget"
         }
-      ],
-      "classTags": [
-        "Assassin"
       ]
     },
     {
@@ -18261,10 +17844,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Nimbus",
-        "Lancer"
       ]
     },
     {
@@ -18340,9 +17919,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Lancer"
       ]
     },
     {
@@ -18423,9 +17999,6 @@ export const initialCardsData: CardsDataSchema = {
           "target": "tile",
           "targetText": "straight line"
         }
-      ],
-      "classTags": [
-        "Lancer"
       ]
     },
     {
@@ -18442,14 +18015,14 @@ export const initialCardsData: CardsDataSchema = {
       "art": "art/sloshing_ooze.png",
       "passives": [
         {
-          "id": "sloshing_steps",
-          "name": "Sloshing Steps",
+          "id": "sloshing_step",
+          "name": "Sloshing Step",
           "trigger": "self.movesExactlyOneTile",
-          "text": "Whenever this unit moves exactly 1 tile during its turn, it deals 2 damage to all surrounding enemy units.",
+          "text": "Whenever this unit moves exactly 1 tile during its turn, it deals 3 damage to all surrounding enemy units.",
           "effects": [
             {
               "type": "damage",
-              "amount": 2,
+              "amount": 3,
               "hits": 1,
               "area": "enemyUnitsSurroundingSelf",
               "if": "self.isTakingTurn"
@@ -18459,15 +18032,15 @@ export const initialCardsData: CardsDataSchema = {
       ],
       "abilities": [
         {
-          "id": "sodden_slap",
-          "name": "Sodden Slap",
+          "id": "sodden_slaps",
+          "name": "Sodden Slaps",
           "cost": 1,
-          "text": "Deals 5 damage.",
+          "text": "Deals 3 damage. Hits twice.",
           "effects": [
             {
               "type": "damage",
-              "amount": 5,
-              "hits": 1
+              "amount": 3,
+              "hits": 2
             }
           ],
           "tags": [
@@ -18479,7 +18052,7 @@ export const initialCardsData: CardsDataSchema = {
           "rangeIsMoveDistance": true,
           "name": "Splashdown",
           "cost": 1,
-          "text": "This unit moves 1 tile for free. Then, you may deal 2 damage and apply knockback 1 to a surrounding enemy unit. Use only once per turn.",
+          "text": "This unit moves 1 tile for free. Then, you may deal 3 damage and apply knockback 1 to a surrounding enemy unit. Use only once per turn.",
           "effects": [
             {
               "type": "move",
@@ -18489,7 +18062,7 @@ export const initialCardsData: CardsDataSchema = {
             },
             {
               "type": "damage",
-              "amount": 2,
+              "amount": 3,
               "hits": 1,
               "target": "chosenEnemyInMeleeRange",
               "optional": true
@@ -18514,9 +18087,6 @@ export const initialCardsData: CardsDataSchema = {
             "oncePerTurn": true
           }
         }
-      ],
-      "classTags": [
-        "Ooze"
       ]
     },
     {
@@ -18599,10 +18169,6 @@ export const initialCardsData: CardsDataSchema = {
           "script": null,
           "rangeText": "2"
         }
-      ],
-      "classTags": [
-        "Lightning",
-        "Mage"
       ]
     },
     {
@@ -18674,10 +18240,6 @@ export const initialCardsData: CardsDataSchema = {
           "rangeText": "1-2",
           "target": "unit"
         }
-      ],
-      "classTags": [
-        "Solar",
-        "Plunderer"
       ]
     },
     {
@@ -18757,9 +18319,6 @@ export const initialCardsData: CardsDataSchema = {
           "target": "friendlyUnit",
           "targetText": "targets friendly unit"
         }
-      ],
-      "classTags": [
-        "Lunar"
       ]
     },
     {
@@ -18835,9 +18394,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Ooze"
       ]
     },
     {
@@ -18916,9 +18472,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Drakeling"
       ]
     },
     {
@@ -19021,9 +18574,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Drakeling"
       ]
     },
     {
@@ -19097,9 +18647,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Wildcat"
       ]
     },
     {
@@ -19177,9 +18724,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Wildcat"
       ]
     },
     {
@@ -19257,9 +18801,6 @@ export const initialCardsData: CardsDataSchema = {
           "target": "tile",
           "targetText": "straight line"
         }
-      ],
-      "classTags": [
-        "Fighter"
       ]
     },
     {
@@ -19341,9 +18882,6 @@ export const initialCardsData: CardsDataSchema = {
           "target": "tile",
           "targetText": "targets tile"
         }
-      ],
-      "classTags": [
-        "Sage"
       ]
     },
     {
@@ -19421,9 +18959,6 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "requires": "!self.madeRangedAttackThisTurn"
         }
-      ],
-      "classTags": [
-        "Knight"
       ]
     },
     {
@@ -19551,9 +19086,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Mage"
       ]
     },
     {
@@ -19635,9 +19167,6 @@ export const initialCardsData: CardsDataSchema = {
           "target": "emptyTile",
           "targetText": "empty tile target"
         }
-      ],
-      "classTags": [
-        "Assassin"
       ]
     },
     {
@@ -19713,9 +19242,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Plunderer"
       ]
     },
     {
@@ -19799,9 +19325,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Fighter"
       ]
     },
     {
@@ -19883,9 +19406,6 @@ export const initialCardsData: CardsDataSchema = {
             "melee"
           ]
         }
-      ],
-      "classTags": [
-        "Knight"
       ]
     },
     {
@@ -19967,10 +19487,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Nimbus",
-        "Fighter"
       ]
     },
     {
@@ -20051,10 +19567,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Lightning",
-        "Plunderer"
       ]
     },
     {
@@ -20168,10 +19680,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
-      ],
-      "classTags": [
-        "Ooze",
-        "Assassin"
       ]
     },
     {
@@ -20251,10 +19759,174 @@ export const initialCardsData: CardsDataSchema = {
             }
           ]
         }
+      ]
+    },
+    {
+      "id": "lightning_nimbus",
+      "set": "Parallel Challengers",
+      "name": "Lightning Nimbus",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 18,
+      "ap": 2,
+      "art": "art/lightning_nimbus.png",
+      "passives": [
+        {
+          "id": "crackling_field",
+          "name": "Crackling Field",
+          "trigger": "self.movesExactlyOneTile",
+          "text": "Whenever this unit moves exactly 1 tile during its turn, it deals 3 damage to all surrounding enemy units.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 1,
+              "area": "enemyUnitsSurroundingSelf",
+              "if": "self.isTakingTurn"
+            }
+          ]
+        }
       ],
-      "classTags": [
-        "Plant",
-        "Lancer"
+      "abilities": [
+        {
+          "id": "static_buzz",
+          "name": "Static Buzz",
+          "cost": 1,
+          "text": "Deals 3 damage. Hits twice.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 2
+            }
+          ],
+          "tags": [
+            "melee"
+          ]
+        },
+        {
+          "id": "rolling_thunder",
+          "rangeIsMoveDistance": true,
+          "name": "Rolling Thunder",
+          "cost": 1,
+          "text": "This unit moves 1 tile for free. Then, you may deal 3 damage and apply knockback 1 to a surrounding enemy unit. Use only once per turn.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "tile": "target",
+              "free": true
+            },
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 1,
+              "target": "chosenEnemyInMeleeRange",
+              "optional": true
+            },
+            {
+              "type": "knockback",
+              "target": "hitUnit",
+              "distance": 1
+            }
+          ],
+          "tags": [
+            "inspiring"
+          ],
+          "target": "emptyTile",
+          "range": [
+            1,
+            1
+          ],
+          "rangeText": "1",
+          "targetText": "move 1 tile, then a surrounding enemy",
+          "limits": {
+            "oncePerTurn": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "flaming_serpent",
+      "set": "Parallel Challengers",
+      "name": "Flaming Serpent",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 16,
+      "ap": 2,
+      "art": "art/flaming_serpent.png",
+      "passives": [
+        {
+          "id": "flaming_pounce",
+          "name": "Flaming Pounce",
+          "trigger": "self.takesTurn",
+          "text": "When this unit starts its turn, it may move one tile for free. If it does, the tile it left becomes scorched until the end of your opponent's next turn.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "distance": 1,
+              "free": true,
+              "optional": true
+            },
+            {
+              "type": "scorchTile",
+              "tile": "tileLeftByThisFreeMove",
+              "duration": "untilEndOfOpponentNextTurn",
+              "damage": 4
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "red_hot_fangs",
+          "name": "Red-Hot Fangs",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 3 damage. Hits twice.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 2
+            }
+          ]
+        },
+        {
+          "id": "searing_squeeze",
+          "name": "Searing Squeeze",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 4 damage, plus another 4 damage if the target was already damaged, plus another 4 damage if the target is on a scorched tile.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "modifiers": [
+                {
+                  "if": "target.hasDamage",
+                  "addAmount": 4
+                },
+                {
+                  "if": "target.onScorchedTile",
+                  "addAmount": 4
+                }
+              ]
+            }
+          ]
+        }
       ]
     }
   ]
@@ -20269,7 +19941,6 @@ annotateEffectSources(initialCardsData);
  */
 export const RENAMED_CARD_IDS: Record<string, string> = {
   topaz_mage: 'lightning_mage', // Topaz Mage became Lightning Mage (Bridging the Gap)
-  lightning_nimbus: 'sloshing_ooze', // Lightning Nimbus became Sloshing Ooze (Bridging the Gap)
   alien_invader: 'frozen_alien_invader' // Alien Invader became Frozen Alien Invader
 };
 

@@ -25,6 +25,7 @@ import {
   ChevronUp,
   ChevronDown
 } from 'lucide-react';
+import { getCardClasses, hasClass } from '../utils/unitClasses';
  
 export interface DeckCardEntry {
   card: CardItem;
@@ -53,19 +54,20 @@ const TILE_W = 360;
 const isTokenCard = (card: CardItem) => card.isWall || card.art?.includes('token') || card.type === 'token';
 
 // A fairy (counted on its own in the deck's counts)
-const isFairyCard = (card: CardItem) => Boolean(card.classTags?.some((t) => t.toLowerCase() === 'fairy'));
+const isFairyCard = (card: CardItem) => hasClass(card, 'Fairy');
 
 const UNCLASSED = 'unclassed';
 
-// A class is a class tag that more than one deckable card has AND that a promote/fusion/tribute requirement names.
-// Other tags (or requirement names, e.g. The Cyclotron's "Cook") get no filter and don't group cards. Keys are lower case.
-// Classes that always get a filter while any card has the tag, even before a requirement names them (lower case)
+// A class (read from card names, see getCardClasses) that more than one deckable card has AND that a promote/fusion/tribute
+// requirement names. Other requirement names (e.g. The Cyclotron's "Cook") get no filter and don't group cards. Keys are
+// lower case.
+// Classes that always get a filter while any card has the class, even before a requirement names them (lower case)
 const ALWAYS_CLASSES = new Set(['fairy']);
 const getDeckClasses = (cards: CardItem[]): Map<string, string> => {
   const deckable = cards.filter((card) => !isTokenCard(card));
   const tagged = new Map<string, { name: string; count: number }>();
   deckable.forEach((card) =>
-    (card.classTags || []).forEach((t) => {
+    getCardClasses(card).forEach((t) => {
       const k = t.toLowerCase();
       tagged.set(k, { name: tagged.get(k)?.name || t, count: (tagged.get(k)?.count || 0) + 1 });
     })
@@ -80,7 +82,7 @@ const getDeckClasses = (cards: CardItem[]): Map<string, string> => {
 // A class filter matches a card of that class, or a promote/tribute/fusion card whose requirement names it
 // The class a card is grouped under when sorting: its first class, else the first class its requirement names
 const getCardSortClass = (card: CardItem, classes: Map<string, string>): string | null =>
-  (card.classTags || []).find((t) => classes.has(t.toLowerCase())) ||
+  getCardClasses(card).find((t) => classes.has(t.toLowerCase())) ||
   (card.reinforce?.requirement || []).flat().find((name) => name && classes.has(name.toLowerCase())) ||
   null;
 
@@ -89,7 +91,7 @@ const cardMatchesClass = (card: CardItem, cls: string, classes: Map<string, stri
   if (cls === UNCLASSED) return getCardSortClass(card, classes) === null;
   const target = cls.toLowerCase();
   return (
-    Boolean(card.classTags?.some((t) => t.toLowerCase() === target)) ||
+    hasClass(card, cls) ||
     Boolean(card.reinforce?.requirement?.some((options) => options.some((o) => o.toLowerCase() === target)))
   );
 };
@@ -180,8 +182,8 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
     return { typeCounts };
   }, [deckEntries]);
  
-  // Catalog filtered cards sorted by Class Tags
-  // Every class in the game (from class tags and reinforce requirements), ordered by how many deckable cards go with
+  // Catalog filtered cards sorted by class (read from card names)
+  // Every class in the game (from card names and reinforce requirements), ordered by how many deckable cards go with
   // it (the cards that class filter shows), then alphabetically; Unclassed last. The class sort uses the same order.
   const deckClasses = useMemo(() => getDeckClasses(cards), [cards]);
 
@@ -205,7 +207,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
     return {
       basics: tally(
         (card) => Boolean(card.basic) && !isFairyCard(card),
-        (card) => classNames(card.classTags || [])
+        (card) => classNames(getCardClasses(card))
       ),
       upgrades: tally(
         (card) => !card.basic && Boolean(card.reinforce) && card.reinforce!.mode !== 'basic',
@@ -231,7 +233,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
       return Boolean(
         card.name.toLowerCase().includes(query) ||
         card.id.toLowerCase().includes(query) ||
-        card.classTags?.some(t => t.toLowerCase().includes(query)) ||
+        getCardClasses(card).some(t => t.toLowerCase().includes(query)) ||
         card.reinforce?.requirement?.some(options => options.some(o => o !== '*' && o.toLowerCase().includes(query))) ||
         card.abilities?.some(a => a.name.toLowerCase().includes(query))
       );
@@ -245,7 +247,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
       if (categoryFilter === 'fusion' && card.reinforce?.mode !== 'fusion') return false;
       if (categoryFilter === 'tribute' && card.reinforce?.mode !== 'tribute') return false;
  
-      // Class Tag Filter
+      // Class filter
       // (a card of any class turned on)
       if (classFilter.length > 0 && !classFilter.some((cls) => cardMatchesClass(card, cls, deckClasses))) return false;
       return true;
@@ -1093,10 +1095,10 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                       <span className="text-rose-400 font-semibold">{card.hp} HP</span>
                       <span>·</span>
                       <span className="text-sky-400 font-semibold">{card.ap} AP</span>
-                      {card.classTags && card.classTags.length > 0 && (
+                      {getCardClasses(card).length > 0 && (
                         <>
                           <span>·</span>
-                          <span className="text-cyan-300">{card.classTags.join(', ')}</span>
+                          <span className="text-cyan-300">{getCardClasses(card).join(', ')}</span>
                         </>
                       )}
                     </div>

@@ -2,6 +2,7 @@ import { CardItem } from '../types/card';
 import { BattlefieldUnit, PlayerId } from '../types/game';
 import { unitMatchesRequirement } from '../utils/reinforceRules';
 import { getHexDistance } from '../utils/hexGridMath';
+import { hasClass } from '../utils/unitClasses';
 
 /**
  * Endless (singleplayer): a horde mode against a computer opponent.
@@ -60,7 +61,7 @@ export function cpuUnitPool(allCards: CardItem[]): CardItem[] {
       c.type !== 'token' &&
       !c.isWall &&
       !CPU_EXCLUDED_UNITS.has(c.id) &&
-      !(c.classTags || []).includes('Fairy') &&
+      !hasClass(c, 'Fairy') &&
       !(c.passives || []).some((p) => (p.effects || []).some((e: any) => e.type === 'attach'))
   );
 }

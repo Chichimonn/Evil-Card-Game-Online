@@ -1,5 +1,6 @@
 import { CardAbility, CardItem } from '../types/card';
 import { BattlefieldUnit } from '../types/game';
+import { nameHasWord } from './unitClasses';
 
 /**
  * Returns true if an ability grants the use of a qualifying ability from promoted cards for free.
@@ -235,12 +236,10 @@ export function getQualifyingPromotedAbilities(
   const results: { cardName: string; ability: CardAbility; card: CardItem }[] = [];
 
   // Only abilities of a promoted card of a class (e.g. Murderous Slices: "of the promoted Assassin")
-  const filterFromCard = typeof useAbilityEffect?.filter?.fromCard === 'string' ? useAbilityEffect.filter.fromCard.toLowerCase() : null;
+  const filterFromCard = typeof useAbilityEffect?.filter?.fromCard === 'string' ? useAbilityEffect.filter.fromCard : null;
   const cardMatches = (card: CardItem) =>
     !filterFromCard ||
-    card.name.toLowerCase().includes(filterFromCard) ||
-    card.id.toLowerCase().includes(filterFromCard) ||
-    Boolean(card.classTags?.some((t) => t.toLowerCase() === filterFromCard));
+    nameHasWord(card, filterFromCard);
 
   promotedCards.forEach((card) => {
     if (!card.abilities || !cardMatches(card)) return;

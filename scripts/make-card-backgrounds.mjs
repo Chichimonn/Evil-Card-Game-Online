@@ -6,7 +6,8 @@
 //
 // Every card face embeds its set's background when it is drawn, and faces only ever show it small, so each set also gets
 // a copy of about 480p (at least 854 x 480, keeping its shape) in public/assets/art/card-backgrounds/<set_name>.webp,
-// which keeps card loading quick.
+// which keeps card loading quick. A blurred copy of that goes in public/assets/backgrounds/loading/<set_name>.webp, for the
+// loading screen's backdrop.
 //
 // Run it after adding or changing a set's background:  npm run card-backgrounds
 import fs from 'fs';
@@ -23,7 +24,10 @@ const sets = [...new Set([...cardData.matchAll(/"set":\s*"([^"]+)"/g)].map((m) =
 const slug = (set) => set.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
 const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
 
+// The loading screen's blurred copies (see below)
+const loadingDir = path.join(root, 'public/assets/backgrounds/loading');
 fs.mkdirSync(outDir, { recursive: true });
+fs.mkdirSync(loadingDir, { recursive: true });
 for (const set of sets) {
   const full = path.join(artDir, `${slug(set)}.webp`);
   const png = path.join(artDir, `${slug(set)}.png`);
@@ -46,6 +50,13 @@ for (const set of sets) {
   const out = path.join(outDir, `${slug(set)}.webp`);
   const info = await sharp(full).resize({ width: 854, height: 480, fit: 'outside', withoutEnlargement: true }).webp({ quality: 82 }).toFile(out);
   console.log(`- ${set}: card copy ${(info.size / 1e3).toFixed(0)} KB (${info.width} x ${info.height})`);
+
+  // The loading screen's backdrop: the card copy, blurred (and a little more saturated) in the file, as it used to be
+  // blurred live on screen (blur 14px, saturate 1.1, on a picture stretched about 4x), which took the computer's time
+  // away from drawing the cards. Small: it's soft anyway.
+  const loadingOut = path.join(loadingDir, `${slug(set)}.webp`);
+  const blurred = await sharp(out).resize({ width: 640 }).modulate({ saturation: 1.1 }).blur(3).webp({ quality: 75 }).toFile(loadingOut);
+  console.log(`- ${set}: loading screen copy ${(blurred.size / 1e3).toFixed(0)} KB (${blurred.width} x ${blurred.height}), blurred`);
 }
 
 // The card gallery's and deckbuilder's background: the default battlefield background (art/background.png), small and

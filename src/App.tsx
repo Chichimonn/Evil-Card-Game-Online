@@ -342,6 +342,7 @@ import {
   isMeleeAttackAbility,
   isStatedMeleeAbility
 } from './utils/flowingStance';
+import { hasClass } from './utils/unitClasses';
 
 // The newest set: the set of the last card in the card list (it names the current update, e.g. "Fury of the Skies")
 const LATEST_SET = [...initialCardsData.cards].reverse().find((c) => c.set)?.set;
@@ -2286,7 +2287,7 @@ export default function App() {
   const reassembleRises = (unit: BattlefieldUnit): boolean => {
     const e = getReassembleEffect(unit);
     if (!e) return false;
-    if (e.if === 'self.isSkeleton') return (unit.card.classTags || []).some((t) => t.toLowerCase() === 'skeleton');
+    if (e.if === 'self.isSkeleton') return hasClass(unit.card, 'Skeleton');
     return true;
   };
   // (several at once are offered one after another, each with the hand and board as they are by then)
@@ -11221,6 +11222,24 @@ export default function App() {
   // and Withdraw): { type: 'armour', target: 'self', upTo, timing: 'afterMove', if: '!self.surroundingEnemyUnit' }, checked
   // once the free move after the attack is done or skipped
   const freeMoveArmourRef = useRef<{ instanceId: string; upTo: number; source: string } | null>(null);
+  // "When this unit starts its turn, it may move one tile for free. If it does, the tile it left becomes scorched until
+  // the end of your opponent's next turn" (e.g. Flaming Pounce): { type: 'scorchTile', tile: 'tileLeftByThisFreeMove' },
+  // checked once that free move is done or skipped
+  const freeMoveScorchRef = useRef<{ instanceId: string; startHex: string; source: string; owner: PlayerId; duration?: string } | null>(null);
+  useEffect(() => {
+    if (pendingFreeMove || !freeMoveScorchRef.current) return;
+    const { instanceId, startHex, source, owner, duration } = freeMoveScorchRef.current;
+    freeMoveScorchRef.current = null;
+    const hex = Object.keys(unitsOnBoard).find((h) => unitsOnBoard[h].instanceId === instanceId);
+    if (hex === startHex) return; // (skipped)
+    const opponent: PlayerId = owner === 'player1' ? 'player2' : 'player1';
+    setScorchedTiles((prev) => ({
+      ...prev,
+      [startHex]: { expiresOnTurnEndFor: duration === 'untilEndOfTurn' ? owner : opponent, casterPlayer: owner }
+    }));
+    showNotification(`🔥 ${source}: ${startHex} is scorched!`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingFreeMove]);
   useEffect(() => {
     if (pendingFreeMove || !freeMoveArmourRef.current) return;
     const { instanceId, upTo, source } = freeMoveArmourRef.current;
@@ -14759,18 +14778,23 @@ export default function App() {
     if (openActionRef.current && (openActionRef.current.turn !== turnCount || openActionRef.current.player !== activePlayer)) {
       openActionRef.current = null;
     }
-    const effects = describeActionEffects(before, snap, cardsBefore, cards, tu?.instanceId ?? null, tu?.owner ?? null);
-    if (tu && prevTu && prevTu.id === tu.instanceId && tu.currentAp < prevTu.ap) {
+    // The last action of a turn spends the unit's last AP in the same update that ends the turn (the unit taking the turn
+    // is cleared then), so the unit that was taking it is looked up by id: its spend still starts a line of its own,
+    // rather than its results being added to the line before
+    const endedTu = !tu && prevTu && !activeTurnUnitHex ? Object.values(unitsOnBoard).find((u) => u.instanceId === prevTu.id) || null : null;
+    const spender = tu || endedTu;
+    const effects = describeActionEffects(before, snap, cardsBefore, cards, spender?.instanceId ?? null, spender?.owner ?? null);
+    if (spender && prevTu && prevTu.id === spender.instanceId && spender.currentAp < prevTu.ap) {
       openActionRef.current = {
         seq: nextLogSeqRef.current,
-        base: `${tu.card.name} used ${actionNameForLog(tu, prevTu)}`,
+        base: `${spender.card.name} used ${actionNameForLog(spender, prevTu)}`,
         effects,
-        ap: tu.currentAp,
-        unitId: tu.instanceId,
+        ap: spender.currentAp,
+        unitId: spender.instanceId,
         turn: turnCount,
         player: activePlayer
       };
-      appendLog('action', actionLogText(openActionRef.current), tu.owner, turnCount);
+      appendLog('action', actionLogText(openActionRef.current), spender.owner, turnCount);
     } else if (openActionRef.current) {
       const o = openActionRef.current;
       const apChanged = Boolean(tu && tu.instanceId === o.unitId && tu.currentAp !== o.ap);
@@ -15457,6 +15481,22 @@ export default function App() {
         }
       );
     });
+    // "When this unit starts its turn, it may move one tile for free. If it does, the tile it left becomes scorched..."
+    // (e.g. Flaming Pounce): { trigger: 'self.takesTurn', effects: [{ type: 'move', target: 'self', distance: 1, free,
+    // optional }, { type: 'scorchTile', tile: 'tileLeftByThisFreeMove', duration }] }
+    if (unitHexNow) {
+      const pounce = getUnitPassives(unit).find(
+        (p) =>
+          p.trigger === 'self.takesTurn' &&
+          ((p.effects || []) as any[]).some((e) => e.type === 'move' && e.target === 'self' && e.free && e.distance === 1)
+      );
+      if (pounce) {
+        const scorch: any = ((pounce.effects || []) as any[]).find((e) => e.type === 'scorchTile' && e.tile === 'tileLeftByThisFreeMove');
+        if (scorch) freeMoveScorchRef.current = { instanceId: unitId, startHex: unitHexNow, source: pounce.name, owner: unit.owner, duration: scorch.duration };
+        setPendingFreeMove({ unitInstanceId: unitId, sourceName: pounce.name });
+        showNotification(`${unit.card.name}'s ${pounce.name}: you may move 1 tile for free.`);
+      }
+    }
     // "When this unit starts its turn, choose an enemy unit. That unit's passives have no effect this turn" (e.g.
     // Posthumous Prerogative): { type: 'removePassives', trigger: 'self.takesTurn', target: 'chosenEnemyUnit' }
     const prerogative = getUnitPassives(unit).find((p) =>
@@ -15922,7 +15962,7 @@ export default function App() {
         if (p.trigger !== 'self.loots') return;
         ((p.effects || []) as any[]).forEach((e) => {
           if (e.type !== 'multiplyLoot' || typeof e.factor !== 'number') return;
-          const need = typeof e.if === 'string' ? e.if.match(/^self.enemiesDamagedThisTurn>=(d+)$/) : null;
+          const need = typeof e.if === 'string' ? e.if.match(/^self\.enemiesDamagedThisTurn>=(\d+)$/) : null;
           if (e.if && (!need || (looter.damagedEnemyIdsThisTurn || []).length < parseInt(need[1], 10))) return;
           showNotification(`⚡ ${looter.card.name}'s ${p.name}: Loot ${n * e.factor} instead of ${n}.`);
           n *= e.factor;

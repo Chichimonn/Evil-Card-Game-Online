@@ -4,9 +4,13 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig, type Plugin} from 'vite';
+import {haloArtPixels} from './src/utils/artHaloPixels';
 
 const ART_DIR = path.resolve(import.meta.dirname, 'public/assets/art');
 const SRC_DIR = path.resolve(import.meta.dirname, 'src');
+// The card art with its white halo, made ahead of time (see prepareHaloedArt). Outside ART_DIR, so writing it doesn't
+// restart the dev server or change the art's stamps; not kept in git (each build makes it again).
+const HALOED_DIR = path.resolve(import.meta.dirname, 'public/assets/art-haloed');
 
 /**
  * Whether file is inside dir. By path.relative, not by comparing the text: on Windows the watcher may name the same
@@ -158,7 +162,81 @@ function computeBuildId(): string {
   return hash.digest('hex').slice(0, 12);
 }
 
-export default defineConfig(() => {
+/**
+ * Prepares every card art file (the .png files in public/assets/art, not the battlefield background) with its white halo
+ * (see src/utils/artHaloPixels.ts), as lossless WebP in public/assets/art-haloed: one for card faces and one for standees
+ * (bottom-aligned). The first load then only downloads them, instead of working out each halo pixel by pixel in the page.
+ * A manifest records each source file's content hash, so only new or changed art is made again. Returns each prepared
+ * file's URL by its art path ("standee:" first for the standee copy), for the page (see src/utils/artHalo.ts); art left
+ * out (no sharp here, or it failed) is cleaned up in the page as before.
+ */
+async function prepareHaloedArt(): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  let sharp: any = null;
+  try {
+    sharp = (await import('sharp')).default;
+  } catch {
+    console.warn('[art] sharp is not installed: card art is cleaned up in the page instead');
+  }
+  fs.mkdirSync(HALOED_DIR, {recursive: true});
+  const manifestPath = path.join(HALOED_DIR, 'manifest.json');
+  let manifest: Record<string, string> = {};
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch {
+    // (none yet)
+  }
+  const next: Record<string, string> = {};
+  const sources = fs.existsSync(ART_DIR)
+    ? fs.readdirSync(ART_DIR).filter((f) => /\.png$/i.test(f) && f.toLowerCase() !== 'background.png')
+    : [];
+  let made = 0;
+  const startedAt = Date.now();
+  for (const file of sources) {
+    const base = file.replace(/\.png$/i, '');
+    const faceFile = `${base}.webp`;
+    const standeeFile = `${base}.standee.webp`;
+    let hash: string;
+    try {
+      hash = crypto.createHash('sha1').update(fs.readFileSync(path.join(ART_DIR, file))).digest('hex').slice(0, 12);
+    } catch {
+      continue; // (being written, e.g. by a paint program: next start)
+    }
+    const ready = manifest[file] === hash && fs.existsSync(path.join(HALOED_DIR, faceFile)) && fs.existsSync(path.join(HALOED_DIR, standeeFile));
+    if (!ready) {
+      if (!sharp) continue;
+      try {
+        const {data, info} = await sharp(path.join(ART_DIR, file)).ensureAlpha().raw().toBuffer({resolveWithObject: true});
+        const src = new Uint8Array(data.buffer, data.byteOffset, data.length);
+        for (const [name, alignBottom] of [[faceFile, false], [standeeFile, true]] as const) {
+          const img = haloArtPixels(src, info.width, info.height, alignBottom);
+          await sharp(Buffer.from(img.data.buffer, img.data.byteOffset, img.data.length), {raw: {width: img.width, height: img.height, channels: 4}})
+            .webp({lossless: true, effort: 4})
+            .toFile(path.join(HALOED_DIR, name));
+        }
+        made++;
+      } catch (err) {
+        console.warn(`[art] could not prepare ${file}:`, err);
+        continue;
+      }
+    }
+    next[file] = hash;
+    out[file] = `/assets/art-haloed/${faceFile}?v=${hash}`;
+    out[`standee:${file}`] = `/assets/art-haloed/${standeeFile}?v=${hash}`;
+  }
+  // Prepared copies of art that's gone
+  for (const f of fs.readdirSync(HALOED_DIR)) {
+    if (f === 'manifest.json') continue;
+    const source = f.replace(/(\.standee)?\.webp$/, '') + '.png';
+    if (!next[sources.find((s) => s.toLowerCase() === source.toLowerCase()) || '']) fs.rmSync(path.join(HALOED_DIR, f), {force: true});
+  }
+  fs.writeFileSync(manifestPath, JSON.stringify(next, null, 1));
+  if (made > 0) console.log(`[art] prepared ${made} art file(s) in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
+  return out;
+}
+
+export default defineConfig(async () => {
+  const haloedArt = await prepareHaloedArt();
   return {
     plugins: [react(), tailwindcss(), restartOnArtChange()],
     define: {
@@ -166,6 +244,7 @@ export default defineConfig(() => {
       __ART_ID__: JSON.stringify(computeArtId()),
       __ART_STAMPS__: JSON.stringify(computeArtStamps()),
       __FACE_CODE_ID__: JSON.stringify(computeFaceCodeId()),
+      __HALOED_ART__: JSON.stringify(haloedArt),
     },
     resolve: {
       alias: {

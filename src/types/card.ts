@@ -101,7 +101,6 @@ export interface CardItem {
   // Card set it was released in, e.g. 'Realms of Man' or 'Wrath of the Elements'
   set?: string;
   basic?: boolean;
-  classTags?: string[];
   reinforce?: ReinforceRequirement;
   hp: number;
   ap: number;

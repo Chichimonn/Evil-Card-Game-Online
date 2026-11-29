@@ -1,5 +1,6 @@
 import { CardItem } from '../types/card';
 import { initialCardsData } from '../data/cardsData';
+import { hasClass } from './unitClasses';
 
 /**
  * The order cards are listed in (the card gallery, the deck editor):
@@ -15,7 +16,7 @@ const SET_RELEASE_ORDER: string[] = [];
 initialCardsData.cards.forEach((c) => c.set && !SET_RELEASE_ORDER.includes(c.set) && SET_RELEASE_ORDER.push(c.set));
 
 const isToken = (card: CardItem) => card.type === 'token' || Boolean(card.isWall) || Boolean(card.art?.includes('token'));
-const isFairy = (card: CardItem) => Boolean(card.classTags?.some((t) => t.toLowerCase() === 'fairy'));
+const isFairy = (card: CardItem) => hasClass(card, 'Fairy');
 
 /** Which block a card is in: other units, then fairies, then tokens. */
 export const cardSortGroup = (card: CardItem): number => (isToken(card) ? 2 : isFairy(card) ? 1 : 0);
