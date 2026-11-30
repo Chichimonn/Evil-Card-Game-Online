@@ -219,6 +219,7 @@ export function resolveAreaAttack(
   // "Damage equal to this unit's remaining health" (e.g. Explode) is its health when the ability starts
   const casterHpAtStart = units[casterHex].card.hp - units[casterHex].damageCounters;
   let healedTotal = 0; // all damage healed so far by this ability (e.g. Radiant Burst: "equal to the total amount healed")
+  let otherUnitsDamaged = 0; // units other than the caster this ability has dealt damage to so far (e.g. Vein Ripper)
   let armourRemovedTotal = 0; // armour taken off units by an earlier removeArmour effect (e.g. Chemical Rinse)
   let healedSelf = 0; // how much the caster healed earlier in this ability (e.g. Corona Flare's "10 - healed")
 
@@ -228,6 +229,8 @@ export function resolveAreaAttack(
     if (typeof v?.perRemainingHealth === 'number') return v.perRemainingHealth * casterHpAtStart;
     // "Deals damage ... equal to the damage on this unit" (e.g. Borrowing 100,000 Bones)
     if (typeof v?.perDamageOnSelf === 'number') return v.perDamageOnSelf * (units[casterHex]?.damageCounters || 0);
+    // "Then, this unit takes damage equal to the number of other units damaged this way" (e.g. Vein Ripper)
+    if (typeof v?.perOtherUnitDamaged === 'number') return v.perOtherUnitDamaged * otherUnitsDamaged;
     if (typeof v?.perTileTravelled === 'number') return v.perTileTravelled * (opts?.tilesTravelled || 0);
     const f = typeof v?.formula === 'string' ? v.formula.match(/^\s*(\d+)\s*-\s*healed\s*$/) : null;
     if (f) return Math.max(0, parseInt(f[1], 10) - healedSelf);
@@ -254,7 +257,18 @@ export function resolveAreaAttack(
       (s, m) => s + (typeof m.addAmount?.perPreviousUseThisTurn === 'number' ? m.addAmount.perPreviousUseThisTurn * (opts?.previousUses || 0) : 0),
       0
     );
-    const amount = (falloff ? parseInt(falloff[1], 10) - parseInt(falloff[2] || '1', 10) * getHexDistance(casterHex, hexId) : num(effect.amount, 0)) + perUse;
+    // "Double the amount of damage on each enemy unit surrounding this one, to a maximum of 10 damage per unit" (e.g. Vein
+    // Ripper): { perDamageOnTarget, max }, the damage already on the unit
+    const perOwnDamage =
+      typeof effect.amount?.perDamageOnTarget === 'number'
+        ? Math.min(effect.amount.max ?? Infinity, effect.amount.perDamageOnTarget * u.damageCounters)
+        : null;
+    const amount =
+      (perOwnDamage !== null
+        ? perOwnDamage
+        : falloff
+          ? parseInt(falloff[1], 10) - parseInt(falloff[2] || '1', 10) * getHexDistance(casterHex, hexId)
+          : num(effect.amount, 0)) + perUse;
     const count = num(effect.hits, 1);
     if (amount <= 0) return;
 
@@ -317,6 +331,7 @@ export function resolveAreaAttack(
     totalDamage += dmgDealt;
     if (effect.scorchHitTiles && dmgDealt > 0) scorchHexes.push(hexId);
     unitsHit += 1;
+    if (dmgDealt > 0 && hexId !== casterHex) otherUnitsDamaged += 1;
     hitsLanded += exec.hitResults.length;
     if (!exec.isDefeated && hexId !== casterHex) hitHexes.add(hexId);
     if (u.owner !== owner) enemiesHit.add(u.instanceId);

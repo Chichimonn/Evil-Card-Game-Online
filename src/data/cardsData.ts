@@ -19105,81 +19105,6 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "bosun_plunderer",
-      "set": "Bridging the Gap",
-      "name": "Bosun Plunderer",
-      "type": "unit",
-      "basic": true,
-      "reinforce": {
-        "mode": "basic"
-      },
-      "hp": 20,
-      "ap": 2,
-      "art": "art/bosun_plunderer.png",
-      "passives": [
-        {
-          "id": "guard_the_hoard",
-          "name": "Guard the Hoard",
-          "trigger": "static",
-          "text": "While you have 5 or more cards in hand, this unit's attacks deal an additional 2 damage on the first hit.",
-          "effects": [
-            {
-              "type": "damageBonus",
-              "appliesTo": "ownAttacks",
-              "amount": 2,
-              "scope": "firstHit",
-              "if": "owner.cardsInHand>=5"
-            }
-          ]
-        }
-      ],
-      "abilities": [
-        {
-          "id": "smash_and_stash",
-          "name": "Smash and Stash",
-          "cost": 1,
-          "text": "Deals 5 damage. If this attack deals damage, Loot 1.",
-          "effects": [
-            {
-              "type": "damage",
-              "amount": 5,
-              "hits": 1
-            },
-            {
-              "type": "loot",
-              "amount": 1,
-              "if": "damageDealt"
-            }
-          ],
-          "tags": [
-            "melee"
-          ]
-        },
-        {
-          "id": "keelhaul",
-          "name": "Keelhaul",
-          "cost": 2,
-          "text": "Deals 8 damage. Then, if the tile on the opposite side of this unit from the target is empty, place the target there.",
-          "effects": [
-            {
-              "type": "damage",
-              "amount": 8,
-              "hits": 1
-            },
-            {
-              "type": "place",
-              "unit": "hitUnit",
-              "tile": "tileOppositeSelfFromTarget",
-              "if": "tile.isEmpty"
-            }
-          ],
-          "tags": [
-            "melee"
-          ]
-        }
-      ]
-    },
-    {
       "id": "tonfa_fighter",
       "set": "Bridging the Gap",
       "name": "Tonfa Fighter",
@@ -19700,6 +19625,7 @@ export const initialCardsData: CardsDataSchema = {
       "id": "lightning_nimbus",
       "set": "Parallel Challengers",
       "name": "Lightning Nimbus",
+      "sittingOut": true,
       "type": "unit",
       "basic": true,
       "reinforce": {
@@ -21050,6 +20976,237 @@ export const initialCardsData: CardsDataSchema = {
           ]
         }
       ]
+    },
+    {
+      "id": "soul_knight",
+      "set": "Parallel Challengers",
+      "name": "Soul Knight",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 18,
+      "ap": 2,
+      "art": "art/soul_knight.png",
+      "passives": [
+        {
+          "id": "indomitable_spirit",
+          "name": "Indomitable Spirit",
+          "trigger": "opponentDrawsCard",
+          "text": "Whenever your opponent draws a card, this unit armours up to the number of cards in that player's hand, to a maximum of 5 armour.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": {
+                "perCardInDrawerHand": 1,
+                "max": 5
+              }
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "soul_arrow",
+          "name": "Soul Arrow",
+          "cost": 1,
+          "range": [1, 3],
+          "rangeText": "1-3",
+          "target": "unit",
+          "text": "Deals 4 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "reapers_edge",
+          "name": "Reaper's Edge",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 2 damage. Hits three times. The last hit bypasses armour.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 2,
+              "hits": 3,
+              "lastHitBypassesArmour": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "knight_of_the_open_book",
+      "set": "Parallel Challengers",
+      "name": "Knight of the Open Book",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 20,
+      "ap": 2,
+      "art": "art/knight_of_the_open_book.png",
+      "passives": [
+        {
+          "id": "knowledge_is_power",
+          "name": "Knowledge is Power",
+          "trigger": "static",
+          "text": "While you have 5 or more cards in hand, this unit's attacks deal an additional 2 damage on the first hit.",
+          "effects": [
+            {
+              "type": "damageBonus",
+              "appliesTo": "ownAttacks",
+              "amount": 2,
+              "scope": "firstHit",
+              "if": "owner.cardsInHand>=5"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "shield_of_symbolatry",
+          "name": "Shield of Symbolatry",
+          "cost": 1,
+          "target": "self",
+          "text": "Armour up to 3 or the number of cards in your hand, whichever is greater, up to a maximum of 7 armour.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": {
+                "perCardInOwnHand": 1,
+                "min": 3,
+                "max": 7
+              }
+            }
+          ]
+        },
+        {
+          "id": "keen_edge",
+          "name": "Keen Edge",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 5 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "suplex_slam",
+          "name": "Suplex Slam",
+          "cost": 2,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 8 damage. Then, if the tile on the opposite side of this unit from the target is empty, place the target there.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 8,
+              "hits": 1
+            },
+            {
+              "type": "place",
+              "unit": "hitUnit",
+              "tile": "tileOppositeSelfFromTarget",
+              "if": "tile.isEmpty"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "blood_knight",
+      "set": "Parallel Challengers",
+      "name": "Blood Knight",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 22,
+      "ap": 2,
+      "art": "art/blood_knight.png",
+      "passives": [
+        {
+          "id": "iron_from_blood",
+          "name": "Iron from Blood",
+          "trigger": "self.takesDamage",
+          "text": "Whenever this unit takes damage, it armours up to 2.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 2
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "sanguine_spear",
+          "name": "Sanguine Spear",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 6 damage. This unit heals 2 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1
+            },
+            {
+              "type": "heal",
+              "target": "self",
+              "amount": 2
+            }
+          ]
+        },
+        {
+          "id": "vein_ripper",
+          "name": "Vein Ripper",
+          "cost": 2,
+          "text": "Double the amount of damage on each enemy unit surrounding this one, to a maximum of 10 damage per unit. Then, this unit takes damage equal to the number of other units damaged this way.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": {
+                "perDamageOnTarget": 1,
+                "max": 10
+              },
+              "hits": 1,
+              "bypassArmour": true,
+              "area": "enemyUnitsSurroundingSelf"
+            },
+            {
+              "type": "damage",
+              "amount": {
+                "perOtherUnitDamaged": 1
+              },
+              "hits": 1,
+              "area": "self"
+            }
+          ]
+        }
+      ]
     }
   ]
 };
@@ -21069,7 +21226,8 @@ export const RENAMED_CARD_IDS: Record<string, string> = {
   clammering_bone_serpent: 'clammering_bonesnake', // renamed Clammering Bonesnake
   sootscreen_drakeling: 'smokescreen_drakeling', // Sootscreen Drakeling became Smokescreen Drakeling
   ironclad_peacekeeper: 'hardened_peacekeeper', // Ironclad Peacekeeper became Hardened Peacekeeper
-  grandfather_mystic: 'grandfather_oracle' // Grandfather Mystic became Grandfather Oracle
+  grandfather_mystic: 'grandfather_oracle', // Grandfather Mystic became Grandfather Oracle
+  bosun_plunderer: 'knight_of_the_open_book' // Bosun Plunderer became Knight of the Open Book (Parallel Challengers)
 };
 
 export const resolveCardId = (id: string): string => RENAMED_CARD_IDS[id] || id;

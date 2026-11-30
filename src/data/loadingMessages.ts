@@ -27,7 +27,6 @@ export const LOADING_MESSAGES: string[] = [
   "Packing Surveying Sage's sandwiches...",
   "Feeding Frenzied Burster (carefully)...",
   "Convincing Clown Assassin to work for exposure...",
-  "Asking Bosun Plunderer what a bosun actually does...",
   "Asking Arbalest Knight to please stop standing still...",
   "Mending Chain Whip Fighter's chain whip...",
   "Bailing water out of High Seas Captain's ship...",

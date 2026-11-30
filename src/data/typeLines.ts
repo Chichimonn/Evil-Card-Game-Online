@@ -253,7 +253,6 @@ export const TYPE_LINES: Record<string, string> = {
   "javelin_knight": "Basic Unit.", // Javelin Knight
   "prismatic_mage": "Basic Unit.", // Prismatic Mage
   "ray_gun_assassin": "Basic Unit.", // Ray Gun Assassin
-  "bosun_plunderer": "Basic Unit.", // Bosun Plunderer
   "tonfa_fighter": "Basic Unit.", // Tonfa Fighter
   "arbalest_knight": "Basic Unit.", // Arbalest Knight
 
@@ -279,4 +278,7 @@ export const TYPE_LINES: Record<string, string> = {
   "nimbus_warden": "Basic Unit.", // Nimbus Warden
   "lightning_warden": "Basic Unit.", // Lightning Warden
   "soul_warden": "Basic Unit.", // Soul Warden
+  "soul_knight": "Basic Unit.", // Soul Knight
+  "knight_of_the_open_book": "Basic Unit.", // Knight of the Open Book
+  "blood_knight": "Basic Unit.", // Blood Knight
 };

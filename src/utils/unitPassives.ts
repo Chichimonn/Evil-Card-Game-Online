@@ -1,6 +1,7 @@
 import { BattlefieldUnit, PlayerId } from '../types/game';
 import { CardPassive } from '../types/card';
 import { getHexDistance } from './hexGridMath';
+import { getHandSize } from './boardContext';
 
 /**
  * Returns the effective active passives on a unit.
@@ -509,6 +510,10 @@ export function resolveArmourUpTo(upTo: unknown, unit: BattlefieldUnit | null | 
     n =
       u.perCardUnderSelf *
       ((unit.promotedCards?.length || 0) + (unit.engulfedCard ? 1 : 0) + (unit.soulCards?.length || 0));
+  // { perCardInOwnHand, min, max } (e.g. Shield of Symbolatry: "Armour up to 3 or the number of cards in your hand,
+  // whichever is greater, up to a maximum of 7 armour")
+  else if (typeof u.perCardInOwnHand === 'number') n = u.perCardInOwnHand * getHandSize(unit.owner);
   else return null;
+  if (typeof u.min === 'number') n = Math.max(u.min, n);
   return typeof u.max === 'number' ? Math.min(u.max, n) : n;
 }

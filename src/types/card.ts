@@ -108,6 +108,9 @@ export interface CardItem {
   passives?: CardPassive[];
   abilities?: CardAbility[];
   isWall?: boolean;
+  // Sitting out for now: kept in the card data (and found by id, e.g. on the board), but not in the gallery, the
+  // Deckbuilder, deck choices or the Endless computer's units (see playableCardList in App)
+  sittingOut?: boolean;
   [key: string]: unknown;
 }
 

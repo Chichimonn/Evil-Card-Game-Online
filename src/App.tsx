@@ -1103,6 +1103,8 @@ export default function App() {
     }
     return list;
   }, [cardsData]);
+  // The cards players can see and build with: all but those sitting out for now (e.g. a unit held back for a later set)
+  const playableCardList = useMemo(() => allCardList.filter((c) => !c.sittingOut), [allCardList]);
 
   // Active Hand depending on active player
   const activeHand = activePlayer === 'player1' ? player1Hand : player2Hand;
@@ -1126,8 +1128,8 @@ export default function App() {
   const activeDeck = activePlayer === 'player1' ? player1Deck : player2Deck;
 
   // Filtered cards for Gallery
-  // The gallery lists the tokens after the real cards (for viewing only: decks use allCardList)
-  const galleryCards = useMemo(() => [...allCardList, ...getTokenGalleryCards(cardsData)], [allCardList, cardsData]);
+  // The gallery lists the tokens after the real cards (for viewing only: decks use playableCardList too)
+  const galleryCards = useMemo(() => [...playableCardList, ...getTokenGalleryCards(cardsData)], [playableCardList, cardsData]);
   // Listed newest set first, then basic units, promotes, tributes and fusions, alphabetical within each; fairies
   // together after every other unit, and tokens last (see utils/cardSort)
   const filteredCards = useMemo(() => {
@@ -1576,7 +1578,58 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingDrawHeals]);
 
+  // "Whenever your opponent draws a card, this unit armours up to the number of cards in that player's hand, to a maximum
+  // of 5 armour" (e.g. Indomitable Spirit): trigger 'opponentDrawsCard', { type: 'armour', target: 'self', upTo: {
+  // perCardInDrawerHand, max } }. Counted at each draw (drawCardForPlayer and the Universal Draw Action); draws made
+  // together are applied once, with the hand size after all of them.
+  const handSizesRef = useRef<Record<PlayerId, number>>({ player1: 0, player2: 0 });
+  handSizesRef.current = { player1: player1Hand.length, player2: player2Hand.length };
+  const deckSizesRef = useRef<Record<PlayerId, number>>({ player1: 0, player2: 0 });
+  deckSizesRef.current = { player1: player1Deck.length, player2: player2Deck.length };
+  const drawBatchRef = useRef<Record<PlayerId, { base: number; count: number } | null>>({ player1: null, player2: null });
+  const noteCardDrawn = (player: PlayerId) => {
+    if (gamePhase !== 'playing') return;
+    const batch = drawBatchRef.current[player];
+    if (batch) {
+      if (deckSizesRef.current[player] > batch.count) batch.count += 1;
+      return;
+    }
+    if (deckSizesRef.current[player] <= 0) return;
+    drawBatchRef.current[player] = { base: handSizesRef.current[player], count: 1 };
+    queueMicrotask(() => {
+      const done = drawBatchRef.current[player];
+      drawBatchRef.current[player] = null;
+      if (!done) return;
+      const handSize = done.base + done.count;
+      // The armour each such unit armours up to, by its id
+      const upToFor = (u: BattlefieldUnit): { upTo: number; name: string } | null => {
+        if (u.owner === player) return null;
+        for (const p of getUnitPassives(u)) {
+          if (p.trigger !== 'opponentDrawsCard') continue;
+          const eff: any = (p.effects || []).find((e: any) => e.type === 'armour' && typeof e.upTo?.perCardInDrawerHand === 'number');
+          if (eff) return { upTo: Math.min(eff.upTo.max ?? Infinity, eff.upTo.perCardInDrawerHand * handSize), name: p.name };
+        }
+        return null;
+      };
+      const notes = Object.values(unitsOnBoardRef.current).flatMap((u) => {
+        const r = upToFor(u);
+        return r && r.upTo > u.armour ? [`${u.card.name}'s ${r.name}: armoured up to ${r.upTo}`] : [];
+      });
+      if (notes.length === 0) return;
+      setUnitsOnBoard((prev) => {
+        let next = prev;
+        Object.entries(prev).forEach(([h, u]) => {
+          const r = upToFor(u);
+          if (r && r.upTo > u.armour) next = { ...next, [h]: { ...u, armour: r.upTo } };
+        });
+        return next;
+      });
+      showNotification(`🛡️ ${notes.join(' • ')}`);
+    });
+  };
+
   const drawCardForPlayer = (playerId: PlayerId) => {
+    noteCardDrawn(playerId);
     if (playerId === 'player1') {
       setPlayer1Deck((prevDeck) => {
         if (prevDeck.length === 0) return prevDeck;
@@ -11873,6 +11926,7 @@ export default function App() {
     }
 
     const drawnCard = activeDeck[0];
+    noteCardDrawn(activePlayer);
     if (activePlayer === 'player1') {
       setPlayer1Hand((h) => [...h, drawnCard]);
       setPlayer1Deck((d) => d.slice(1));
@@ -14750,7 +14804,7 @@ export default function App() {
   // This match was started through the lobby (so the coin flip and setup are shared)
   const onlineMatchRef = useRef(false);
   const [coinRemote, setCoinRemote] = useState<{ call: 'heads' | 'tails' | null; order: PlayerId | null }>({ call: null, order: null });
-  const lobbyDecks = useMemo(() => buildSelectableDecks(allCardList), [allCardList, isLobbyOpen]);
+  const lobbyDecks = useMemo(() => buildSelectableDecks(playableCardList), [playableCardList, isLobbyOpen]);
 
   const startLobby = (r: RoomConnection) => {
     const secret = makeSecret();
@@ -16648,9 +16702,9 @@ export default function App() {
   // Puts a wave's units on the computer's home row. The player's units on its half go back to the closest empty tile
   // of their own half first (no choices).
   const spawnEndlessWave = (wave: number) => {
-    const pool = cpuUnitPool(allCardList);
+    const pool = cpuUnitPool(playableCardList);
     const basics = pool.filter((c) => c.basic !== false && (c.basic === true || c.reinforce?.mode === 'basic'));
-    const allBasics = allCardList.filter((c) => c.type !== 'token' && c.basic === true);
+    const allBasics = playableCardList.filter((c) => c.type !== 'token' && c.basic === true);
     const picks = chooseWaveUnits(waveBudget(wave), pool, matchRandom);
     const pulled = pullBackToOwnHalf(unitsOnBoard, ENDLESS_PLAYER);
     let board = pulled.board;
@@ -17742,7 +17796,7 @@ export default function App() {
           isOpen={isDeckSelectOpen}
           onClose={() => setIsDeckSelectOpen(false)}
           onConfirmDecks={handleDecksSelected}
-          allCards={allCardList}
+          allCards={playableCardList}
           customArtMap={customArtMap}
           singlePlayer={isEndlessDeckSelect}
         />
@@ -18165,7 +18219,7 @@ export default function App() {
       {/* ================= TAB 2: DECKBUILDER ================= */}
       {activeTab === 'deckbuilder' && (
         <Deckbuilder
-          cards={allCardList}
+          cards={playableCardList}
         />
       )}
 

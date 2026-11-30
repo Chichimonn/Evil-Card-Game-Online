@@ -1252,7 +1252,9 @@ export function getAbilityHitStructure(
         damage: baseDamage + (i === 1 ? firstHitAdd : 0) + (i === hitCount ? lastHitAdd : 0),
         ...(setBypass !== undefined ? { bypassArmour: setBypass } : {}),
         blockWithoutDepleting,
-        ...(i === 1 && (damageEffects[0] as any)?.firstHitBypassesArmour ? { bypassArmour: true } : {})
+        ...(i === 1 && (damageEffects[0] as any)?.firstHitBypassesArmour ? { bypassArmour: true } : {}),
+        // "The last hit bypasses armour" (e.g. Reaper's Edge)
+        ...(i === hitCount && (damageEffects[0] as any)?.lastHitBypassesArmour ? { bypassArmour: true } : {})
       });
       withArmourMods(hits[hits.length - 1]);
     }
