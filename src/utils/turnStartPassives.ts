@@ -12,8 +12,8 @@ export interface TurnStartPassivesResult {
  * Rules:
  * 1. "turnStart" / "At the start of each player's turn" / "At the start of each turn":
  *    Triggers at the start of every turn (both Player 1 and Player 2 turns).
- *    Example: Topaz Mage (armour up to 2), Euclase Mage (armour up to 1),
- *    Garnet Mage (armour up to 1), Opal Mage (armour up to 2), Amethyst Mage (armour up to 1),
+ *    Example: Lightning Mage (armour up to 2), Frozen Mage (armour up to 1),
+ *    Garnet Mage (armour up to 1), Ocean Pearl Mage (armour up to 2), Amethyst Mage (armour up to 1),
  *    Frostbinder (armour up to 2), Carapace Crusher (armour up to 4), Animus Twin (armour up to 2),
  *    Starburst Wizard (armour up to 2), Blade Singer (armour up to 4),
  *    Gemstone Paladin (armour up to 3), Cannon Squadron (armour up to 1).

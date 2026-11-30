@@ -169,7 +169,7 @@ export function getKnockbackRiders(attacker: BattlefieldUnit | null | undefined)
 /**
  * Damage from moving, for a unit that moved from `fromHex` along `path` (the tiles entered, last = where it landed),
  * `tiles` tiles in all:
- *   the mover's own 'self.movesExactlyOneTile' (e.g. Static Discharge) and 'self.movesOnOwnTurn' (e.g. Living Squall:
+ *   the mover's own 'self.movesExactlyOneTile' (e.g. Sloshing Step) and 'self.movesOnOwnTurn' (e.g. Living Squall:
  *   enemies surrounding the landing tile) damage passives,
  *   enemies' 'enemyMovesOntoTileSurroundingSelf' (e.g. Static Fur: each tile entered next to one of them).
  *   the mover's own 'self.movesInNewDirectionThisTurn' (e.g. Conductive Charge: damage to all surrounding units after
@@ -204,7 +204,7 @@ export function getMoveDamage(
     if (!fires) return;
     (p.effects || []).forEach((e: any) => {
       if (e.type !== 'damage' || typeof e.amount !== 'number') return;
-      // "...during its turn" (e.g. Sloshing Steps)
+      // "...during its turn" (e.g. Sloshing Step)
       if (e.if === 'self.isTakingTurn' && !onOwnTurn) return;
       if (e.area === 'enemyUnitsSurroundingSelf' || e.area === 'enemyUnitsSurroundingLandingTile') {
         enemiesAround(board, dest, mover.owner).forEach((h) => out.push({ hex: h, amount: e.amount, source: p.name }));

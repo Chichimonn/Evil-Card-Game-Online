@@ -31,8 +31,10 @@ export function getUnitPassives(unit: BattlefieldUnit | null | undefined): CardP
   if (!unit) return [];
   if (unit.statuses?.includes(PASSIVES_REMOVED) || unit.statuses?.includes(PASSIVES_REMOVED_THIS_TURN) || passiveSuppression.has(unit.instanceId)) return [];
   const basePassives = unit.card.passives || [];
-  if (unit.chosenPassive) {
-    return [...basePassives, unit.chosenPassive];
+  // Passives given for a while (e.g. Smokebomb Exit's smoke)
+  const timed = (unit.timedPassives || []).map((t) => t.passive);
+  if (unit.chosenPassive || timed.length > 0) {
+    return [...basePassives, ...(unit.chosenPassive ? [unit.chosenPassive] : []), ...timed];
   }
   return basePassives;
 }

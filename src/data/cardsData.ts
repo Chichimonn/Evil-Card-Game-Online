@@ -1300,8 +1300,8 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "euclase_mage", "set": "Realms of Man",
-      "name": "Euclase Mage",
+      "id": "frozen_mage", "set": "Parallel Challengers",
+      "name": "Frozen Mage",
       "type": "unit",
       "basic": true,
       "reinforce": {
@@ -1309,11 +1309,11 @@ export const initialCardsData: CardsDataSchema = {
       },
       "hp": 14,
       "ap": 2,
-      "art": "art/euclase_mage.png",
+      "art": "art/frozen_mage.png",
       "passives": [
         {
-          "id": "ice_layer",
-          "name": "Ice Layer",
+          "id": "euclase_barrier",
+          "name": "Euclase Barrier",
           "trigger": "turnStart",
           "text": "At the start of each player's turn, armour up to 1.",
           "effects": [
@@ -1453,8 +1453,8 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "opal_mage", "set": "Realms of Man",
-      "name": "Opal Mage",
+      "id": "ocean_pearl_mage", "set": "Realms of Man",
+      "name": "Ocean Pearl Mage",
       "type": "unit",
       "basic": true,
       "reinforce": {
@@ -1462,7 +1462,7 @@ export const initialCardsData: CardsDataSchema = {
       },
       "hp": 14,
       "ap": 2,
-      "art": "art/opal_mage.png",
+      "art": "art/ocean_pearl_mage.png",
       "passives": [
         {
           "id": "shell_armour",
@@ -2680,7 +2680,7 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "ironclad_peacekeeper",
+      "id": "hardened_peacekeeper",
       "set": "Realms of Man",
       "name": "Hardened Peacekeeper",
       "type": "unit",
@@ -3904,8 +3904,8 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "rigged_to_blow",
           "name": "Rigged to Blow",
-          "trigger": "self.destroysEnemyUnitOrObstructingWall",
-          "text": "When this unit destroys an enemy unit or an Obstructing Wall, deal 5 damage to all units surrounding the destroyed target's tile.",
+          "trigger": "self.destroysEnemyUnit",
+          "text": "When this unit destroys an enemy unit, deal 5 damage to all units surrounding the destroyed target's tile.",
           "effects": [
             {
               "type": "damage",
@@ -3978,7 +3978,7 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "grandfather_mystic",
+      "id": "grandfather_oracle",
       "set": "Realms of Man",
       "name": "Grandfather Oracle",
       "type": "unit",
@@ -3993,7 +3993,7 @@ export const initialCardsData: CardsDataSchema = {
       },
       "hp": 20,
       "ap": 3,
-      "art": "art/grandfather_mystic.png",
+      "art": "art/grandfather_oracle.png",
       "passives": [
         {
           "id": "tapestry_of_fate",
@@ -8998,8 +8998,8 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "rigged_to_blow",
           "name": "Rigged to Blow",
-          "trigger": "self.destroysEnemyUnitOrObstructingWall",
-          "text": "When this unit destroys an enemy unit or an Obstructing Wall, deal 5 damage to all units surrounding the destroyed target's tile.",
+          "trigger": "self.destroysEnemyUnit",
+          "text": "When this unit destroys an enemy unit, deal 5 damage to all units surrounding the destroyed target's tile.",
           "effects": [
             {
               "type": "damage",
@@ -9974,12 +9974,12 @@ export const initialCardsData: CardsDataSchema = {
           "id": "eclipse_strike",
           "name": "Eclipse Strike",
           "trigger": "static",
-          "text": "This unit's melee attacks made from the tile behind the target deal an additional 2 damage on the first hit. If the attack is the second ability used this turn, it also bypasses up to 3 armour.",
+          "text": "This unit's melee attacks made from the tile behind the target deal an additional 1 damage on the first hit. If the attack is the second ability used this turn, it also bypasses up to 3 armour.",
           "effects": [
             {
               "type": "damageBonus",
               "appliesTo": "ownMeleeAttacks",
-              "amount": 2,
+              "amount": 1,
               "scope": "firstHit",
               "if": "selfOnTileBehindTarget"
             },
@@ -10019,11 +10019,11 @@ export const initialCardsData: CardsDataSchema = {
           "id": "crescent_slash",
           "name": "Crescent Slash",
           "cost": 1,
-          "text": "Deals 5 damage. If this is the second ability used this turn, you may move 1 tile for free after the attack resolves.",
+          "text": "Deals 7 damage. If this is the second ability used this turn, you may move 1 tile for free after the attack resolves.",
           "effects": [
             {
               "type": "damage",
-              "amount": 5,
+              "amount": 7,
               "hits": 1
             },
             {
@@ -10283,13 +10283,13 @@ export const initialCardsData: CardsDataSchema = {
           "id": "shining_scales",
           "name": "Shining Scales",
           "trigger": "static",
-          "text": "This unit takes 1 damage less from melee attacks on the first hit. When damage is prevented this way, deal that much damage to the attacker.",
+          "text": "This unit takes 1 damage less from ranged attacks on the first hit. When damage is prevented this way, deal that much damage to the attacker.",
           "effects": [
             {
               "type": "reduceDamage",
               "amount": 1,
               "target": "self",
-              "from": "meleeAttack",
+              "from": "rangedAttack",
               "per": "attack",
               "dealPreventedToAttacker": true
             }
@@ -15141,7 +15141,7 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "clammering_bone_serpent",
+      "id": "clammering_bonesnake",
       "set": "Soul Festival 2026",
       "name": "Clammering Bonesnake",
       "type": "unit",
@@ -15156,7 +15156,7 @@ export const initialCardsData: CardsDataSchema = {
       },
       "hp": 26,
       "ap": 3,
-      "art": "art/clammering_bone_serpent.png",
+      "art": "art/clammering_bonesnake.png",
       "passives": [
         {
           "id": "clacking_bones",
@@ -18475,9 +18475,9 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "sootscreen_drakeling",
+      "id": "smokescreen_drakeling",
       "set": "Bridging the Gap",
-      "name": "Sootscreen Drakeling",
+      "name": "Smokescreen Drakeling",
       "type": "unit",
       "basic": true,
       "reinforce": {
@@ -18485,7 +18485,7 @@ export const initialCardsData: CardsDataSchema = {
       },
       "hp": 17,
       "ap": 2,
-      "art": "art/sootscreen_drakeling.png",
+      "art": "art/smokescreen_drakeling.png",
       "passives": [
         {
           "id": "obscuring_smoke",
@@ -19928,6 +19928,264 @@ export const initialCardsData: CardsDataSchema = {
           ]
         }
       ]
+    },
+    {
+      "id": "illusion_assassin",
+      "set": "Parallel Challengers",
+      "name": "Illusion Assassin",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 14,
+      "ap": 2,
+      "art": "art/illusion_assassin.png",
+      "passives": [
+        {
+          "id": "inescapable_genjutsu",
+          "name": "Inescapable Genjutsu",
+          "trigger": "self.endOfOwnTurn",
+          "text": "When this unit's turn ends, if the last unit it damaged during that turn took the last turn, your opponent cannot choose it to take their next turn unless it is their last non-token unit. If it is their last non-token unit and it takes the next turn, it takes 12 damage at the start of the turn.",
+          "effects": [
+            {
+              "type": "denyTurnSelection",
+              "target": "lastUnitDamagedThisTurn",
+              "if": "target.tookLastTurn",
+              "duration": "opponentNextTurnChoice",
+              "exception": "targetIsLastNonTokenUnit"
+            },
+            {
+              "type": "delayedDamage",
+              "target": "lastUnitDamagedThisTurn",
+              "if": "target.tookLastTurn",
+              "when": "targetTakesNextTurn",
+              "amount": 12
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "fateful_kunai",
+          "name": "Fateful Kunai",
+          "cost": 1,
+          "range": [1, 4],
+          "rangeText": "1-4",
+          "target": "unit",
+          "text": "Deals 4 damage. When used from the tile behind the target, this attack hits again.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "extraHit": {
+                "if": "selfOnTileBehindTarget"
+              }
+            }
+          ]
+        },
+        {
+          "id": "light_speed_relocation",
+          "name": "Light-Speed Relocation",
+          "cost": 1,
+          "target": "emptyTile",
+          "targetTiles": {
+            "surrounding": ["friendlyUnits", "enemyUnitsDamagedBySelfThisTurn"]
+          },
+          "targetText": "an empty tile surrounding a friendly unit, or an enemy unit this unit damaged this turn",
+          "text": "Choose an empty tile surrounding a friendly unit, or an empty tile surrounding an enemy unit that this unit has damaged this turn. Place this unit on that tile. Use only once per turn.",
+          "effects": [
+            {
+              "type": "place",
+              "target": "self",
+              "tile": "target",
+              "ignoreUnitsInWay": true
+            }
+          ],
+          "limits": {
+            "oncePerTurn": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "smokescreen_assassin",
+      "set": "Parallel Challengers",
+      "name": "Smokescreen Assassin",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 15,
+      "ap": 2,
+      "art": "art/smokescreen_assassin.png",
+      "passives": [
+        {
+          "id": "obscuring_smoke",
+          "name": "Obscuring Smoke",
+          "trigger": "static",
+          "text": "Ranged attacks made by enemy units surrounding this unit deal 2 damage less per hit, to a minimum of 1 damage per hit.",
+          "effects": [
+            {
+              "type": "reduceDamageDealt",
+              "target": "enemyUnitsSurroundingSelf",
+              "appliesTo": "rangedAttacks",
+              "amount": 2,
+              "per": "hit",
+              "minDamage": 1
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "obsidian_dagger",
+          "name": "Obsidian Dagger",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 4 damage. Hits again for 3 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "extraHit": {
+                "amount": 3
+              }
+            }
+          ]
+        },
+        {
+          "id": "smokebomb_exit",
+          "name": "Smokebomb Exit",
+          "tagNote": "Empty Tile Target",
+          "cost": 1,
+          "target": "emptyTile",
+          "range": [1, 4],
+          "rangeText": "1-4",
+          "requires": "self.dealtDamageThisTurn",
+          "text": "Ranged attacks made by enemy units surrounding this unit deal 2 damage less per hit until the end of your opponent's next turn, to a minimum of 1 damage per hit. Then, place this unit on the target tile. Use this ability only if this unit has dealt damage this turn.",
+          "effects": [
+            {
+              "type": "grantPassive",
+              "target": "self",
+              "duration": "untilEndOfOpponentNextTurn",
+              "passive": {
+                "id": "smokebomb_exit_smoke",
+                "name": "Smokebomb Exit",
+                "trigger": "static",
+                "text": "Ranged attacks made by enemy units surrounding this unit deal 2 damage less per hit until the end of your opponent's next turn, to a minimum of 1 damage per hit.",
+                "effects": [
+                  {
+                    "type": "reduceDamageDealt",
+                    "target": "enemyUnitsSurroundingSelf",
+                    "appliesTo": "rangedAttacks",
+                    "amount": 2,
+                    "per": "hit",
+                    "minDamage": 1
+                  }
+                ]
+              }
+            },
+            {
+              "type": "place",
+              "target": "self",
+              "tile": "target",
+              "ignoreUnitsInWay": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "smokescreen_nimbus",
+      "set": "Parallel Challengers",
+      "name": "Smokescreen Nimbus",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 18,
+      "ap": 2,
+      "art": "art/smokescreen_nimbus.png",
+      "passives": [
+        {
+          "id": "voluminous_smoke",
+          "name": "Voluminous Smoke",
+          "trigger": "static",
+          "text": "Ranged attacks made by enemy units surrounding this unit deal 4 damage less per hit, to a minimum of 1 damage per hit.",
+          "effects": [
+            {
+              "type": "reduceDamageDealt",
+              "target": "enemyUnitsSurroundingSelf",
+              "appliesTo": "rangedAttacks",
+              "amount": 4,
+              "per": "hit",
+              "minDamage": 1
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "rolling_reaper",
+          "name": "Rolling Reaper",
+          "cost": 1,
+          "targetText": "move 2 tiles, then a surrounding unit",
+          "text": "Move this unit 2 tiles for free. Then, deal 4 damage to a surrounding unit and apply knockback 1 to that unit. Use only once per turn.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "distance": 2,
+              "path": {},
+              "mayMoveOverUnits": false,
+              "finalTileMustBeEmpty": true,
+              "free": true
+            },
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "target": "chosenUnitInMeleeRange"
+            },
+            {
+              "type": "knockback",
+              "target": "hitUnit",
+              "distance": 1
+            }
+          ],
+          "limits": {
+            "oncePerTurn": true
+          }
+        },
+        {
+          "id": "particle_blaster",
+          "name": "Particle Blaster",
+          "cost": 1,
+          "range": [1, 2],
+          "rangeText": "1-2",
+          "target": "unit",
+          "text": "Deals 4 damage. Then, hits again for damage equal to the number of times this ability has been used on the target this turn (including this time).",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "extraHit": {
+                "amount": {
+                  "usesOnTargetThisTurn": 1
+                }
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 };
@@ -19941,7 +20199,13 @@ annotateEffectSources(initialCardsData);
  */
 export const RENAMED_CARD_IDS: Record<string, string> = {
   topaz_mage: 'lightning_mage', // Topaz Mage became Lightning Mage (Bridging the Gap)
-  alien_invader: 'frozen_alien_invader' // Alien Invader became Frozen Alien Invader
+  alien_invader: 'frozen_alien_invader', // Alien Invader became Frozen Alien Invader
+  opal_mage: 'ocean_pearl_mage', // Opal Mage became Ocean Pearl Mage
+  euclase_mage: 'frozen_mage', // Euclase Mage became Frozen Mage (Parallel Challengers)
+  clammering_bone_serpent: 'clammering_bonesnake', // renamed Clammering Bonesnake
+  sootscreen_drakeling: 'smokescreen_drakeling', // Sootscreen Drakeling became Smokescreen Drakeling
+  ironclad_peacekeeper: 'hardened_peacekeeper', // Ironclad Peacekeeper became Hardened Peacekeeper
+  grandfather_mystic: 'grandfather_oracle' // Grandfather Mystic became Grandfather Oracle
 };
 
 export const resolveCardId = (id: string): string => RENAMED_CARD_IDS[id] || id;

@@ -32,7 +32,7 @@ export const CPU_EXCLUDED_UNITS = new Set<string>([
   'surveying_sage',
   'skeleton_sage',
   'conflict_correspondent',
-  'grandfather_mystic', // Grandfather Oracle
+  'grandfather_oracle', // Grandfather Oracle
   'assault_lander'
 ]);
 

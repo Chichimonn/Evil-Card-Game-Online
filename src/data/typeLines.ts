@@ -26,9 +26,8 @@ export const TYPE_LINES: Record<string, string> = {
   "greatsword_knight": "Basic Unit.", // Greatsword Knight
   "longbow_knight": "Basic Unit.", // Longbow Knight
   "bastion_knight": "Basic Unit.", // Bastion Knight
-  "euclase_mage": "Basic Unit.", // Euclase Mage
   "garnet_mage": "Basic Unit.", // Garnet Mage
-  "opal_mage": "Basic Unit.", // Opal Mage
+  "ocean_pearl_mage": "Basic Unit.", // Ocean Pearl Mage
   "dravite_mage": "Basic Unit.", // Dravite Mage
   "amethyst_mage": "Basic Unit.", // Amethyst Mage
   "halberd_fighter": "Basic Unit.", // Halberd Fighter
@@ -44,7 +43,7 @@ export const TYPE_LINES: Record<string, string> = {
   "twinaxe_plunderer": "Basic Unit.", // Twinaxe Plunderer
   "daring_cavalier": "Promote a Knight.", // Daring Cavalier
   "orders_chosen": "Promote a Knight.", // Order's Chosen
-  "ironclad_peacekeeper": "Promote a Knight.", // Hardened Peacekeeper
+  "hardened_peacekeeper": "Promote a Knight.", // Hardened Peacekeeper
   "vanguard_commander": "Promote a Knight.", // Vanguard Commander
   "nexus_sorcerer": "Promote a Mage.", // Nexus Sorcerer
   "catalyst_curator": "Fusion: 2 Mages.", // Catalyst Curator
@@ -58,7 +57,7 @@ export const TYPE_LINES: Record<string, string> = {
   "blight_phantom": "Promote an Assassin.", // Blight Phantom
   "high_seas_captain": "Promote a Plunderer.", // High Seas Captain
   "corsair_saboteur": "Promote a Plunderer.", // Corsair Saboteur
-  "grandfather_mystic": "Promote a Sage.", // Grandfather Oracle
+  "grandfather_oracle": "Promote a Sage.", // Grandfather Oracle
   "frenzied_burster": "Promote a Basic Unit.", // Frenzied Burster
   "giant_boar": "Tribute 2.", // Giant Boar
   "siege_mammoth": "Tribute 2.", // Siege Mammoth
@@ -201,7 +200,7 @@ export const TYPE_LINES: Record<string, string> = {
   "predatory_alien": "Basic Unit.", // Predatory Alien
   "alien_triblade": "Basic Unit.", // Alien Triblade
   "conjured_bonelord": "Promote a Skeleton.", // Conjured Bonelord
-  "clammering_bone_serpent": "Promote a Skeleton.", // Clammering Bonesnake
+  "clammering_bonesnake": "Promote a Skeleton.", // Clammering Bonesnake
   "wailing_revenant": "Promote a Ghost.", // Wailing Revenant
   "cackling_puppeteer": "Promote a Ghost.", // Cackling Puppeteer
   "assault_lander": "Promote an Alien.", // Assault Lander
@@ -246,7 +245,7 @@ export const TYPE_LINES: Record<string, string> = {
   "lunar_vigilante": "Basic Unit.", // Lunar Vigilante
   "corrosive_ooze": "Basic Unit.", // Corrosive Ooze
   "carrion_drakeling": "Basic Unit.", // Carrion Drakeling
-  "sootscreen_drakeling": "Basic Unit.", // Sootscreen Drakeling
+  "smokescreen_drakeling": "Basic Unit.", // Smokescreen Drakeling
   "stalking_wildcat": "Basic Unit.", // Stalking Wildcat
   "packhunter_wildcat": "Basic Unit.", // Packhunter Wildcat
   "chain_whip_fighter": "Basic Unit.", // Chain Whip Fighter
@@ -265,4 +264,8 @@ export const TYPE_LINES: Record<string, string> = {
   "plant_lancer": "Basic Unit.", // Plant Lancer
   "lightning_nimbus": "Basic Unit.", // Lightning Nimbus
   "flaming_serpent": "Basic Unit.", // Flaming Serpent
+  "frozen_mage": "Basic Unit.", // Frozen Mage
+  "illusion_assassin": "Basic Unit.", // Illusion Assassin
+  "smokescreen_assassin": "Basic Unit.", // Smokescreen Assassin
+  "smokescreen_nimbus": "Basic Unit.", // Smokescreen Nimbus
 };

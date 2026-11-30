@@ -107,6 +107,20 @@ function isTargetOnScorchedTile(target: BattlefieldUnit | null | undefined, opti
 }
 
 /**
+ * How many times the attacker has used this ability on the target this turn, before this use, damage or not (read from
+ * usedOnTargets, which every attack records, once per use; keyed as Shove Off reads it).
+ */
+export function getUsesOnTargetThisTurn(
+  attacker: BattlefieldUnit | null | undefined,
+  ability: CardAbility,
+  target: BattlefieldUnit | null | undefined
+): number {
+  if (!attacker || !target) return 0;
+  const ids = attacker.usedOnTargets?.[String(ability.baseAbilityId || ability.id)] || [];
+  return ids.filter((id) => id === target.instanceId).length;
+}
+
+/**
  * Whether an attack's conditional extra hit ({ extraHit: { amount, if } }) happens. With no target (a preview of the
  * ability on its own) the hit is shown as possible. 'target.noArmour' and 'thisAttackDamagedArmour' are checked later, as
  * the hit comes up (see onlyIfTargetHasNoArmour, onlyIfArmourDamaged), so they hold here. A condition this doesn't know
@@ -971,7 +985,14 @@ export function getAbilityHitStructure(
         : typeof firstEffAny.amount?.formula === 'string'
         ? evalFormulaAmount(firstEffAny.amount, getFormulaVars(ability, extraHitAttacker, target, options))
         : 5) + perHitAdd;
-    const d2 = (typeof firstEffAny.extraHit.amount === 'number' ? firstEffAny.extraHit.amount : d1 - perHitAdd) + perHitAdd;
+    // { extraHit: { amount: { usesOnTargetThisTurn: N } } } (e.g. Particle Blaster: "hits again for damage equal to the
+    // number of times this ability has been used on the target this turn (including this time)"): N per earlier use on
+    // this target this turn, plus this one (see getUsesOnTargetThisTurn); 1 in a preview with no target
+    const perUseOnTarget = firstEffAny.extraHit.amount?.usesOnTargetThisTurn;
+    const d2 =
+      typeof perUseOnTarget === 'number'
+        ? perUseOnTarget * (getUsesOnTargetThisTurn(extraHitAttacker, ability, target) + 1)
+        : (typeof firstEffAny.extraHit.amount === 'number' ? firstEffAny.extraHit.amount : d1 - perHitAdd) + perHitAdd;
     const hits: AttackHit[] = [
       { hitIndex: 1, damage: d1 },
       {

@@ -96,7 +96,7 @@ const findUseAbilityIndex = (parent: CardAbility): number =>
   (parent.effects || []).findIndex((e: any) => e.type === 'useAbility');
 
 /**
- * Effects a provider applies before its free ability (e.g. Paladin's Lance "This unit gains 1 armour. Then...",
+ * Effects a provider applies before its free ability (e.g. Paladin's Smite "This unit gains 1 armour. Then...",
  * Seer's Visions "Draw a card, then...").
  */
 export function getProviderPreEffects(parent: CardAbility): any[] {

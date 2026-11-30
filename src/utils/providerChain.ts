@@ -4,7 +4,7 @@ import { getAbilityApCost } from './promotedAbilities';
 
 /**
  * Rules for a provider ability that uses more than one promoted ability
- * (e.g. Dual Casting, Overload, Fend Off, Villainous Combo, Grand Metamorphosis).
+ * (e.g. Dual Casting, Guard the Payload, Fend Off, Villainous Combo, Grand Metamorphosis).
  */
 export interface ProviderChainSpec {
   uses: number; // most promoted abilities this provider can use
@@ -21,7 +21,7 @@ export interface ProviderChainSpec {
   singleHit?: boolean;
   // Exactly one pick from each promoted card (e.g. Ultra Blade: "Choose a 1AP melee attack from each promoted card")
   onePerPromotedCard?: boolean;
-  // One pick fills every use: the chosen attack is cast `uses` times at once (e.g. Overload)
+  // One pick fills every use: the chosen attack is cast `uses` times at once (no current card does this)
   repeatFirstChoice?: boolean;
   // The repeats are separate uses of the attack, each fired at the first one's target with no new click
   // (e.g. Overload Gemstone: "twice ... both against the same target")
@@ -124,7 +124,7 @@ export function getProviderChainSpec(
   }
 
   // One choice, cast several times against one target from a single target click. Either all as hits of one attack
-  // (e.g. Overload: 3 times against its melee target) or, with repeatAsSeparateUses, as separate uses where each repeat
+  // (no current card does this) or, with repeatAsSeparateUses, as separate uses where each repeat
   // fires at the first one's target by itself (e.g. Overload Gemstone: twice against the same target)
   if (eff.repeatFirstChoice) {
     const separate = Boolean(eff.repeatAsSeparateUses);

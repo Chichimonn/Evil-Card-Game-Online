@@ -279,6 +279,7 @@ import {
   applySelfReactImmunity,
   isSelfPlacementAbility,
   applySelfUntargetable,
+  applySelfTimedPassives,
   isUntargetableBy,
   applyActionTax
 } from './utils/turnRestrictions';
@@ -482,8 +483,7 @@ export default function App() {
   // A number for each ability use: it goes up whenever a different ability (or the same one again, after being put down)
   // is being targeted, so all the damage one use deals shares a number (e.g. Scorching Tempo: "damages the same unit with
   // a second ability in a turn"; see markDamageDealtByActiveUnit)
-  const abilityUseSerialRef = useRef<{ serial: number; ability: CardAbility | null }>({ serial: 0, ability: null });
-  {
+  const abilityUseSerialRef = useRef<{ serial: number; ability: CardAbility | null }>({ serial: 0, ability: null });  {
     const inUse = activeAbility || multiStageState?.ability || null;
     if (inUse !== abilityUseSerialRef.current.ability) {
       abilityUseSerialRef.current = { serial: abilityUseSerialRef.current.serial + (inUse ? 1 : 0), ability: inUse };
@@ -916,7 +916,7 @@ export default function App() {
     orderedBottoms: number[]; // picked from the very bottom up
   };
   const [deckArrangePending, setDeckArrangePending] = useState<DeckArrangeState | null>(null);
-  // A provider ability that uses several promoted abilities in a row (e.g. Dual Casting, Overload, Villainous Combo)
+  // A provider ability that uses several promoted abilities in a row (e.g. Dual Casting, Guard the Payload, Villainous Combo)
   const [providerChain, setProviderChain] = useState<ProviderChainState | null>(null);
   // A move-through passive's extra move (e.g. Rabble Rouse). mustMove: the unit is passing through an enemy on
   // throughHex and has to land on one of the choices; otherwise it's optional and times out after 4 seconds.
@@ -1690,12 +1690,16 @@ export default function App() {
       const useSerial = abilityUseSerialRef.current.serial;
       const byUse = { ...(next[dealerHex].damagedByUseThisTurn || {}) };
       const repeats: { id: string; hex: string }[] = [];
+      // (each ability use on each unit, once however many hits it took, e.g. Particle Blaster; and the last unit it damaged,
+      // e.g. Inescapable Genjutsu)
+      let lastDamagedId = next[dealerHex].lastDamagedIdThisTurn;
       hitEvents.forEach((ev) => {
         const id = ev.instanceId || next[ev.hexId]?.instanceId;
         if (!id) return;
         if (byUse[id] !== undefined && byUse[id] !== useSerial && !repeats.some((r) => r.id === id)) repeats.push({ id, hex: ev.hexId });
         if (byUse[id] === undefined) byUse[id] = useSerial;
         ids.add(id);
+        lastDamagedId = id;
         // (an enemy unit, e.g. Electric Spoils; with a melee attack, e.g. Barbed Tip)
         const owner = ev.damagedUnitOwner || next[ev.hexId]?.owner;
         if (owner && owner !== activeTurnUnit.owner) enemyIds.add(id);
@@ -1709,7 +1713,8 @@ export default function App() {
           damagedIdsThisTurn: Array.from(ids),
           damagedByUseThisTurn: byUse,
           damagedEnemyIdsThisTurn: Array.from(enemyIds),
-          meleeDamagedIdsThisTurn: Array.from(meleeIds)
+          meleeDamagedIdsThisTurn: Array.from(meleeIds),
+          lastDamagedIdThisTurn: lastDamagedId
         }
       };
       // "If this unit damages the same unit with a second ability in a turn, the tile that unit is on becomes scorched"
@@ -1854,7 +1859,7 @@ export default function App() {
     return next;
   };
 
-  // Damage from a move (e.g. Static Discharge, Living Squall, Static Fur) for the unit that moved along `path`
+  // Damage from a move (e.g. Sloshing Step, Living Squall, Static Fur) for the unit that moved along `path`
   // (fromHex: where the move started, for the directions it went in, e.g. Conductive Charge)
   const applyMoveTriggers = (
     board: Record<string, BattlefieldUnit>,
@@ -2097,8 +2102,14 @@ export default function App() {
             damagedByUseThisTurn: undefined,
             damagedEnemyIdsThisTurn: undefined,
             meleeDamagedIdsThisTurn: undefined,
+            lastDamagedIdThisTurn: undefined,
             attackerMark: undefined
           };
+        }
+        // Passives given for a while (e.g. Smokebomb Exit: until the end of your opponent's next turn)
+        if (unitToUpdate.timedPassives?.some((t) => t.expiresOnTurnEndFor === activePlayer)) {
+          const left = unitToUpdate.timedPassives.filter((t) => t.expiresOnTurnEndFor !== activePlayer);
+          unitToUpdate = { ...unitToUpdate, timedPassives: left.length ? left : undefined };
         }
         // "...this turn" counts and choices (e.g. Three Curses' kills, Synthetic Blades taken) are over
         if (unitToUpdate.unitsKilledThisTurn || unitToUpdate.optedInPassivesThisTurn) {
@@ -2155,6 +2166,40 @@ export default function App() {
           cleanedUnits[hex] = unitToUpdate;
         }
       });
+      // "When this unit's turn ends, if the last unit it damaged during that turn took the last turn, your opponent cannot
+      // choose it to take their next turn unless it is their last non-token unit. If it is ... and it takes the next turn,
+      // it takes N damage" (e.g. Inescapable Genjutsu): trigger 'self.endOfOwnTurn', on 'lastUnitDamagedThisTurn' with
+      // if 'target.tookLastTurn', a denyTurnSelection (the usual turn denial, which already lets a last non-token unit be
+      // chosen) and a delayedDamage when 'targetTakesNextTurn' (dealt as it is chosen, like Flame Blast's)
+      const turnTaker = unitThatTookTurn ? Object.values(prevUnits).find((u) => u.instanceId === unitThatTookTurn.instanceId) : null;
+      if (turnTaker?.lastDamagedIdThisTurn) {
+        const victimHex = Object.keys(cleanedUnits).find((h) => cleanedUnits[h].instanceId === turnTaker.lastDamagedIdThisTurn);
+        const victim = victimHex ? cleanedUnits[victimHex] : null;
+        getUnitPassives(turnTaker).forEach((p) => {
+          if (p.trigger !== 'self.endOfOwnTurn' || !victim || !victimHex) return;
+          const effs = ((p.effects || []) as any[]).filter((e) => e.target === 'lastUnitDamagedThisTurn');
+          if (effs.length === 0) return;
+          const holds = (e: any) => e.if !== 'target.tookLastTurn' || lastTurnUnitIds[victim.owner] === victim.instanceId;
+          let marked = cleanedUnits[victimHex];
+          effs.forEach((e) => {
+            if (!holds(e)) return;
+            if (e.type === 'denyTurnSelection' && !marked.statuses?.includes(TURN_DENIED)) {
+              marked = { ...marked, statuses: [...(marked.statuses || []), TURN_DENIED] };
+            }
+            if (e.type === 'delayedDamage' && e.when === 'targetTakesNextTurn' && typeof e.amount === 'number') {
+              marked = { ...marked, damageOnTakingTurn: (marked.damageOnTakingTurn || 0) + e.amount };
+            }
+          });
+          if (marked !== cleanedUnits[victimHex]) {
+            cleanedUnits[victimHex] = marked;
+            showNotification(
+              `🌀 ${p.name}: ${victim.card.name} can't be chosen to take the next turn unless it's the last non-token unit (then it takes ${
+                effs.find((e) => e.type === 'delayedDamage')?.amount ?? 0
+              } damage as it takes the turn).`
+            );
+          }
+        });
+      }
       // "This turn" damage marks (Target Acquired) lapse with the turn
       const venom = resolveSlowVenom(clearDamageMarks(expireTurnRestrictions(cleanedUnits, activePlayer)), nextPlayer);
       venom.defeated.forEach((u) => {
@@ -2888,6 +2933,24 @@ export default function App() {
 
   // Tiles an ability reaches from a hex (the range indicator), outside of any multi-stage step
   const getAbilityRangeHexesFrom = (ability: CardAbility, sourceHex: string, attackerUnit: BattlefieldUnit | null): string[] => {
+    // No range, but tiles around chosen units (e.g. Light-Speed Relocation: "an empty tile surrounding a friendly unit, or
+    // an empty tile surrounding an enemy unit that this unit has damaged this turn"): { targetTiles: { surrounding:
+    // ['friendlyUnits' (other than this one), 'enemyUnitsDamagedBySelfThisTurn'] } }
+    const around: string[] | undefined = (ability as any).targetTiles?.surrounding;
+    if (Array.isArray(around) && attackerUnit) {
+      const damaged = new Set(attackerUnit.damagedEnemyIdsThisTurn || []);
+      const tiles = new Set<string>();
+      Object.entries(unitsOnBoard).forEach(([h, u]) => {
+        if (u.instanceId === attackerUnit.instanceId) return;
+        const friendly = u.owner === attackerUnit.owner;
+        const qualifies =
+          (around.includes('friendlyUnits') && friendly) ||
+          (around.includes('enemyUnitsDamagedBySelfThisTurn') && u.owner !== attackerUnit.owner && damaged.has(u.instanceId));
+        if (qualifies) getSurroundingHexes(h).forEach((t) => tiles.add(t));
+      });
+      tiles.delete(sourceHex);
+      return [...tiles];
+    }
     // Reckless Leap: show a line of 2 tiles in each straight line direction
     if (getStraightLeapDistance(ability) !== null) {
       const lines = getAllStraightLinesFromHex(sourceHex);
@@ -5308,6 +5371,13 @@ export default function App() {
       startMoveThenStrike(ability, targets, 'direction', { anyUnit: true });
       return;
     }
+    // ...or then strikes a surrounding unit of its choice, friend or foe (e.g. Rolling Reaper: "Then, deal 4 damage to a
+    // surrounding unit")
+    if (ability.effects?.some((e: any) => e.type === 'damage' && e.target === 'chosenUnitInMeleeRange')) {
+      setMultiStageState(null);
+      startMoveThenStrike(ability, targets, 'choose', { anyUnit: true });
+      return;
+    }
 
     // Ending on a unit it may move over: its passive's effects, then it lands on an empty tile around it, clicked on the
     // board
@@ -5627,7 +5697,10 @@ export default function App() {
     const eff: any = ability.effects?.find(
       (e: any) =>
         e.type === 'damage' &&
-        (e.target === 'enemyInDirectionMoved' || e.target === 'chosenEnemyInMeleeRange' || e.if === 'targetMoved')
+        (e.target === 'enemyInDirectionMoved' ||
+          e.target === 'chosenEnemyInMeleeRange' ||
+          e.target === 'chosenUnitInMeleeRange' ||
+          e.if === 'targetMoved')
     );
     return typeof eff?.amount === 'number' ? eff.amount : 0;
   };
@@ -5712,7 +5785,9 @@ export default function App() {
       metadata: { strikeCandidates: candidates, autoStrike: mode === 'direction' }
     });
     if (mode === 'choose' && candidates.length > 0) {
-      showNotification(`${ability.name}: ${tilesMoved > 0 ? `moved to ${dest}` : 'stayed in place'}. Click an enemy in melee range to strike.`);
+      showNotification(
+        `${ability.name}: ${tilesMoved > 0 ? `moved to ${dest}` : 'stayed in place'}. Click ${opts?.anyUnit ? 'a surrounding unit' : 'an enemy in melee range'} to strike.`
+      );
     }
   };
 
@@ -5810,6 +5885,29 @@ export default function App() {
         return;
       }
       applyAttackDamageToHex(hexId, getStrikeDamage(ability), ability);
+      // "...and apply knockback N to that unit" (e.g. Rolling Reaper): pushed straight away from this unit, if it survived
+      // the hit, as any knockback (e.g. Gust of Wind)
+      const strikeKnockback: any = ability.effects?.find((e: any) => e.type === 'knockback' && e.target === 'hitUnit');
+      const struck = unitsOnBoard[hexId];
+      if (strikeKnockback && struck) {
+        const casterHex = multiStageState.casterHex;
+        const tiles = typeof strikeKnockback.distance === 'number' ? strikeKnockback.distance : 1;
+        const immune = isImmuneToKnockback(struck) || (struck.owner !== activePlayer && isImmuneToNonDamageEffects(struck));
+        if (immune) showNotification(`${ability.name}: ${struck.card.name} can't be knocked back.`);
+        else
+          setUnitsOnBoard((prev) => {
+            const at = Object.keys(prev).find((h) => prev[h].instanceId === struck.instanceId);
+            const caster = prev[casterHex];
+            if (!at || !caster) return prev;
+            const dest = getKnockbackDestination(casterHex, at, tiles, prev);
+            if (dest.tilesMoved <= 0 || dest.finalHex === at) return prev;
+            const next = { ...prev };
+            const u = next[at];
+            delete next[at];
+            next[dest.finalHex] = { ...u, hexId: dest.finalHex };
+            return applyKnockbackRiders(next, caster, struck.instanceId);
+          });
+      }
       // "...and N damage to all other enemy units surrounding this unit" (e.g. Pouncing Arc)
       const othersEff: any = ability.effects?.find(
         (e: any) => e.type === 'damage' && e.area === 'otherEnemyUnitsSurroundingSelf' && typeof e.amount === 'number'
@@ -7501,7 +7599,7 @@ export default function App() {
         startMoveThenStrike(activeAbility, [hexId], 'direction');
         return;
       }
-      // ...or "Move 1 tile. Then, deal N damage to a surrounding enemy unit" (e.g. Storm Surge, Pouncing Arc)
+      // ...or "Move 1 tile. Then, deal N damage to a surrounding enemy unit" (e.g. Pouncing Arc)
       if (
         !clickedUnit &&
         activeAbility.effects?.some((e: any) => e.type === 'move' && e.target === 'self' && e.tile === 'target') &&
@@ -8021,7 +8119,8 @@ export default function App() {
             }
           } else {
             // Runic Vanish: immune to react effects; Vanish: can't be targeted at all (both until the opponent's next turn ends)
-            next[hexId] = applySelfUntargetable(
+            // Smokebomb Exit: a passive for a while
+            next[hexId] = applySelfTimedPassives(applySelfUntargetable(
               applySelfReactImmunity(
                 {
                   ...activeTurnUnit,
@@ -8042,7 +8141,7 @@ export default function App() {
                 activeAbility
               ),
               activeAbility
-            );
+            ), activeAbility);
           }
           let finalMoveNext = isMoveNotPlace && !isDefeated ? applyMoveTriggers(next, activeTurnUnit.instanceId, [hexId], activeTurnUnitHex) : next;
           if (selfDmg > 0) {
@@ -8062,6 +8161,13 @@ export default function App() {
             placeArmourEff && !isDefeated ? ` (armour now ${finalArmour})` : ''
           }${gainsReactImmunity && !isDefeated ? "; it can't be targeted by enemy react effects until the end of your opponent's next turn" : ''}${
             becomesUntargetable && !isDefeated ? "; it can't be targeted until the end of your opponent's next turn" : ''
+          }${
+            !isDefeated
+              ? ((activeAbility.effects || []) as any[])
+                  .filter((e) => e.type === 'grantPassive' && e.target === 'self' && e.passive)
+                  .map((e) => `; ${e.passive.name}: ${e.passive.text}`)
+                  .join('')
+              : ''
           }${placementEndsTurn && !isDefeated ? '. Its turn ends' : ''}${isDefeated ? ' (Defeated!)' : ''} (${cost} AP spent).`
         );
 
@@ -8521,7 +8627,7 @@ export default function App() {
           return;
         }
 
-        // Same-target chains (e.g. Overload "against the target", Fend Off): the first attack locks the target
+        // Same-target chains (e.g. Guard the Payload "against the target", Fend Off): the first attack locks the target
         if (activeAbility.inProviderChain && providerChain?.spec.sameTargetForAttacks) {
           if (providerChain.targetInstanceId && targetUnit.instanceId !== providerChain.targetInstanceId) {
             showNotification(`${providerChain.parent.name}: every attack must target ${providerChain.targetName || 'the same unit'}.`);
@@ -9441,7 +9547,7 @@ export default function App() {
           });
 
           let bonusAp = 0;
-          // Check for 1/Turn kill passives like Goreblade Executioner's Bloodlust
+          // Check for 1/Turn kill passives like Terrifying Executioner's Bloodlust
           if (isDefeated) {
             const unitPassives = getUnitPassives(activeTurnUnit);
             const bloodlustPassive = unitPassives.find(
@@ -11084,7 +11190,7 @@ export default function App() {
     showNotification(
       `${movedUnit.card.name} moved to ${toHexId}${esotericNote}${omniNote}${scorchDamage > 0 ? ' (took 4 scorched tile damage!)' : ''}${moveTaxNote}${nbDragNote} (${moveCost} AP spent, ${newAp} AP remaining).${moveScorchNote}`
     );
-    // Damage from moving (e.g. Static Discharge, Living Squall, an enemy's Static Fur)
+    // Damage from moving (e.g. Sloshing Step, Living Squall, an enemy's Static Fur)
     const movedId = movedUnit.instanceId;
     setUnitsOnBoard((prev) => applyMoveTriggers(prev, movedId, [toHexId], fromHexId));
     if (activeTurnUnitHex !== fromHexId) {
@@ -11857,7 +11963,7 @@ export default function App() {
         }
       });
     }
-    // "When this unit destroys an enemy unit or an Obstructing Wall" blasts (e.g. Rigged to Blow)
+    // "When this unit destroys an enemy unit" blasts (e.g. Rigged to Blow)
     res.defeated.forEach((u) => {
       if (u.hexId) finalUnits = applyDestroyTriggers(activeTurnUnit, u, u.hexId, finalUnits, ability);
     });
@@ -12892,7 +12998,7 @@ export default function App() {
     }
   };
 
-  // ---- Multi-use provider chains (Dual Casting, Overload, Fend Off, Villainous Combo, Grand Metamorphosis) ----
+  // ---- Multi-use provider chains (Dual Casting, Guard the Payload, Fend Off, Villainous Combo, Grand Metamorphosis) ----
   // The provider's AP is paid on the first choice. Each promoted ability then resolves fully (with its own targeting)
   // before the next one is chosen or used; the provider is finished when the last one resolves or the player cancels.
 
@@ -13155,7 +13261,7 @@ export default function App() {
     }
 
     if (chain.spec.chooseFirst && chain.phase === 'choosing') {
-      // (one pick fills every use when the provider repeats its first choice, e.g. Overload)
+      // (one pick fills every use when the provider repeats its first choice, e.g. Overload Gemstone)
       const next: ProviderChainState = chain.spec.repeatFirstChoice
         ? { ...chain, queue: Array.from({ length: chain.spec.uses }, () => promotedAbility) }
         : { ...chain, queue: [...chain.queue, promotedAbility] };
@@ -13429,7 +13535,7 @@ export default function App() {
       Boolean((parentAbility as any).allowEmptyTileTarget) ||
       Boolean(parentAbility.effects?.some((e: any) => e.allowEmptyTileTarget));
 
-    // Providers that do something first (e.g. Seer's Visions "Draw a card, then...", Paladin's Lance "This unit gains
+    // Providers that do something first (e.g. Seer's Visions "Draw a card, then...", Paladin's Smite "This unit gains
     // 1 armour. Then..."): AP is paid and those effects happen as soon as the attack is chosen, so cancelling targeting
     // still costs the AP
     // "This unit may move 1 tile for free before choosing a target for this attack" (Shifting Strike): read from the
@@ -13934,7 +14040,7 @@ export default function App() {
         return s.steps;
       },
       room: () => (roomRef.current ? { role: roomRef.current.role, code: roomRef.current.code, status: roomRef.current.status, localPlayer } : null),
-      // (test aid: any board, e.g. board([{ id: 'solar_warden', owner: 'player1', hex: 'C3' }], { hands: { player1: ['opal_mage'] } }))
+      // (test aid: any board, e.g. board([{ id: 'solar_warden', owner: 'player1', hex: 'C3' }], { hands: { player1: ['ocean_pearl_mage'] } }))
       board: (units: any[], opts?: any) => {
         loadGameState(applyTestBoard(captureGameState(), units, (id) => allCardList.find((c) => c.id === id) || null, opts));
         return 'ok';
@@ -15224,7 +15330,7 @@ export default function App() {
     });
   };
 
-  // The killer's "when this unit destroys an enemy unit or an Obstructing Wall" blast (e.g. Rigged to Blow), run on the
+  // The killer's "when this unit destroys an enemy unit" blast (e.g. Rigged to Blow), run on the
   // board at a kill: units it destroys go to the graveyard
   // Also records that the killer killed an enemy unit this turn (e.g. Relentless Rage reads it). `killingAbility`
   // defaults to the ability being used (a ranged one sets off "kills with a ranged attack" blasts, e.g. Spore Burst).

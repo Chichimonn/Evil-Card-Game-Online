@@ -101,6 +101,11 @@ export interface BattlefieldUnit {
   // attack this turn (e.g. Barbed Tip), by instanceId; cleared with dealtDamageThisTurn
   damagedEnemyIdsThisTurn?: string[];
   meleeDamagedIdsThisTurn?: string[];
+  // the last unit it dealt damage to this turn, by instanceId (e.g. Inescapable Genjutsu); cleared with dealtDamageThisTurn
+  lastDamagedIdThisTurn?: string;
+  // passives given for a while (e.g. Smokebomb Exit's smoke): read like its own passives (see getUnitPassives), until
+  // the end of a turn of expiresOnTurnEndFor
+  timedPassives?: { passive: CardPassive; expiresOnTurnEndFor: PlayerId }[];
   unitsKilledThisTurn?: number; // e.g. Three Curses: how many units this unit has killed this turn; cleared at turn end
   // passives whose "you may ... If you do" this unit took this turn (e.g. Synthetic Blades), by passive id; cleared at turn end
   optedInPassivesThisTurn?: string[];

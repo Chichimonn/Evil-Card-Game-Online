@@ -184,6 +184,28 @@ export function applySelfUntargetable(caster: BattlefieldUnit, ability: CardAbil
   return addStatus(caster, UNTARGETABLE);
 }
 
+/**
+ * A passive the ability gives its user for a while (e.g. Smokebomb Exit: "Ranged attacks made by enemy units surrounding
+ * this unit deal 2 damage less per hit until the end of your opponent's next turn"): { type: 'grantPassive', target:
+ * 'self', duration: 'untilEndOfOpponentNextTurn', passive }. Kept in timedPassives, read like its own (getUnitPassives).
+ */
+export function applySelfTimedPassives(caster: BattlefieldUnit, ability: CardAbility | null | undefined): BattlefieldUnit {
+  const grants = ((ability?.effects || []) as any[]).filter(
+    (e) => e.type === 'grantPassive' && e.target === 'self' && e.passive && e.duration === 'untilEndOfOpponentNextTurn'
+  );
+  if (grants.length === 0) return caster;
+  const opponent: PlayerId = caster.owner === 'player1' ? 'player2' : 'player1';
+  const ids = new Set(grants.map((g) => g.passive.id));
+  return {
+    ...caster,
+    // (used again: the newer one replaces it)
+    timedPassives: [
+      ...(caster.timedPassives || []).filter((t) => !ids.has(t.passive.id)),
+      ...grants.map((g) => ({ passive: g.passive, expiresOnTurnEndFor: opponent }))
+    ]
+  };
+}
+
 /** Whether a unit can't be picked as a target by the given player's abilities right now (e.g. after Vanish). */
 export function isUntargetableBy(unit: BattlefieldUnit | null | undefined, player: PlayerId): boolean {
   return Boolean(unit && unit.owner !== player && unit.statuses?.includes(UNTARGETABLE));
