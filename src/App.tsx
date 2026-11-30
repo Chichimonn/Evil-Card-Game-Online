@@ -218,7 +218,7 @@ import {
 } from 'lucide-react';
 import { FaqModal } from './components/FaqModal';
 import { NewsModal } from './components/NewsModal';
-import { CURRENT_NEWS } from './data/news';
+import { CURRENT_NEWS, isNewsHidden } from './data/news';
 import { sortNotice } from './utils/noticeText';
 import { isAreaAttack, isSelfCentredArea, resolveAreaAttack } from './utils/areaAttacks';
 import { withAttackStatuses, resolveSlowVenom, clearDamageMarks } from './utils/statusEffects';
@@ -754,9 +754,9 @@ export default function App() {
   // The top bar's menu (gear) and the FAQ window it opens
   const [isGameMenuOpen, setIsGameMenuOpen] = useState(false);
   const [isFaqOpen, setIsFaqOpen] = useState(false);
-  // The news pop-up (see data/news.ts): open on the main screen every time the app starts, until it's closed; the top
-  // bar's menu opens it again
-  const [isNewsOpen, setIsNewsOpen] = useState(true);
+  // The news pop-up (see data/news.ts): open on the main screen when the app starts, unless the player ticked "Don't show
+  // this again" for it (see isNewsHidden); the top bar's menu opens it again
+  const [isNewsOpen, setIsNewsOpen] = useState(() => !isNewsHidden(CURRENT_NEWS.id));
   const [scryPending, setScryPending] = useState<{
     card: CardItem;
     player: PlayerId;

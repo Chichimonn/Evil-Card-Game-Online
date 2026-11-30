@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
-import { NewsItem } from '../data/news';
+import { NewsItem, isNewsHidden, setNewsHidden } from '../data/news';
 
 // An email address in the news text becomes a link that opens the player's email app
 const EMAIL = /([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/;
@@ -33,11 +32,16 @@ const HEADING = /^([^\n]{1,40}:)\s*(\([^\n]{1,60}\))?$/;
 
 /**
  * The news pop-up on the main screen (see data/news.ts): its picture across the top, its title under it, then its text.
- * It stays until it's closed (the X, the Close button, Escape, or a click outside it).
+ * It stays until it's closed (the Close button, Escape, or a click outside it). "Don't show this again" beside Close
+ * (off unless the player ticked it before) stops it opening by itself for this piece of news, however it's closed.
  */
 export const NewsModal: React.FC<{ news: NewsItem; onClose: () => void }> = ({ news, onClose }) => {
   const [imageFailed, setImageFailed] = useState(false);
-  const close = onClose;
+  const [dontShowAgain, setDontShowAgain] = useState(() => isNewsHidden(news.id));
+  const close = () => {
+    setNewsHidden(news.id, dontShowAgain);
+    onClose();
+  };
 
   // Escape closes it
   useEffect(() => {
@@ -47,7 +51,7 @@ export const NewsModal: React.FC<{ news: NewsItem; onClose: () => void }> = ({ n
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [news.id]);
+  }, [news.id, dontShowAgain]);
 
   // {claimed} and {left}: the prize spots claimed so far and those still open (see data/news.ts)
   const claimed = news.prize?.claimed ?? 0;
@@ -69,15 +73,6 @@ export const NewsModal: React.FC<{ news: NewsItem; onClose: () => void }> = ({ n
         aria-labelledby="news-title"
         className="relative w-full max-w-5xl max-h-[85vh] flex flex-col rounded-2xl border border-[#433738] bg-[#272021] shadow-2xl overflow-hidden"
       >
-        <button
-          onClick={close}
-          className="absolute top-3 right-3 z-10 p-1.5 rounded-lg bg-black/60 text-stone-300 hover:text-stone-50 hover:bg-black/80 transition-colors cursor-pointer"
-          title="Close"
-          aria-label="Close"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
         <div className="overflow-y-auto">
           {/* The picture (a 2:1 panel), fitted to the panel's width and top (never stretched; anything taller than the panel is cut off at the bottom), or until it's added, a plain panel with the title */}
           <div className="relative w-full aspect-[2/1] overflow-hidden bg-[#1c1917] border-b border-[#433738] flex items-center justify-center">
@@ -108,7 +103,16 @@ export const NewsModal: React.FC<{ news: NewsItem; onClose: () => void }> = ({ n
           </div>
         </div>
 
-        <div className="px-8 py-2.5 border-t border-[#433738] flex justify-end">
+        <div className="px-8 py-2.5 border-t border-[#433738] flex justify-end items-center gap-4">
+          <label className="flex items-center gap-2 text-sm text-stone-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={dontShowAgain}
+              onChange={(e) => setDontShowAgain(e.target.checked)}
+              className="w-4 h-4 accent-amber-500 cursor-pointer"
+            />
+            Don't show this again
+          </label>
           <button
             onClick={close}
             className="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold cursor-pointer transition-colors"

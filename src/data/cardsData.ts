@@ -1300,80 +1300,6 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "frozen_mage", "set": "Parallel Challengers",
-      "name": "Frozen Mage",
-      "type": "unit",
-      "basic": true,
-      "reinforce": {
-        "mode": "basic"
-      },
-      "hp": 14,
-      "ap": 2,
-      "art": "art/frozen_mage.png",
-      "passives": [
-        {
-          "id": "euclase_barrier",
-          "name": "Euclase Barrier",
-          "trigger": "turnStart",
-          "text": "At the start of each player's turn, armour up to 1.",
-          "effects": [
-            {
-              "type": "armour",
-              "target": "self",
-              "upTo": 1
-            }
-          ],
-          "script": null
-        }
-      ],
-      "abilities": [
-        {
-          "id": "glacial_spikes",
-          "name": "Glacial Spikes",
-          "cost": 1,
-          "tags": [],
-          "usesPath": true,
-          "pathRule": "straight",
-          "target": "tile",
-          "range": [1, 3],
-          "rangeText": "3",
-          "text": "Deals 5 damage to all enemy units along the path.",
-          "effects": [
-            {
-              "type": "damage",
-              "amount": 5,
-              "hits": 1,
-              "area": "enemyUnitsAlongPath"
-            }
-          ]
-        },
-        {
-          "id": "cold_feet",
-          "name": "Cold Feet",
-          "cost": 2,
-          "range": [1, 2],
-          "rangeText": "1-2",
-          "target": "unit",
-          "text": "Deals 8 damage. If the target takes the next turn, moving costs an additional 1AP first time it moves that turn.",
-          "effects": [
-            {
-              "type": "damage",
-              "amount": 8,
-              "hits": 1
-            },
-            {
-              "type": "increaseMoveCost",
-              "target": "hitUnit",
-              "amount": 1,
-              "scope": "firstMoveOfTurn",
-              "duration": "nextTurnIfTargetTakesIt"
-            }
-          ],
-          "script": null
-        }
-      ]
-    },
-    {
       "id": "garnet_mage", "set": "Realms of Man",
       "name": "Garnet Mage",
       "type": "unit",
@@ -20184,6 +20110,80 @@ export const initialCardsData: CardsDataSchema = {
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "frozen_mage", "set": "Parallel Challengers",
+      "name": "Frozen Mage",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 14,
+      "ap": 2,
+      "art": "art/frozen_mage.png",
+      "passives": [
+        {
+          "id": "euclase_barrier",
+          "name": "Euclase Barrier",
+          "trigger": "turnStart",
+          "text": "At the start of each player's turn, armour up to 1.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 1
+            }
+          ],
+          "script": null
+        }
+      ],
+      "abilities": [
+        {
+          "id": "glacial_spikes",
+          "name": "Glacial Spikes",
+          "cost": 1,
+          "tags": [],
+          "usesPath": true,
+          "pathRule": "straight",
+          "target": "tile",
+          "range": [1, 3],
+          "rangeText": "3",
+          "text": "Deals 5 damage to all enemy units along the path.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1,
+              "area": "enemyUnitsAlongPath"
+            }
+          ]
+        },
+        {
+          "id": "cold_feet",
+          "name": "Cold Feet",
+          "cost": 2,
+          "range": [1, 2],
+          "rangeText": "1-2",
+          "target": "unit",
+          "text": "Deals 8 damage. If the target takes the next turn, moving costs an additional 1AP first time it moves that turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 8,
+              "hits": 1
+            },
+            {
+              "type": "increaseMoveCost",
+              "target": "hitUnit",
+              "amount": 1,
+              "scope": "firstMoveOfTurn",
+              "duration": "nextTurnIfTargetTakesIt"
+            }
+          ],
+          "script": null
         }
       ]
     }
