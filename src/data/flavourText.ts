@@ -273,15 +273,15 @@ export const FLAVOUR_TEXT: Record<string, string> = {
   "smokescreen_assassin": "This assassin saw pocket sand used once and immediately thought that the practice was underutilized in assassin work, taking to the practice himself the next night. Since then, he has come up with various formulas of particulate that help to conceal and distract.", // Smokescreen Assassin
   "smokescreen_nimbus": "This nimbus results from a powerful Flaming Nimbus that has burned out its fire, but continues on with no lack of magical rage. The creatures will sometimes try to engulf plants to rekindle their inner fires, which theoretically would give the nimbus intense flame powers again.", // Smokescreen Nimbus
   "lightning_nimbus": "This is the most common creature found in the eternal tempest that rages above the endless mountains, and many would say the weakest. Still, they are the primary force responsible for keeping the storm raging. And rage it does, almost endlessly over the endless mountains' highest peaks.", // Lightning Nimbus
-  "soul_lancer": "", // Soul Lancer
-  "illusion_mage": "", // Illusion Mage
-  "putrid_ooze": "", // Putrid Ooze
-  "deep_purple_ooze": "", // Deep Purple Ooze
-  "flaming_lancer": "", // Flaming Lancer
-  "flaming_plant": "", // Flaming Plant
-  "desert_cactus_plant": "", // Desert Cactus Plant
-  "frozen_warden": "", // Frozen Warden
-  "nimbus_warden": "", // Nimbus Warden
-  "lightning_warden": "", // Lightning Warden
-  "soul_warden": "", // Soul Warden
+  "soul_lancer": "This unique lancer creates his weapon using a technique that moulds his own spirit in the shape of a sharp, long point. It can project differently than other lances, allowing him powers that are the envy of other, less versatile lancers.", // Soul Lancer
+  "illusion_mage": "This mage uses the power of illusion to create distracting and inexplicable visual effects. There is minimal magic in an illusion, but enough light to be seen that even a complete fool acting only on instinct would know not to walk into one without attacking it first.", // Illusion Mage
+  "putrid_ooze": "Hold your nose, because this ooze smells really, really bad. I can't sugar-coat this for you. You could be walking down the street and you would start to wonder what the awful smell was well before rounding the corner to face this thing, and in the sewers where it is harder to see and smell, it can make a fearsome ambusher.", // Putrid Ooze
+  "deep_purple_ooze": "The bounciest of all oozes, the deep purple ooze was created for just this purpose in a deep laboratory. While most experiments of this nature are from the royal capital, this one originates from its parallel monarchy. Its queen, upon being told of the other world by a seer, sought to deploy an impressive and princely-coloured slime that would draw the Faceless King's envy.", // Deep Purple Ooze
+  "flaming_lancer": "This lancer wields a unique prototype lance powered by fuel found only in the firelands. This rocket-powered lance was stolen from the royal capital, where many such experimental technologies are given funding by the Faceless King.", // Flaming Lancer
+  "flaming_plant": "During the annual Soul Festival, some celebrants carve their gourds into a face-shaped lantern. This one was created from a plant that clung to life using magic. It chose to keep this form even after its roots healed, recognizing that its combat potential was unique among plants.", // Flaming Plant
+  "desert_cactus_plant": "The non-animate version of this plant has sharp enough spines to warrant caution for desperate travellers looking to break it apart for moisture in the hot desert. This version has them too, and it can shoot them as projectiles just as well as it uses them to augment its melee swings.", // Desert Cactus Plant
+  "frozen_warden": "The wardens positioned along roads in the northern lands seldom have lords to serve, instead providing respite from bandits by oath and strength of arms. Merchants will take care of them for free, as without these services there would be much profit lost in shutting down trade routes.", // Frozen Warden
+  "nimbus_warden": "In the zephyrous outskirts that only a few skyship captains have visited, you might find it strange to meet a human. He was born here, as few are, and he acts as a mentor to the youth of his people before each in turn is sent gliding down with parachutes to fulfill their destinies in the world below.", // Nimbus Warden
+  "lightning_warden": "The Lightning Warden is the last person standing guard to warn mountain travellers of the eternal tempest, and they do so at what most consider a dizzying altitude. This warrior trains where the air is thin and channels storm magic to hold his own on the harsh mountains, and he happily claims hunting ground there where no other human competes for his game.", // Lightning Warden
+  "soul_warden": "Ok, really? Soul Warden? We're going with that, are we? I'm breaking character here for a second, folks. Do you really think she's protecting the souls in there? Okay, I guess. And somehow I'm the one who's the dangerous evil sorcerer who needs to be sealed in a card game. You people wouldn't know what kinds of mages to exile even if one were hitting you on the head with a lantern.", // Soul Warden
 };

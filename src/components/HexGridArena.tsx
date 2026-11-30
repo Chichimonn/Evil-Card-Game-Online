@@ -228,14 +228,6 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
         onMouseMove={handleBoardHover}
         onMouseLeave={handleBoardLeave}
       >
-        {/* The move-here arrow's small bob: about two thirds of Tailwind's bounce (25% of its height, here about 3.5px) */}
-        <style>{`
-          @keyframes move-option-bob {
-            0%, 100% { transform: translateY(-2.2px); animation-timing-function: cubic-bezier(0.8, 0, 1, 1); }
-            50% { transform: translateY(0); animation-timing-function: cubic-bezier(0, 0, 0.2, 1); }
-          }
-          .move-option-bob { animation: move-option-bob 1s infinite; }
-        `}</style>
         <defs>
           <filter id="hex-shadow" x="-20%" y="-20%" width="140%" height="140%">
             <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000" floodOpacity="0.75" />
@@ -319,7 +311,7 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
             const isAssistDeploy = assistDeployHexes.includes(cell.id);
             const isSealed = sealedReinforceHexes.includes(cell.id);
             // Every tile a unit can be moved or placed on (a move, a free move, an Assist's tile) is drawn the one way:
-            // green, pulsing, with a green arrow pointing down onto it. (A move tile that is also something else, e.g. an
+            // green and pulsing. (A move tile that is also something else, e.g. an
             // attack target, is drawn as that.)
             const isMoveOption =
               isAssistDeploy ||
@@ -528,21 +520,6 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
                     >
                       CHARGE
                     </text>
-                  </g>
-                )}
-
-                {/* Move-here indicator (moves, free moves, an Assist's tile): a green arrow pointing down, bobbing slightly */}
-                {isMoveOption && !unitOnHex && (
-                  <g transform={`rotate(${-boardYaw}, ${cell.cx}, ${cell.cy - 8})`} className="pointer-events-none">
-                    <g className="move-option-bob">
-                      <path
-                        d={`M ${cell.cx - 2.5} ${cell.cy - 20} h 5 v 7 h 4.5 l -7 8 l -7 -8 h 4.5 z`}
-                        fill="#34d399"
-                        stroke="#022c22"
-                        strokeWidth="1"
-                        strokeLinejoin="round"
-                      />
-                    </g>
                   </g>
                 )}
 
