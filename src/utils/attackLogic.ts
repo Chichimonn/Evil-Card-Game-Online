@@ -139,6 +139,9 @@ export function extraHitConditionHolds(
     return !(attacker?.usedTurnCounts?.[ability.baseAbilityId || ability.id] || 0);
   }
   if (!target) return true;
+  // "If this is the second time using this attack against the target this turn" (e.g. Sizzling Pseudopod), read like
+  // Defensive Thrash's knockback: this ability was already used on the target this turn (see getUsesOnTargetThisTurn)
+  if (cond === 'thisAbilityUsedOnTargetEarlierThisTurn') return getUsesOnTargetThisTurn(attacker, ability, target) >= 1;
   if (cond === 'target.noArmour') return true;
   if (cond === 'thisAttackDamagedArmour') return true;
   if (cond === 'noArmourWasRemoved') {
@@ -351,6 +354,10 @@ function getFormulaVars(
       : 0;
   return {
     'self.armour': attacker?.armour ?? 0,
+    // The cards under this unit (e.g. Lantern Smash: "3 plus three times the number of cards put back this way")
+    'self.cardsUnder': attacker
+      ? (attacker.promotedCards?.length || 0) + (attacker.engulfedCard ? 1 : 0) + (attacker.soulCards?.length || 0)
+      : 0,
     'target.armour': target?.armour ?? 0,
     armourRemoved,
     'lowestPerHitDamage(promotedCard.attacks)': getLowestPerHitDamageFromPromotedCards(attacker?.promotedCards, 0).lowestDmg
@@ -992,6 +999,10 @@ export function getAbilityHitStructure(
     const d2 =
       typeof perUseOnTarget === 'number'
         ? perUseOnTarget * (getUsesOnTargetThisTurn(extraHitAttacker, ability, target) + 1)
+        : typeof firstEffAny.extraHit.amount?.formula === 'string'
+        ? // "Then, hits again for damage equal to the amount of armour on this unit, to a maximum of 3 damage" (e.g. Frozen
+          // Hammer: { formula: 'min(self.armour, 3)' })
+          evalFormulaAmount(firstEffAny.extraHit.amount, getFormulaVars(ability, extraHitAttacker, target, options)) + perHitAdd
         : (typeof firstEffAny.extraHit.amount === 'number' ? firstEffAny.extraHit.amount : d1 - perHitAdd) + perHitAdd;
     const hits: AttackHit[] = [
       { hitIndex: 1, damage: d1 },
@@ -1172,7 +1183,7 @@ export function getAbilityHitStructure(
         if (!(actualAttacker?.usedTurnCounts?.[ability.baseAbilityId || ability.id] || 0)) baseDamage += m.addAmount;
       } else if (typeof m.addAmount?.perCardUnderTarget === 'number' && target) {
         // e.g. Flash-Freezing Drop: "an additional 4 damage for each card beneath the target unit"
-        baseDamage += m.addAmount.perCardUnderTarget * (target.promotedCards?.length || 0);
+        baseDamage += m.addAmount.perCardUnderTarget * ((target.promotedCards?.length || 0) + (target.soulCards?.length || 0));
       } else if (typeof m.addAmount === 'number' && m.checkedAt !== 'eachHit' && target && targetConditionHolds(m.if, actualAttacker, target, options)) {
         // Conditions on the target (e.g. Coordinated Strike, Frostbite Fangs, Phlox Shot)
         add(m, m.addAmount);
@@ -1422,7 +1433,20 @@ function getArmourBypass(hit: AttackHit, options?: AttackExecutionOptions): { al
     (!e.melee || isMelee) && (!e.if || (attacker ? evalAttackerCondition(e.if, attacker, isBehind) === true : false));
   for (const p of getUnitPassives(attacker)) {
     for (const e of (p.effects || []) as any[]) {
-      if (e.type === 'bypassArmourUpTo' && passiveApplies(e)) upTo += e.amount;
+      if (e.type === 'bypassArmourUpTo' && passiveApplies(e)) {
+        // ("bypass armour up to twice the number of tiles it has moved this turn", e.g. Melting Point:
+        // { amount: { perTileMovedThisTurn: 2 } })
+        upTo +=
+          typeof e.amount === 'number'
+            ? e.amount
+            : typeof e.amount?.perTileMovedThisTurn === 'number'
+              ? e.amount.perTileMovedThisTurn * (attacker?.tilesMovedThisTurn || 0)
+              : // ("for each point of armour on this unit, its attacks bypass that much armour, to a maximum of 4", e.g.
+                // Harsh Vapours: { amount: { perArmourOnSelf: 1, max: 4 } })
+                typeof e.amount?.perArmourOnSelf === 'number'
+                ? Math.min(e.amount.max ?? Infinity, e.amount.perArmourOnSelf * (attacker?.armour || 0))
+                : 0;
+      }
       if (e.type === 'ignoreTargetArmour' && passiveApplies(e)) all = true;
     }
   }

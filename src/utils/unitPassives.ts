@@ -43,19 +43,37 @@ export function getUnitPassives(unit: BattlefieldUnit | null | undefined): CardP
  * Checks if a unit has the "Mindless" passive, which prevents it from
  * using the draw action on its turn.
  */
-export function isUnitMindless(unit: BattlefieldUnit | null | undefined): boolean {
-  if (!unit) return false;
-  // Given Mindless for a while (e.g. Induce Fear)
-  if (unit.statuses?.includes('mindless')) return true;
-  const passives = getUnitPassives(unit);
-  return passives.some(
-    (p) =>
-      p.effects?.some(
-        (e: any) =>
-          e.type === 'cannotUse' &&
-          (e.action === 'universalDrawAction' || e.action === 'draw' || e.action === 'drawAction')
-      )
+export function isUnitMindless(unit: BattlefieldUnit | null | undefined, board?: Record<string, BattlefieldUnit>): boolean {
+  return getDrawBlock(unit, board) !== null;
+}
+
+const isDrawBlockEffect = (e: any) =>
+  e.type === 'cannotUse' && (e.action === 'universalDrawAction' || e.action === 'draw' || e.action === 'drawAction');
+
+/**
+ * Why a unit can't use the Universal Draw Action, or null if it can: its own Mindless ({ type: 'cannotUse', action:
+ * 'universalDrawAction' }, or given for a while, e.g. Induce Fear), or a surrounding unit's passive that stops the units
+ * around it, friend or foe (e.g. Ultra Stinky: the same effect with target 'unitsSurroundingSelf'; needs the board).
+ */
+export function getDrawBlock(unit: BattlefieldUnit | null | undefined, board?: Record<string, BattlefieldUnit>): string | null {
+  if (!unit) return null;
+  if (unit.statuses?.includes('mindless')) return "Mindless: it can't draw";
+  const own = getUnitPassives(unit).find((p) =>
+    p.effects?.some((e: any) => isDrawBlockEffect(e) && (!e.target || e.target === 'self'))
   );
+  if (own) return `${own.name}: it can't draw`;
+  if (!board) return null;
+  const hex = Object.keys(board).find((h) => board[h].instanceId === unit.instanceId);
+  if (!hex) return null;
+  for (const h of Object.keys(board)) {
+    const n = board[h];
+    if (n.instanceId === unit.instanceId || getHexDistance(hex, h) !== 1) continue;
+    const aura = getUnitPassives(n).find((p) =>
+      p.effects?.some((e: any) => isDrawBlockEffect(e) && e.target === 'unitsSurroundingSelf')
+    );
+    if (aura) return `${n.card.name}'s ${aura.name}: units surrounding it can't draw`;
+  }
+  return null;
 }
 
 /**
@@ -474,4 +492,23 @@ export function getDrawHeal(unit: BattlefieldUnit | null | undefined, cards: num
     }
   }
   return perCard * cards;
+}
+/**
+ * The N of an "armour up to N" whose N is counted (or a plain number): { perUnitDamagedThisTurn, max } (e.g. Galvanize
+ * Steel: "Armour up to the number of units this unit has damaged this turn, to a maximum of 6 armour") or
+ * { perCardUnderSelf, max } (e.g. Borrowed Power: "Armour up to the number of cards under this unit, to a maximum of 6").
+ * null if it is neither.
+ */
+export function resolveArmourUpTo(upTo: unknown, unit: BattlefieldUnit | null | undefined): number | null {
+  if (typeof upTo === 'number') return upTo;
+  if (!upTo || typeof upTo !== 'object' || !unit) return null;
+  const u: any = upTo;
+  let n: number;
+  if (typeof u.perUnitDamagedThisTurn === 'number') n = u.perUnitDamagedThisTurn * (unit.damagedIdsThisTurn?.length || 0);
+  else if (typeof u.perCardUnderSelf === 'number')
+    n =
+      u.perCardUnderSelf *
+      ((unit.promotedCards?.length || 0) + (unit.engulfedCard ? 1 : 0) + (unit.soulCards?.length || 0));
+  else return null;
+  return typeof u.max === 'number' ? Math.min(u.max, n) : n;
 }

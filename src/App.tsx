@@ -129,6 +129,8 @@ import {
 import {
   getUnitPassives,
   isUnitMindless,
+  getDrawBlock,
+  resolveArmourUpTo,
   hasFeedingFrenzy,
   checkAndTriggerEmbeddedPress,
   DamageEvent,
@@ -159,6 +161,8 @@ import {
   MultiStageTargetInfo,
   isMultiStageAbility,
   getMultiStageTargetInfo,
+  getReflectTargets,
+  getReflectEffect,
   getClosestEmptySurroundingHexes,
   getMultiTargetSpec,
   getPerHitAdjustment,
@@ -260,6 +264,7 @@ import {
   expireTurnRestrictions,
   getUniversalMoveCost,
   MOVE_TAX,
+  MOVE_TAX_REST_OF_TURN,
   isUnitMovementDisabled,
   hasSelfCannotMovePassive,
   CANNOT_MOVE,
@@ -309,6 +314,8 @@ import {
   rotateUnitsAround,
   getAttackerArmourStrip,
   getMeleeTargetedAttackerKnockback,
+  getMeleeTargetedSelfKnockback,
+  getMeleeTargetedMoveTax,
   getAttackFreeMovePassive,
   countAttacksOnUnitThisTurn,
   getAfterAttackMove,
@@ -474,6 +481,11 @@ export default function App() {
   const [draggedUnitHex, setDraggedUnitHex] = useState<string | null>(null);
   const [activeAbility, setActiveAbility] = useState<CardAbility | null>(null);
   const [multiStageState, setMultiStageState] = useState<MultiStageState | null>(null);
+  // Tiles already chosen for an ability that creates a token on each of several target tiles (e.g. Trickery of Light)
+  const [tokenTilesPicked, setTokenTilesPicked] = useState<string[]>([]);
+  useEffect(() => {
+    setTokenTilesPicked([]);
+  }, [activeAbility]);
   // "Place the target on an empty tile surrounding this unit" (e.g. Drag and Drop): the unit chosen, while the tile to
   // place it on is being clicked on the board (the empty tiles around the unit using it are the only targets)
   const [dropCarry, setDropCarry] = useState<{ instanceId: string; name: string } | null>(null);
@@ -941,6 +953,9 @@ export default function App() {
   // A free Move granted by an ability (e.g. Shadow Cast: "Then, this unit may move 1 tile for free")
   // mustMove: the move is part of the ability (e.g. Shifting Strike: "Move 1 tile for free, then..."): no Skip
   const [pendingFreeMove, setPendingFreeMove] = useState<{ unitInstanceId: string; sourceName: string; mustMove?: boolean } | null>(null);
+  // "At the start of your next turn, the unit chosen to take that turn may move 1 tile for free" (e.g. Underfoot Gust):
+  // the ability that gave it, waiting for each player's next turn
+  const [nextTurnFreeMove, setNextTurnFreeMove] = useState<Record<PlayerId, string | null>>({ player1: null, player2: null });
   // A provider chain's instant (untargeted) step, resolved once the provider's payment has rendered
   const [pendingChainInstant, setPendingChainInstant] = useState<CardAbility | null>(null);
   // A free ability to target once the pending free move is made or skipped (e.g. Shifting Strike: move, then attack)
@@ -1186,6 +1201,7 @@ export default function App() {
     setActiveAbility(null);
     setConsecutivePasses(0);
     setLastTurnUnitIds({ player1: null, player2: null });
+    setNextTurnFreeMove({ player1: null, player2: null });
     setWinner(null);
     setUnitKilled(false);
     unitKilledRef.current = false;
@@ -1787,6 +1803,20 @@ export default function App() {
   };
 
   // Puts defeated units' cards in their owner's graveyard (tokens just leave play)
+  const addCardToGraveyard = (owner: PlayerId, card: CardItem) => {
+    if (owner === 'player1') setPlayer1Graveyard((g) => [...g, card]);
+    else setPlayer2Graveyard((g) => [...g, card]);
+  };
+  // Takes back the last copy of a card just put in a graveyard (e.g. Soul Lantern places it under the killer instead)
+  const takeCardFromGraveyard = (owner: PlayerId, cardId: string) => {
+    const take = (g: CardItem[]) => {
+      const i = g.map((c) => c.id).lastIndexOf(cardId);
+      return i < 0 ? g : [...g.slice(0, i), ...g.slice(i + 1)];
+    };
+    if (owner === 'player1') setPlayer1Graveyard(take);
+    else setPlayer2Graveyard(take);
+  };
+
   const sendToGraveyard = (units: BattlefieldUnit[]) => {
     units.forEach((u) => {
       if (u.card.type === 'token') return;
@@ -2461,6 +2491,8 @@ export default function App() {
     const reassembling: BattlefieldUnit[] = [];
     const dropped: { hex: string; unit: BattlefieldUnit }[] = [];
     Object.entries(prev).forEach(([id, p]) => {
+      // "When this unit dies, place all of the cards under it in their owner's graveyards as well" (e.g. Soul Lantern)
+      if (!now[id] && p.unit.soulCards?.length) p.unit.soulCards.forEach((s) => addCardToGraveyard(s.owner, s.card));
       // (a unit carrying another that leaves play, a carriesUnitOnTile passive, puts it down where it was)
       if (!now[id] && p.unit.carriedUnit) dropped.push(p);
       if (now[id] || leftPlayAliveRef.current.has(id)) return;
@@ -3185,14 +3217,16 @@ export default function App() {
 
     // 2. Abilities targeting an empty tile (e.g. Stone Wall, Build Structure, Pitch Camp, Shade Step, Vanish)
     if (isAbilityTargetingEmptyTile(activeAbility)) {
-      return abilityRangeHexes.filter((hexId) => !unitsOnBoard[hexId]);
+      // (not one already chosen for a token, e.g. Trickery of Light's first tile)
+      return abilityRangeHexes.filter((hexId) => !unitsOnBoard[hexId] && !tokenTilesPicked.includes(hexId));
     }
 
     // 3. Abilities targeting a specific unit type (e.g. Reinforce Structure targeting Obstructing Wall)
     if (activeAbility.target === 'obstructingWall') {
       return abilityRangeHexes.filter((hexId) => {
         const u = unitsOnBoard[hexId];
-        return u && Boolean(u.card.isWall);
+        // (an Obstructing Wall token only, not any wall: e.g. not an Illusory Wall)
+        return u && u.card.id === 'obstructing_wall';
       });
     }
 
@@ -3267,7 +3301,7 @@ export default function App() {
       ? unitsOnBoard[lockedAssist.unitHex]
       : (activeTurnUnitHex ? unitsOnBoard[activeTurnUnitHex] : null);
     return getAbilityTargetHexes(activeAbility, sourceHex, attackerUnit, abilityRangeHexes);
-  }, [activeAbility, activeTurnUnitHex, lockedAssist, abilityRangeHexes, unitsOnBoard, activePlayer, multiStageTargetInfo]);
+  }, [activeAbility, activeTurnUnitHex, lockedAssist, abilityRangeHexes, unitsOnBoard, activePlayer, multiStageTargetInfo, tokenTilesPicked]);
 
   // A unit that can't be targeted right now (e.g. after Vanish) can't be picked by an enemy's ability. Abilities aimed
   // at a tile still hit whatever is on it.
@@ -4174,6 +4208,27 @@ export default function App() {
   };
 
   // Pushes a unit `tiles` tiles away from originHex on the current board (multi-step attacks' knockback)
+  // "The first time this unit becomes the target of a melee attack each turn, the attacker must spend an additional 1AP to
+  // move for the rest of the turn" (e.g. Icy Plate): the target is marked for this turn, the attacker taxed
+  const applyMeleeTargetedMoveTax = (target: BattlefieldUnit, attacker: BattlefieldUnit) => {
+    const tax = getMeleeTargetedMoveTax(target);
+    if (!tax || target.instanceId === attacker.instanceId) return;
+    if (tax.oncePerTurn && target.passiveTurnMarks?.[tax.key] === turnCount) return;
+    setUnitsOnBoard((prev) => {
+      const tHex = Object.keys(prev).find((h) => prev[h].instanceId === target.instanceId);
+      const aHex = Object.keys(prev).find((h) => prev[h].instanceId === attacker.instanceId);
+      let next = prev;
+      if (tHex) {
+        next = { ...next, [tHex]: { ...next[tHex], passiveTurnMarks: { ...(next[tHex].passiveTurnMarks || {}), [tax.key]: turnCount } } };
+      }
+      if (aHex && !next[aHex].statuses?.includes(MOVE_TAX_REST_OF_TURN)) {
+        next = { ...next, [aHex]: { ...next[aHex], statuses: [...(next[aHex].statuses || []), MOVE_TAX_REST_OF_TURN] } };
+      }
+      return next;
+    });
+    showNotification(`❄️ ${target.card.name}'s ${tax.name}: ${attacker.card.name} must spend 1 more AP to move for the rest of this turn.`);
+  };
+
   const knockBackUnit = (instanceId: string, originHex: string, tiles: number, attacker?: BattlefieldUnit | null) => {
     setUnitsOnBoard((prev) => {
       const hex = Object.keys(prev).find((h) => prev[h].instanceId === instanceId);
@@ -4397,9 +4452,11 @@ export default function App() {
             tgtHex,
             tgt.owner,
             isAttackFromBehind(activeTurnUnitHex, tgtHex, tgt.owner, ab),
-            unitsOnBoard
+            unitsOnBoard,
+            exec.hitResults.filter((h) => h.damage > 0).length
           ).filter((r) => r.hex !== tgtHex)
         : [];
+    if (targeted && isOtherUnit && isMeleeAttackAbility(ab)) applyMeleeTargetedMoveTax(tgt, activeTurnUnit);
     const bounce = targeted && !isFriendly && isMeleeHit && damageDealt > 0 ? getMeleeTargetedAttackerKnockback(tgt) : null;
     if (isOtherUnit) noteMultiStepAttack({ anyTargetArmoured: tgt.armour > 0 });
     if (scry) openDefenderScryForMultiStep(tgt, scry.name);
@@ -4561,11 +4618,16 @@ export default function App() {
     // automatic extra tiles, e.g. Sendoff) and a waiting next-attack knockback (e.g. Unstoppable Charge). A defender
     // with an optional immunity (e.g. Hold the Gate) is asked first. Later steps target the unit where it lands.
     const immuneAfterHit = immuneBeforeHit && damageDealt === 0;
-    if (targeted && isOtherUnit && !isFriendly && !exec.isDefeated && !immuneAfterHit && !activeTurnUnit.cannotInflictKnockbackNextOwnTurn) {
-      const ownKb = getAbilityKnockbackTiles(ab);
+    // (a target that is knocked back by every melee attack, e.g. Extreme Bounciness, is so even by a friendly one)
+    // (not on top of a knockback the ability applies itself after this hit, e.g. Rolling Reaper: that one already moves it)
+    const bouncesSelf =
+      isMeleeAttackAbility(ab) && !ab.effects?.some((e: any) => e.type === 'knockback') ? getMeleeTargetedSelfKnockback(tgt) : 0;
+    if (targeted && isOtherUnit && (!isFriendly || bouncesSelf > 0) && !exec.isDefeated && !immuneAfterHit && !activeTurnUnit.cannotInflictKnockbackNextOwnTurn) {
+      const ownKb = isFriendly ? 0 : getAbilityKnockbackTiles(ab);
       const kbTiles = Math.max(
         ownKb > 0 ? ownKb + getAttackerExtraKnockback(activeTurnUnit).automatic : 0,
-        activeTurnUnit.nextAttackBonus?.knockbackOnLastHit || 0
+        isFriendly ? 0 : activeTurnUnit.nextAttackBonus?.knockbackOnLastHit || 0,
+        bouncesSelf
       );
       const meleeOrAdjacent = isMeleeAttackAbility(ab) || getHexDistance(activeTurnUnitHex, tgtHex) === 1;
       if (kbTiles > 0 && meleeOrAdjacent && !isImmuneToKnockback(tgt)) {
@@ -4629,7 +4691,8 @@ export default function App() {
     const hits = structure.hits.length > 0 ? structure.hits : [{ hitIndex: 1, damage: 0 }];
     const exec = executeSequentialHits(hits, target.armour, target.damageCounters, target.card.hp, ab.id, options);
     const dealt = exec.hitResults.reduce((sum, h) => sum + h.damage, 0);
-    const kbTiles = getAbilityKnockbackTiles(ab);
+    // (plus "all melee attacks apply knockback 1 to this unit if it is the target", e.g. Extreme Bounciness)
+    const kbTiles = Math.max(getAbilityKnockbackTiles(ab), isMeleeAttackAbility(ab) ? getMeleeTargetedSelfKnockback(target) : 0);
     setUnitsOnBoard((prev) => {
       let next = { ...prev };
       if (exec.isDefeated) {
@@ -5366,7 +5429,7 @@ export default function App() {
 
     // A path move that then strikes the unit in the last direction travelled (e.g. Lightning Joust): the move-then-strike
     // rules take it from here
-    if (ability.effects?.some((e: any) => e.type === 'damage' && e.target === 'unitInLastDirectionMoved')) {
+    if (ability.effects?.some((e: any) => (e.type === 'damage' || e.type === 'knockback') && e.target === 'unitInLastDirectionMoved')) {
       setMultiStageState(null);
       startMoveThenStrike(ability, targets, 'direction', { anyUnit: true });
       return;
@@ -5645,6 +5708,14 @@ export default function App() {
   };
 
   const handleCancelMultiStage = () => {
+    // A reflected attack's free use (e.g. Reflective Beam after destroying an Illusory Wall): skipping it still uses the
+    // ability and spends its AP
+    if (multiStageState && multiStageState.metadata?.reflectFrom && getReflectEffect(multiStageState.ability)) {
+      const name = multiStageState.ability.name;
+      finishMultiStageAbility(multiStageState.casterHex);
+      showNotification(`${name}: the free use is skipped; the ability is used.`);
+      return;
+    }
     // A chain that has already hit (e.g. Arc Lightning): stopping early still uses the ability and spends its AP
     if (
       multiStageState &&
@@ -5698,6 +5769,7 @@ export default function App() {
       (e: any) =>
         e.type === 'damage' &&
         (e.target === 'enemyInDirectionMoved' ||
+          e.target === 'unitInDirectionMoved' ||
           e.target === 'chosenEnemyInMeleeRange' ||
           e.target === 'chosenUnitInMeleeRange' ||
           e.if === 'targetMoved')
@@ -5796,20 +5868,45 @@ export default function App() {
     const m = multiStageState?.metadata;
     if (!multiStageState || !m?.strikeCandidates || activeTurnUnitHex !== multiStageState.casterHex) return;
     const ability = multiStageState.ability;
+    // "Then, apply knockback 1 to a surrounding unit in the last direction moved (if there is one)" with no damage (e.g.
+    // Springy Gum): it is pushed straight on, away from this unit, as any knockback
+    const pushEff: any = ability.effects?.find((e: any) => e.type === 'knockback' && e.target === 'unitInLastDirectionMoved');
+    const pushOnly = Boolean(pushEff) && !ability.effects?.some((e: any) => e.type === 'damage');
     if (m.strikeCandidates.length === 0) {
       finishMultiStageAbility(multiStageState.casterHex);
-      showNotification(`${ability.name}: no enemy to strike.`);
+      showNotification(`${ability.name}: ${pushOnly ? 'no unit to knock back' : 'no enemy to strike'}.`);
+      return;
+    }
+    if (m.autoStrike && pushOnly) {
+      const pushed = unitsOnBoard[m.strikeCandidates[0]];
+      const tiles = typeof pushEff.distance === 'number' ? pushEff.distance : 1;
+      if (pushed) {
+        const immune = isImmuneToKnockback(pushed) || (pushed.owner !== activePlayer && isImmuneToNonDamageEffects(pushed));
+        if (immune) showNotification(`${ability.name}: ${pushed.card.name} can't be knocked back.`);
+        else {
+          knockBackUnit(pushed.instanceId, multiStageState.casterHex, tiles);
+          showNotification(`${ability.name}: knockback ${tiles} to ${pushed.card.name}.`);
+        }
+      }
+      finishMultiStageAbility(multiStageState.casterHex);
       return;
     }
     if (m.autoStrike) {
       // "For each tile moved this way, deals N damage" (e.g. Skillful Joust): one hit per tile moved
       // ...or "deal N damage per tile moved" (e.g. Lightning Joust): one hit of N per tile
       const strikeEff: any = ability.effects?.find(
-        (e: any) => e.type === 'damage' && (e.target === 'enemyInDirectionMoved' || e.target === 'unitInLastDirectionMoved')
+        (e: any) =>
+          e.type === 'damage' &&
+          (e.target === 'enemyInDirectionMoved' || e.target === 'unitInDirectionMoved' || e.target === 'unitInLastDirectionMoved')
       );
       const tiles = multiStageState.targets.length;
       const perTile = typeof strikeEff?.hits?.perTileMoved === 'number' ? strikeEff.hits.perTileMoved * tiles : null;
-      const perTileAmount = typeof strikeEff?.amount?.perTileMoved === 'number' ? strikeEff.amount.perTileMoved * tiles : null;
+      // (plus a flat amount, e.g. Rocket-Powered Thrust: "deals 4 damage to that unit plus another 3 damage for each tile moved
+      // this way": { perTileMoved: 3, plus: 4 })
+      const perTileAmount =
+        typeof strikeEff?.amount?.perTileMoved === 'number'
+          ? strikeEff.amount.perTileMoved * tiles + (typeof strikeEff.amount.plus === 'number' ? strikeEff.amount.plus : 0)
+          : null;
       if (perTile === 0 || perTileAmount === 0) showNotification(`${ability.name}: it didn't move, so no damage is dealt.`);
       else
         applyAttackDamageToHex(
@@ -5921,6 +6018,46 @@ export default function App() {
       return;
     }
 
+    // A reflected attack (e.g. Reflective Beam): it hits the clicked unit; a free use (from a destroyed Illusory Wall's
+    // tile, as though this unit were there: it does not move) hits again for 2. Destroying an Illusory Wall, yours or an
+    // enemy's, uses it again for free from that wall's tile. The AP is spent once, when it ends.
+    const reflectEff: any = getReflectEffect(ability);
+    if (reflectEff) {
+      const casterHex = multiStageState.casterHex;
+      const from = metadata?.reflectFrom || casterHex;
+      const tgt = unitsOnBoard[hexId];
+      if (!tgt || !getReflectTargets(ability, from, casterHex, unitsOnBoard, activePlayer).includes(hexId)) {
+        showNotification(`${ability.name}: click a highlighted enemy unit or Illusory Wall.`);
+        return;
+      }
+      const free = Boolean(metadata?.reflectFrom);
+      const base = typeof reflectEff.amount === 'number' ? reflectEff.amount : 0;
+      const first = applyAttackDamageToHex(hexId, base, ability);
+      let destroyed = first.isDefeated;
+      const extra = free && typeof reflectEff.reflect.freeUseExtraHit === 'number' ? reflectEff.reflect.freeUseExtraHit : 0;
+      if (extra > 0 && !destroyed) {
+        const second = applyAttackDamageToHex(hexId, extra, ability, {
+          targeted: false,
+          targetUnitOverride: { ...tgt, armour: first.newArmour, damageCounters: first.newDamageCounters }
+        });
+        destroyed = second.isDefeated;
+      }
+      if (destroyed && tgt.card.id === reflectEff.reflect.onDestroying) {
+        const boardAfter = { ...unitsOnBoard };
+        delete boardAfter[hexId];
+        if (getReflectTargets(ability, hexId, casterHex, boardAfter, activePlayer).length > 0) {
+          setMultiStageState({ ...multiStageState, targets: [...targets, hexId], metadata: { ...(metadata || {}), reflectFrom: hexId } });
+          showNotification(
+            `${ability.name}: destroyed ${tgt.card.name}! Use it again for free from ${hexId}: click a target in range (it hits again for ${reflectEff.reflect.freeUseExtraHit ?? 0}).`
+          );
+          return;
+        }
+        showNotification(`${ability.name}: destroyed ${tgt.card.name}, but there is nothing in range of ${hexId} to use it on again.`);
+      }
+      finishMultiStageAbility(casterHex);
+      return;
+    }
+
     // A chain (e.g. Arc Lightning): hit the clicked unit, then choose another enemy surrounding it for 1 damage less,
     // until it would deal no damage or there's no new unit to choose; each unit only once per turn
     const chainEff: any = ability.effects?.find((e: any) => e.type === 'damage' && e.chain);
@@ -5975,13 +6112,16 @@ export default function App() {
     // Charge line (e.g. Silver Charge): the tile to stop on, or an enemy further along the line to charge
     const chargeLine = getChargeLineMove(ability);
     if (chargeLine && targets.length === 0) {
-      const choice = getChargeLineChoices(multiStageState.casterHex, chargeLine.maxTiles, unitsOnBoard, activePlayer).get(hexId);
+      const choice = getChargeLineChoices(multiStageState.casterHex, chargeLine.maxTiles, unitsOnBoard, activePlayer, chargeLine.anyUnit).get(hexId);
       if (!choice) {
-        showNotification(`${ability.name}: click a highlighted tile or enemy in a straight line.`);
+        showNotification(`${ability.name}: click a highlighted tile or ${chargeLine.anyUnit ? 'unit' : 'enemy'} in a straight line.`);
         return;
       }
       setMultiStageState(null);
-      startMoveThenStrike(ability, choice.path, 'direction', choice.strike ? { strikeHex: hexId } : undefined);
+      startMoveThenStrike(ability, choice.path, 'direction', {
+        ...(choice.strike ? { strikeHex: hexId } : {}),
+        anyUnit: chargeLine.anyUnit
+      });
       return;
     }
 
@@ -7789,23 +7929,43 @@ export default function App() {
           return;
         }
 
+        // "Create an Illusory Wall token on each target tile" with 2 empty tile targets (e.g. Trickery of Light):
+        // { count: N } on the createToken effect. The tiles are clicked one by one; once N are chosen (or every empty
+        // tile in range is, if there are fewer), a token goes on each.
+        const tokenCount: number = typeof createTokenEff.count === 'number' ? createTokenEff.count : 1;
+        if (tokenTilesPicked.includes(hexId)) {
+          showNotification(`${activeAbility.name}: choose a different empty tile.`);
+          return;
+        }
+        const tokenHexes = [...tokenTilesPicked, hexId];
+        const emptyInRange = abilityRangeHexes.filter((h) => !unitsOnBoard[h]).length;
+        if (tokenHexes.length < Math.min(tokenCount, emptyInRange)) {
+          setTokenTilesPicked(tokenHexes);
+          showNotification(`${activeAbility.name}: tile ${tokenHexes.length} chosen. Choose another empty tile.`);
+          return;
+        }
+        setTokenTilesPicked([]);
+
         const newAp = Math.max(0, activeTurnUnit.currentAp - cost);
         const currentCounts = activeTurnUnit.usedTurnCounts || {};
         const newCounts = recordAbilityUse(currentCounts, activeAbility);
 
-        const tokenUnit: BattlefieldUnit = {
+        const tokenUnits: BattlefieldUnit[] = tokenHexes.map((h) => ({
           instanceId: newInstanceId(`token_${tokenId}`),
           card: { ...tokenDef, type: 'token' },
           owner: activePlayer,
-          hexId,
+          hexId: h,
           damageCounters: 0,
           armour: 0,
           currentAp: 0,
           promotedCards: []
-        };
+        }));
+        const tokenUnit = tokenUnits[0];
         setUnitsOnBoard((prev) => {
           const next = { ...prev };
-          next[hexId] = tokenUnit;
+          tokenUnits.forEach((t) => {
+            if (!next[t.hexId!]) next[t.hexId!] = t;
+          });
           if (next[activeTurnUnitHex]) {
             next[activeTurnUnitHex] = {
               ...next[activeTurnUnitHex],
@@ -7819,7 +7979,7 @@ export default function App() {
         playCardDrawSound();
         setActiveAbility(null);
         showNotification(
-          `${activeTurnUnit.card.name} created ${tokenUnit.card.name} on ${hexId}! (${cost === 0 ? 'Free' : `${cost} AP spent`}, ${newAp} AP remaining).`
+          `${activeTurnUnit.card.name} created ${tokenUnits.length > 1 ? `${tokenUnits.length} ${tokenUnit.card.name} tokens on ${tokenHexes.join(' and ')}` : `${tokenUnit.card.name} on ${hexId}`}! (${cost === 0 ? 'Free' : `${cost} AP spent`}, ${newAp} AP remaining).`
         );
 
         if (cost > 0 && newAp <= 0) {
@@ -7831,7 +7991,7 @@ export default function App() {
       // Subcase 3.2: Reinforce Structure (targets Obstructing Wall token)
       if (activeAbility.target === 'obstructingWall') {
         const wall = unitsOnBoard[hexId];
-        if (!wall || !wall.card.isWall) {
+        if (!wall || wall.card.id !== 'obstructing_wall') {
           showNotification("Must target an Obstructing Wall token.");
           return;
         }
@@ -9427,6 +9587,10 @@ export default function App() {
         if (isMeleeAttackAbility(activeAbility) && hasAttackedUnitThisTurn(activeTurnUnit, targetUnit.instanceId)) {
           knockbackTiles = Math.max(knockbackTiles, getSecondMeleeAttackKnockback(activeTurnUnit));
         }
+        // "All melee attacks apply knockback 1 to this unit if it is the target" (e.g. Extreme Bounciness)
+        if (isMeleeAttackAbility(activeAbility)) {
+          knockbackTiles = Math.max(knockbackTiles, getMeleeTargetedSelfKnockback(targetUnit));
+        }
         const knockbackOriginHex = attackKbDecision?.originHex || activeTurnUnitHex;
 
         const isMeleeOrRange1 =
@@ -10021,7 +10185,9 @@ export default function App() {
         const landedMeleeHit =
           !isFeedingFrenzy && !isFriendlyTarget && isMeleeAttackAbility(activeAbility) && multiHitRecords.length > 0;
         const pullEff: any = activeAbility.effects?.find((e: any) => e.type === 'pull' && e.target === 'hitUnit');
-        const followEff: any = activeAbility.effects?.find((e: any) => e.type === 'move' && e.tile === 'targetFormerTile');
+        const followEff: any = activeAbility.effects?.find(
+          (e: any) => (e.type === 'move' || (e.type === 'place' && e.target === 'self')) && e.tile === 'targetFormerTile'
+        );
         const mirrorEff: any = activeAbility.effects?.find((e: any) => e.type === 'mirrorDamage');
         // "Then, if the tile on the opposite side of this unit from the target is empty, place the target there" (e.g.
         // Keelhaul): { type: 'place', unit: 'hitUnit', tile: 'tileOppositeSelfFromTarget' }
@@ -10044,6 +10210,23 @@ export default function App() {
             (p) => p.trigger === 'self.damagesEnemyBasicUnitWithMeleeAttack' && (p.effects || []).some((e: any) => e.type === 'engulf')
           );
         const riderNotes: string[] = [];
+        if (isMeleeAttackAbility(activeAbility)) applyMeleeTargetedMoveTax(targetUnit, activeTurnUnit);
+        // "Put all cards under this one into their owner's graveyards, then deal damage ... equal to 3 plus three times the
+        // number of cards put back this way" (e.g. Lantern Smash): the damage counted them; now they go back (only those
+        // that were under it before this attack: a unit it just killed may have been placed under it, e.g. Soul Lantern)
+        const putBack = activeAbility.effects?.some((e: any) => e.type === 'releaseCardsUnder' && e.target === 'self')
+          ? activeTurnUnit.soulCards || []
+          : [];
+        if (putBack.length > 0) {
+          const putBackCount = putBack.length;
+          const casterId = activeTurnUnit.instanceId;
+          setUnitsOnBoard((prev) => {
+            const h = Object.keys(prev).find((k) => prev[k].instanceId === casterId);
+            return h ? { ...prev, [h]: { ...prev[h], soulCards: (prev[h].soulCards || []).slice(putBackCount) } } : prev;
+          });
+          putBack.forEach((s) => addCardToGraveyard(s.owner, s.card));
+          riderNotes.push(`put ${putBackCount} card${putBackCount === 1 ? '' : 's'} back into the graveyard`);
+        }
         setUnitsOnBoard((prev) => {
           let next = prev;
           const hexOf = (id: string) => Object.keys(next).find((h) => next[h].instanceId === id);
@@ -10051,7 +10234,14 @@ export default function App() {
           // "Whenever this unit hits an enemy unit with a melee attack, it deals N damage to all other enemy units
           // surrounding the target" (e.g. Conductive Strikes; Arcing Ambush from behind)
           if (landedMeleeHit) {
-            const splash = getMeleeHitSplash(riderAttacker, hexId, targetUnit.owner, attackFromBehind, next).filter(
+            const splash = getMeleeHitSplash(
+              riderAttacker,
+              hexId,
+              targetUnit.owner,
+              attackFromBehind,
+              next,
+              multiHitRecords.filter((h) => h.damage > 0).length
+            ).filter(
               (r) => r.hex !== hexId && next[r.hex]?.instanceId !== riderTargetId
             );
             next = resolvePassiveDamage(next, splash);
@@ -10094,7 +10284,18 @@ export default function App() {
             }
           }
           // "Then, move this unit onto the tile the target was on if it is no longer there" (e.g. Flattening Roll)
-          if (followEff && !next[hexId]) {
+          // ...or "If this attack kills a unit, place this unit on the tile that unit was on" (e.g. Spirit Blast): a place,
+          // not a move, so it happens even if this unit can't move, and sets off no move triggers
+          if (followEff?.type === 'place' && followEff.if === 'targetKilled' && isDefeated && !next[hexId]) {
+            const cHex = hexOf(riderAttacker.instanceId);
+            if (cHex && cHex !== hexId) {
+              const u = next[cHex];
+              next = { ...next };
+              delete next[cHex];
+              next[hexId] = { ...u, hexId };
+              riderNotes.push(`${u.card.name} was placed on ${hexId}`);
+            }
+          } else if (followEff && followEff.type === 'move' && !next[hexId]) {
             const cHex = hexOf(riderAttacker.instanceId);
             if (cHex && !isUnitMovementDisabled(next[cHex])) {
               const u = next[cHex];
@@ -11612,8 +11813,9 @@ export default function App() {
       if (drawCost > 1) showNotification(`Drawing costs ${drawCost} AP for ${activeTurnUnit.card.name} this turn (Ear Ringer).`);
       return;
     }
-    if (isUnitMindless(activeTurnUnit)) {
-      showNotification(`${activeTurnUnit.card.name} has the Mindless passive and cannot use the draw action.`);
+    const drawBlock = getDrawBlock(activeTurnUnit, unitsOnBoard);
+    if (drawBlock) {
+      showNotification(`${activeTurnUnit.card.name} cannot use the draw action (${drawBlock}).`);
       return;
     }
     if (activeDeck.length === 0) {
@@ -12204,6 +12406,21 @@ export default function App() {
     // "Prevent up to N damage ... and deal that much back as a react effect" until the end of the opponent's next turn:
     // Ready Stance (the next melee attack against it), Flawless Parry (the next attack of any kind), read from its
     // setReact effect (preventDamage upTo; a trigger that isn't about melee attacks covers any attack)
+    // "At the start of your next turn, the unit chosen to take that turn may move 1 tile for free. This unit's turn ends."
+    // (e.g. Underfoot Gust): { type: 'grantFreeMove', target: 'unitChosenForNextOwnTurn' } and an endTurn
+    if (ability.effects?.some((e: any) => e.type === 'grantFreeMove' && e.target === 'unitChosenForNextOwnTurn')) {
+      const newAp = activeTurnUnit.currentAp - cost;
+      const newCounts = recordAbilityUse(activeTurnUnit.usedTurnCounts || {}, ability);
+      const casterHex = activeTurnUnitHex!;
+      setUnitsOnBoard((prev) =>
+        prev[casterHex] ? { ...prev, [casterHex]: { ...prev[casterHex], currentAp: newAp, usedTurnCounts: newCounts } } : prev
+      );
+      setNextTurnFreeMove((prev) => ({ ...prev, [activePlayer]: ability.name }));
+      playCardDrawSound();
+      showNotification(`${activeTurnUnit.card.name} used ${ability.name}: at the start of your next turn, the unit you choose may move 1 tile for free.`);
+      if (ability.effects?.some((e: any) => e.type === 'endTurn') || (cost > 0 && newAp <= 0)) switchTurn(false);
+      return;
+    }
     if (abilityKind(ability).preventReact) {
       const opponent: PlayerId = activePlayer === 'player1' ? 'player2' : 'player1';
       const newAp = activeTurnUnit.currentAp - cost;
@@ -12806,6 +13023,10 @@ export default function App() {
       (e: any) => e.type === 'armour' && (e.target === 'self' || !e.target) && !e.if
     );
     const armourAfter = (current: number): number => {
+      // "Armour up to the number of ..., to a maximum of N" (e.g. Galvanize Steel, Borrowed Power)
+      const countedUpTo =
+        selfArmourEff && typeof selfArmourEff.upTo === 'object' ? resolveArmourUpTo(selfArmourEff.upTo, activeTurnUnit) : null;
+      if (countedUpTo !== null) return Math.max(current, countedUpTo);
       if (selfArmourEff) {
         if (typeof selfArmourEff.upTo === 'number') {
           if (typeof selfArmourEff.otherwiseGain === 'number' && current >= selfArmourEff.upTo) {
@@ -15355,6 +15576,27 @@ export default function App() {
     }
     if (res.log) showNotification(res.log);
     let next = res.updatedBoard;
+    // "Whenever this unit kills another unit, instead of putting that unit's card in its owner's graveyard, place it under
+    // this card instead" (e.g. Soul Lantern): trigger 'self.killsUnit', { type: 'placeKilledUnitUnder' }. Every kill path
+    // puts the card in the graveyard; once they all have (a microtask later), it is taken back out, and it rides under
+    // the killer with its owner noted. (Tokens have no card to place.)
+    if (killer) {
+      const lantern = getUnitPassives(killer).find(
+        (p) => p.trigger === 'self.killsUnit' && (p.effects || []).some((e: any) => e.type === 'placeKilledUnitUnder')
+      );
+      const claimed = lantern
+        ? [killed, ...res.defeated].filter((u) => u.instanceId !== killer.instanceId && u.card.type !== 'token')
+        : [];
+      const kHex = claimed.length > 0 ? Object.keys(next).find((h) => next[h].instanceId === killer.instanceId) : undefined;
+      if (kHex && lantern) {
+        next = {
+          ...next,
+          [kHex]: { ...next[kHex], soulCards: [...(next[kHex].soulCards || []), ...claimed.map((u) => ({ card: u.card, owner: u.owner }))] }
+        };
+        queueMicrotask(() => claimed.forEach((u) => takeCardFromGraveyard(u.owner, u.card.id)));
+        showNotification(`🏮 ${killer.card.name}'s ${lantern.name}: ${claimed.map((u) => u.card.name).join(', ')} placed under it.`);
+      }
+    }
     const killedAnEnemy = killer && [killed, ...res.defeated].some((u) => u.owner !== killer.owner && !u.card.isWall);
     // "For each unit this unit has killed this turn" (e.g. Three Curses)
     if (killer) {
@@ -15460,6 +15702,16 @@ export default function App() {
   // The choice is stored on the unit; once that ability has been used, a free copy of it is granted for this turn.
   const triggerTurnTakenPassives = (unit: BattlefieldUnit) => {
     const unitId = unit.instanceId;
+    // A free move given to this player's next turn (e.g. Underfoot Gust): the unit chosen to take it may move 1 tile
+    const giftedMove = nextTurnFreeMove[unit.owner];
+    if (giftedMove) {
+      setNextTurnFreeMove((prev) => ({ ...prev, [unit.owner]: null }));
+      if (!isUnitMovementDisabled(unit)) {
+        setPendingFreeMove({ unitInstanceId: unitId, sourceName: giftedMove });
+        setIsMovingMode(true);
+        showNotification(`${giftedMove}: ${unit.card.name} may move 1 tile for free (or click Skip).`);
+      }
+    }
     const unitHexNow = Object.keys(unitsOnBoard).find((h) => unitsOnBoard[h].instanceId === unitId);
     // "When this unit takes a turn, if you have fewer cards in hand than your opponent, draw 1 card" (e.g. Waning Tide)
     // and "When this unit starts its turn with more than one enemy unit surrounding it, draw a card" (e.g. Scrub Check):
@@ -16782,7 +17034,7 @@ export default function App() {
       return keys;
     }
     // Nothing else: Draw, when it can draw
-    if (!isUnitMindless(u) && !u.usedUniversalDrawThisTurn && activeDeck.length > 0 && u.currentAp >= 1) keys.add('draw');
+    if (!isUnitMindless(u, unitsOnBoard) && !u.usedUniversalDrawThisTurn && activeDeck.length > 0 && u.currentAp >= 1) keys.add('draw');
     return keys;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -16834,15 +17086,15 @@ export default function App() {
     // Draw (or Rapid Catalogue, which replaces it, in amber)
     const rapidReplacement = getDrawReplacement(getUnitPassives(u));
     const rapid = Boolean(rapidReplacement);
-    const canDraw = !isUnitMindless(u) && !u.usedUniversalDrawThisTurn && activeDeck.length > 0;
+    const canDraw = !isUnitMindless(u, unitsOnBoard) && !u.usedUniversalDrawThisTurn && activeDeck.length > 0;
     out.push({
       key: 'draw',
       name: rapid ? rapidReplacement!.name : 'Draw',
       cost: '1 AP',
       text: rapid ? `Look at the top ${rapidReplacement!.count} cards of your deck: put 1 in your hand, the rest on the bottom. Once per turn.` : 'Draw 1 card. Once per turn.',
       usable: !locked && canDraw && u.currentAp >= 1,
-      why: isUnitMindless(u)
-        ? "Mindless: it can't draw"
+      why: isUnitMindless(u, unitsOnBoard)
+        ? getDrawBlock(u, unitsOnBoard)!
         : u.usedUniversalDrawThisTurn
           ? 'already drawn this turn'
           : activeDeck.length === 0

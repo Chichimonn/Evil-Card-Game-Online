@@ -59,13 +59,17 @@ export function getSelfStraightLineMove(
  * The player picks either the tile to stop on, or an enemy further along the line (the unit stops next to it, which
  * may be 0 tiles).
  */
-export function getChargeLineMove(ability?: CardAbility | null): { maxTiles: number } | null {
+export function getChargeLineMove(ability?: CardAbility | null): { maxTiles: number; anyUnit: boolean } | null {
   const effects: any[] = ability?.effects || [];
   const move = effects.find((e) => e.type === 'move');
   if (!move || move.target !== 'self' || !move.straightLine) return null;
-  if (!effects.some((e) => e.type === 'damage' && e.target === 'enemyInDirectionMoved')) return null;
+  // ('unitInDirectionMoved': any unit there, friend or foe, e.g. Carl's Lance: "if there is a unit in the chosen direction")
+  const strike = effects.find(
+    (e) => e.type === 'damage' && (e.target === 'enemyInDirectionMoved' || e.target === 'unitInDirectionMoved')
+  );
+  if (!strike) return null;
   const max = typeof move.distance === 'number' ? move.distance : move.distance?.max;
-  return typeof max === 'number' && max > 0 ? { maxTiles: max } : null;
+  return typeof max === 'number' && max > 0 ? { maxTiles: max, anyUnit: strike.target === 'unitInDirectionMoved' } : null;
 }
 
 /**
@@ -77,7 +81,8 @@ export function getChargeLineChoices(
   casterHex: string,
   maxTiles: number,
   units: Record<string, { owner: string }>,
-  owner: string
+  owner: string,
+  anyUnit = false
 ): Map<string, { path: string[]; strike: boolean }> {
   const out = new Map<string, { path: string[]; strike: boolean }>();
   for (const first of getSurroundingHexes(casterHex)) {
@@ -87,7 +92,7 @@ export function getChargeLineChoices(
     while (cur && path.length <= maxTiles) {
       const u = units[cur];
       if (u) {
-        if (u.owner !== owner) out.set(cur, { path: [...path], strike: true });
+        if (anyUnit || u.owner !== owner) out.set(cur, { path: [...path], strike: true });
         break;
       }
       if (path.length === maxTiles) break;

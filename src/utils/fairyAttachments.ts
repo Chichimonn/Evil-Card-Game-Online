@@ -47,9 +47,16 @@ export function getAttachPassive(card: CardItem | null | undefined): { passive: 
   return null;
 }
 
-/** Cards under a unit: its promoted cards, plus an engulfed unit (which counts as its promoted unit). */
+/**
+ * Cards under a unit: its promoted cards, plus an engulfed unit (which counts as its promoted unit), plus the cards of
+ * units it killed that were placed under it (e.g. Soul Lantern).
+ */
 export function getCardsUnder(unit: BattlefieldUnit): CardItem[] {
-  return [...(unit.promotedCards || []), ...(unit.engulfedCard ? [unit.engulfedCard] : [])];
+  return [
+    ...(unit.promotedCards || []),
+    ...(unit.engulfedCard ? [unit.engulfedCard] : []),
+    ...(unit.soulCards || []).map((s) => s.card)
+  ];
 }
 
 /**

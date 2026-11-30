@@ -74,6 +74,12 @@ export function getDamageTakenReactions(
       if (e.type === 'damage' && e.area === 'enemyUnitsSurroundingSelf' && typeof e.amount === 'number') {
         enemiesAround(board, hex, unit.owner).forEach((h) => out.damage.push({ hex: h, amount: e.amount, source: p.name }));
       }
+      // "...it deals 1 damage to all surrounding units (including friendly units)" (e.g. Retaliatory Spines)
+      if (e.type === 'damage' && e.area === 'allUnitsSurroundingSelf' && typeof e.amount === 'number') {
+        getSurroundingHexes(hex)
+          .filter((h) => board[h])
+          .forEach((h) => out.damage.push({ hex: h, amount: e.amount, source: p.name }));
+      }
       if (e.type === 'armour' && e.target === 'self' && typeof e.upTo === 'number' && e.upTo > out.armourUpTo) {
         out.armourUpTo = e.upTo;
         out.armourSource = p.name;
@@ -236,11 +242,25 @@ export function getMeleeHitSplash(
   targetHex: string,
   targetOwner: PlayerId,
   isBehind: boolean,
-  board: Record<string, BattlefieldUnit>
+  board: Record<string, BattlefieldUnit>,
+  hitsDealingDamage = 1
 ): PassiveDamage[] {
   const out: PassiveDamage[] = [];
   getUnitPassives(attacker).forEach((p) => {
     (p.effects || []).forEach((e: any) => {
+      // "When this unit deals damage with a melee attack, for each hit, deal 1 damage to each enemy surrounding it other
+      // than the target" (e.g. Electrical Discharge): { area: 'otherEnemyUnitsSurroundingSelf', perHit: true }, around
+      // the attacker, once for every hit that dealt damage (the caller leaves the target out)
+      if (e.type === 'damage' && e.area === 'otherEnemyUnitsSurroundingSelf' && typeof e.amount === 'number' && p.trigger === 'self.dealsDamageWithMeleeAttack') {
+        const selfHex = Object.keys(board).find((h) => board[h].instanceId === attacker.instanceId);
+        const times = e.perHit ? hitsDealingDamage : hitsDealingDamage > 0 ? 1 : 0;
+        if (!selfHex || times <= 0) return;
+        getSurroundingHexes(selfHex).forEach((h) => {
+          const u = board[h];
+          if (u && u.owner !== attacker.owner) out.push({ hex: h, amount: e.amount * times, source: p.name });
+        });
+        return;
+      }
       if (e.type !== 'damage' || e.area !== 'otherEnemyUnitsSurroundingTarget' || typeof e.amount !== 'number') return;
       if (p.trigger !== 'self.hitsEnemyWithMeleeAttack' && p.trigger !== 'static') return;
       if (e.if === 'selfOnTileBehindTarget' && !isBehind) return;
@@ -419,6 +439,37 @@ export function getMeleeTargetedAttackerKnockback(target: BattlefieldUnit): { ti
     if (eff && typeof eff.distance === 'number') return { tiles: eff.distance, name: p.name };
   }
   return null;
+}
+
+/**
+ * "The first time this unit becomes the target of a melee attack each turn, the attacker must spend an additional 1AP
+ * to move for the rest of the turn" (e.g. Icy Plate): trigger 'self.targetedByMeleeAttack', { type: 'increaseMoveCost',
+ * target: 'attacker', duration: 'restOfTurn' } with limits.oncePerTurn. Its key marks the turn it was used on.
+ */
+export function getMeleeTargetedMoveTax(target: BattlefieldUnit | null | undefined): { key: string; name: string; oncePerTurn: boolean } | null {
+  for (const p of getUnitPassives(target)) {
+    if (p.trigger !== 'self.targetedByMeleeAttack') continue;
+    const eff: any = (p.effects || []).find(
+      (e: any) => e.type === 'increaseMoveCost' && e.target === 'attacker' && e.duration === 'restOfTurn'
+    );
+    if (eff) return { key: p.id || p.name, name: p.name, oncePerTurn: Boolean((p as any).limits?.oncePerTurn) };
+  }
+  return null;
+}
+
+/**
+ * "All melee attacks apply knockback N to this unit if it is the target" (e.g. Extreme Bounciness): trigger
+ * 'self.targetedByMeleeAttack', { type: 'knockback', target: 'self', distance }. The attack knocks it back as its own
+ * knockback would (straight away from the attacker), whether or not it dealt damage. 0 if it has none.
+ */
+export function getMeleeTargetedSelfKnockback(target: BattlefieldUnit | null | undefined): number {
+  let tiles = 0;
+  for (const p of getUnitPassives(target)) {
+    if (p.trigger !== 'self.targetedByMeleeAttack') continue;
+    const eff: any = (p.effects || []).find((e: any) => e.type === 'knockback' && e.target === 'self');
+    if (eff && typeof eff.distance === 'number') tiles = Math.max(tiles, eff.distance);
+  }
+  return tiles;
 }
 
 /**

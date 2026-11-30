@@ -76,6 +76,9 @@ export interface BattlefieldUnit {
   firstHitReduction?: number; // e.g. Predictive Strike: this unit's attacks deal this much less on the first hit; cleared when its owner's turn ends
   knockbackImmuneThisTurn?: boolean; // e.g. Hold the Gate chosen, Brace for Impact: cleared when a turn of its opponent ends
   knockedBackBy?: { instanceId: string; turn: number }; // the unit that last knocked it back, and on which turn (e.g. Crescent Blade)
+  // e.g. Soul Lantern: the cards of units this one killed, placed under it instead of their owners' graveyards (out of
+  // play; each goes to its owner's graveyard when this unit dies or puts them back, e.g. Lantern Smash)
+  soulCards?: { card: CardItem; owner: PlayerId }[];
   engulfedCard?: CardItem | null; // e.g. Engulf: the enemy unit placed under this one (out of play; counts as its promoted unit)
   // e.g. the fairies' Harmony passives: cards attached to this unit (out of play, riding on it); see utils/fairyAttachments
   attachedCards?: CardItem[];

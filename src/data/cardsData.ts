@@ -150,6 +150,16 @@ export const initialCardsData: CardsDataSchema = {
           ]
         }
       ]
+    },
+    {
+      "id": "illusory_wall",
+      "name": "Illusory Wall",
+      "hp": 1,
+      "ap": 0,
+      "isWall": true,
+      "art": "art/tokens/illusory_wall.png",
+      "passives": [],
+      "abilities": []
     }
   ],
   "cards": [
@@ -15111,7 +15121,6 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "rangeText": "1-2",
           "target": "emptyTile",
-          "targetText": "move up to 2 tiles",
           "effects": [
             {
               "type": "move",
@@ -20184,6 +20193,861 @@ export const initialCardsData: CardsDataSchema = {
             }
           ],
           "script": null
+        }
+      ]
+    },
+    {
+      "id": "soul_lancer",
+      "set": "Parallel Challengers",
+      "name": "Soul Lancer",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 19,
+      "ap": 2,
+      "art": "art/soul_lancer.png",
+      "passives": [
+        {
+          "id": "ancestral_protection",
+          "name": "Ancestral Protection",
+          "trigger": "turnStart",
+          "text": "At the start of each player's turn, armour up to 1.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 1
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "carls_lance",
+          "name": "Carl's Lance",
+          "cost": 1,
+          "text": "Choose a direction. Move up to 1 tile in that direction. Then, if there is a unit in the chosen direction, deal 5 damage to that unit.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "distance": {
+                "max": 1
+              },
+              "straightLine": true
+            },
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1,
+              "target": "unitInDirectionMoved"
+            }
+          ]
+        },
+        {
+          "id": "spirit_blast",
+          "name": "Spirit Blast",
+          "cost": 2,
+          "straightLine": true,
+          "target": "direction",
+          "targetText": "Choose a direction. Hits first unit in a straight line",
+          "text": "Choose a direction. Deals 9 damage to the first unit in that direction. If this attack kills a unit, place this unit on the tile that unit was on.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 9,
+              "hits": 1,
+              "area": "firstUnitInStraightLine"
+            },
+            {
+              "type": "place",
+              "target": "self",
+              "tile": "targetFormerTile",
+              "if": "targetKilled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "illusion_mage",
+      "set": "Parallel Challengers",
+      "name": "Illusion Mage",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 14,
+      "ap": 2,
+      "art": "art/illusion_mage.png",
+      "passives": [
+        {
+          "id": "smoke_and_mirrors",
+          "name": "Smoke and Mirrors",
+          "trigger": "turnStart",
+          "text": "At the start of each player's turn, armour up to the number of Illusory Walls you control.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": {
+                "perFriendlyToken": "illusory_wall"
+              }
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "reflective_beam",
+          "name": "Reflective Beam",
+          "tagNote": "Can Target a Friendly Illusory Wall",
+          "isMultiStage": true,
+          "cost": 1,
+          "range": [1, 2],
+          "rangeText": "1-2",
+          "target": "unit",
+          "alsoTargets": "friendlyToken:illusory_wall",
+          "text": "Deals 4 damage. If this attack destroys an Illusory Wall, use this ability again for free as though this unit were on the tile that unit was on (this unit does not move). If this ability was used for free, it hits again for 2 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "reflect": {
+                "onDestroying": "illusory_wall",
+                "freeUseExtraHit": 2
+              }
+            }
+          ]
+        },
+        {
+          "id": "trickery_of_light",
+          "name": "Trickery of Light",
+          "tagNote": "2 Empty Tile Targets",
+          "cost": 2,
+          "range": [1, 3],
+          "rangeText": "1-3",
+          "target": "emptyTile",
+          "targetText": "2 empty tile targets",
+          "text": "Create an Illusory Wall token on each target tile (it is a token with 1HP, 0AP, and no abilities).",
+          "effects": [
+            {
+              "type": "createToken",
+              "token": "illusory_wall",
+              "tile": "target",
+              "count": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "putrid_ooze",
+      "set": "Parallel Challengers",
+      "name": "Putrid Ooze",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 19,
+      "ap": 2,
+      "art": "art/putrid_ooze.png",
+      "passives": [
+        {
+          "id": "ultra_stinky",
+          "name": "Ultra Stinky",
+          "trigger": "enemyUnitStartsTurnSurroundingSelf",
+          "text": "Units surrounding this one cannot use the Universal Draw Action (including friendly units). Enemy units that start their turn surrounding this unit take 3 damage.",
+          "effects": [
+            {
+              "type": "cannotUse",
+              "action": "universalDrawAction",
+              "target": "unitsSurroundingSelf"
+            },
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 1,
+              "target": "unitStartingTurn"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "sizzling_pseudopod",
+          "name": "Sizzling Pseudopod",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 4 damage. Then, if this is the second time using this attack against the target this turn, hits again for 4 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "extraHit": {
+                "amount": 4,
+                "if": "thisAbilityUsedOnTargetEarlierThisTurn"
+              }
+            }
+          ]
+        },
+        {
+          "id": "chemical_rinse",
+          "name": "Chemical Rinse",
+          "cost": 2,
+          "text": "Remove up to 4 armour from all surrounding units (including friendly units). Then, deals 3 damage to each surrounding enemy unit plus an additional damage for each armour removed from surrounding units this way.",
+          "effects": [
+            {
+              "type": "removeArmour",
+              "area": "allUnitsSurroundingSelf",
+              "amount": 4,
+              "upTo": true,
+              "id": "armourRemoved"
+            },
+            {
+              "type": "damage",
+              "amount": {
+                "formula": "armourRemoved",
+                "plus": 3
+              },
+              "hits": 1,
+              "area": "enemyUnitsSurroundingSelf"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "deep_purple_ooze",
+      "set": "Parallel Challengers",
+      "name": "Deep Purple Ooze",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 22,
+      "ap": 2,
+      "art": "art/deep_purple_ooze.png",
+      "passives": [
+        {
+          "id": "extreme_bounciness",
+          "name": "Extreme Bounciness",
+          "trigger": "self.targetedByMeleeAttack",
+          "text": "All melee attacks apply knockback 1 to this unit if it is the target.",
+          "effects": [
+            {
+              "type": "knockback",
+              "target": "self",
+              "distance": 1
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "springy_gum",
+          "name": "Springy Gum",
+          "cost": 1,
+          "text": "Move this unit up to 2 tiles for free. Then, apply knockback 1 to a surrounding unit in the last direction moved (if there is one).",
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "distance": {
+                "max": 2
+              },
+              "path": {},
+              "mayMoveOverUnits": false,
+              "finalTileMustBeEmpty": true,
+              "free": true
+            },
+            {
+              "type": "knockback",
+              "target": "unitInLastDirectionMoved",
+              "distance": 1
+            }
+          ]
+        },
+        {
+          "id": "rebounding_smacks",
+          "name": "Rebounding Smacks",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "This attack deals an additional damage on each hit for each tile this unit has moved this turn. Deals 1 damage. Hits three times.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 1,
+              "hits": 3,
+              "modifiers": [
+                {
+                  "addAmount": {
+                    "perTileMovedThisTurn": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flaming_lancer",
+      "set": "Parallel Challengers",
+      "name": "Flaming Lancer",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 17,
+      "ap": 2,
+      "art": "art/flaming_lancer.png",
+      "passives": [
+        {
+          "id": "melting_point",
+          "name": "Melting Point",
+          "trigger": "static",
+          "text": "This unit's attacks bypass armour up to twice the number of tiles it has moved this turn.",
+          "effects": [
+            {
+              "type": "bypassArmourUpTo",
+              "amount": {
+                "perTileMovedThisTurn": 2
+              },
+              "appliesTo": "ownAttacks"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "motorized_spear",
+          "name": "Motorized Spear",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 6 damage. If this attack kills the target, this unit may move 1 tile for free.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1
+            },
+            {
+              "type": "move",
+              "target": "self",
+              "distance": 1,
+              "free": true,
+              "optional": true,
+              "timing": "afterAttack",
+              "if": "targetKilled"
+            }
+          ]
+        },
+        {
+          "id": "rocket_powered_thrust",
+          "name": "Rocket-Powered Thrust",
+          "cost": 2,
+          "text": "Choose a direction. This unit armours up to 3, then moves up to 3 tiles in that direction for free. Then, if there is a surrounding unit in that direction, deals 4 damage to that unit plus another 3 damage for each tile moved this way.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 3
+            },
+            {
+              "type": "move",
+              "target": "self",
+              "distance": {
+                "max": 3
+              },
+              "straightLine": true,
+              "free": true
+            },
+            {
+              "type": "damage",
+              "amount": {
+                "perTileMoved": 3,
+                "plus": 4
+              },
+              "hits": 1,
+              "target": "unitInDirectionMoved"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flaming_plant",
+      "set": "Parallel Challengers",
+      "name": "Flaming Plant",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 18,
+      "ap": 2,
+      "art": "art/flaming_plant.png",
+      "passives": [
+        {
+          "id": "slow_burner",
+          "name": "Slow Burner",
+          "trigger": "static",
+          "text": "This unit's attacks deal an additional 2 damage on the first hit if it has not moved this turn.",
+          "effects": [
+            {
+              "type": "damageBonus",
+              "appliesTo": "ownAttacks",
+              "amount": 2,
+              "scope": "firstHit",
+              "if": "self.hasNotMovedThisTurn"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "flaming_glare",
+          "name": "Flaming Glare",
+          "tagNote": "Straight Line",
+          "cost": 1,
+          "tags": [],
+          "usesPath": true,
+          "pathRule": "straight",
+          "target": "tile",
+          "range": [1, 2],
+          "rangeText": "1-2",
+          "text": "Deals 4 damage to all units on the path.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "area": "allUnitsOnPath"
+            }
+          ]
+        },
+        {
+          "id": "tactical_gourd_roll",
+          "name": "Tactical Gourd Roll",
+          "cost": 1,
+          "target": "tile",
+          "targetText": "straight-line move, then a melee target",
+          "text": "Move this unit up to 2 tiles in a straight line for free. Then, deal 5 damage to a surrounding enemy unit. Use only once each turn.",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "distance": {
+                "max": 2
+              },
+              "straightLine": true,
+              "free": true
+            },
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1,
+              "target": "chosenEnemyInMeleeRange"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "desert_cactus_plant",
+      "set": "Parallel Challengers",
+      "name": "Desert Cactus Plant",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 20,
+      "ap": 2,
+      "art": "art/desert_cactus_plant.png",
+      "passives": [
+        {
+          "id": "retaliatory_spines",
+          "name": "Retaliatory Spines",
+          "trigger": "self.takesDamage",
+          "text": "Whenever this unit is dealt damage, it deals 1 damage to all surrounding units (including friendly units).",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 1,
+              "hits": 1,
+              "area": "allUnitsSurroundingSelf"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "thorny_whack",
+          "name": "Thorny Whack",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 5 damage. Then, armour up to 2.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1
+            },
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 2
+            }
+          ]
+        },
+        {
+          "id": "needle_barrage",
+          "name": "Needle Barrage",
+          "tagNote": "Up to 3 Straight Lines",
+          "cost": 2,
+          "range": [1, 2],
+          "rangeText": "1-2",
+          "target": "unit",
+          "targetCount": {
+            "max": 3,
+            "distinct": true,
+            "firstUnitInEachStraightLine": true
+          },
+          "text": "Deals 1 damage to the first unit along each path. Hits 7 times.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 1,
+              "hits": 7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "frozen_warden",
+      "set": "Parallel Challengers",
+      "name": "Frozen Warden",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 19,
+      "ap": 2,
+      "art": "art/frozen_warden.png",
+      "passives": [
+        {
+          "id": "icy_plate",
+          "name": "Icy Plate",
+          "trigger": "self.targetedByMeleeAttack",
+          "text": "The first time this unit becomes the target of a melee attack each turn, the attacker must spend an additional 1AP to move for the rest of the turn.",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "effects": [
+            {
+              "type": "increaseMoveCost",
+              "target": "attacker",
+              "amount": 1,
+              "duration": "restOfTurn"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "frozen_hammer",
+          "name": "Frozen Hammer",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 5 damage. Then, hits again for damage equal to the amount of armour on this unit, to a maximum of 3 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1,
+              "extraHit": {
+                "amount": {
+                  "formula": "min(self.armour, 3)"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "chilled_buckler",
+          "name": "Chilled Buckler",
+          "cost": 1,
+          "target": "self",
+          "text": "Armour up to 4.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nimbus_warden",
+      "set": "Parallel Challengers",
+      "name": "Nimbus Warden",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 18,
+      "ap": 2,
+      "art": "art/nimbus_warden.png",
+      "passives": [
+        {
+          "id": "harsh_vapours",
+          "name": "Harsh Vapours",
+          "trigger": "static",
+          "text": "For each point of armour on this unit, its attacks bypass that much armour, to a maximum of 4 armour bypassed.",
+          "effects": [
+            {
+              "type": "bypassArmourUpTo",
+              "amount": {
+                "perArmourOnSelf": 1,
+                "max": 4
+              },
+              "appliesTo": "ownAttacks"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "pressure_blade",
+          "name": "Pressure Blade",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 6 damage. Then, gain 1 armour.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1
+            },
+            {
+              "type": "armour",
+              "target": "self",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "id": "underfoot_gust",
+          "name": "Underfoot Gust",
+          "cost": 1,
+          "target": "self",
+          "text": "At the start of your next turn, the unit chosen to take that turn may move 1 tile for free. This unit's turn ends.",
+          "effects": [
+            {
+              "type": "grantFreeMove",
+              "target": "unitChosenForNextOwnTurn",
+              "distance": 1
+            },
+            {
+              "type": "endTurn",
+              "target": "self"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lightning_warden",
+      "set": "Parallel Challengers",
+      "name": "Lightning Warden",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 18,
+      "ap": 2,
+      "art": "art/lightning_warden.png",
+      "passives": [
+        {
+          "id": "electrical_discharge",
+          "name": "Electrical Discharge",
+          "trigger": "self.dealsDamageWithMeleeAttack",
+          "text": "When this unit deals damage with a melee attack, for each hit, deal 1 damage to each enemy surrounding it other than the target.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 1,
+              "area": "otherEnemyUnitsSurroundingSelf",
+              "perHit": true
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "galvanize_steel",
+          "name": "Galvanize Steel",
+          "cost": 1,
+          "target": "self",
+          "text": "Armour up to the number of units this unit has damaged this turn, to a maximum of 6 armour.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": {
+                "perUnitDamagedThisTurn": 1,
+                "max": 6
+              }
+            }
+          ]
+        },
+        {
+          "id": "shocking_mace",
+          "name": "Shocking Mace",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 6 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "charged_with_battery",
+          "name": "Charged with Battery",
+          "cost": 2,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 4 damage. Hits 3 times.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "soul_warden",
+      "set": "Parallel Challengers",
+      "name": "Soul Warden",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 19,
+      "ap": 2,
+      "art": "art/soul_warden.png",
+      "passives": [
+        {
+          "id": "soul_lantern",
+          "name": "Soul Lantern",
+          "trigger": "self.killsUnit",
+          "text": "Whenever this unit kills another unit, instead of putting that unit's card in its owner's graveyard, place it under this card instead. When this unit dies, place all of the cards under it in their owner's graveyards as well.",
+          "effects": [
+            {
+              "type": "placeKilledUnitUnder",
+              "onDeath": "cardsUnderToOwnersGraveyards"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "borrowed_power",
+          "name": "Borrowed Power",
+          "cost": 1,
+          "target": "self",
+          "text": "Armour up to the number of cards under this unit, to a maximum of 6.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": {
+                "perCardUnderSelf": 1,
+                "max": 6
+              }
+            }
+          ]
+        },
+        {
+          "id": "enchanted_rapier",
+          "name": "Enchanted Rapier",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 6 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "lantern_smash",
+          "name": "Lantern Smash",
+          "cost": 2,
+          "range": [1, 2],
+          "rangeText": "1-2",
+          "target": "unit",
+          "text": "Put all cards under this one into their owner's graveyards, then deal damage to the target equal to 3 plus three times the number of cards put back this way.",
+          "effects": [
+            {
+              "type": "releaseCardsUnder",
+              "target": "self",
+              "to": "ownersGraveyards"
+            },
+            {
+              "type": "damage",
+              "amount": {
+                "formula": "3 + 3 * self.cardsUnder"
+              },
+              "hits": 1
+            }
+          ]
         }
       ]
     }

@@ -9,6 +9,9 @@ import { getStartingApForTurn } from './noxiousBurst';
 
 export const TURN_DENIED = 'turn_denied';
 export const MOVE_TAX = 'move_tax';
+// "The attacker must spend an additional 1AP to move for the rest of the turn" (e.g. Icy Plate): every Move costs 1 more
+// until its owner's turn ends
+export const MOVE_TAX_REST_OF_TURN = 'move_tax_rest_of_turn';
 export const CANNOT_PROMOTE_OR_FUSE = 'cannot_promote_or_fuse';
 export const CANNOT_MOVE = 'cannot_move';
 // Self-inflicted "cannot move" (e.g. Human Cannonball): lasts until the end of the opponent's next turn
@@ -629,8 +632,9 @@ export function getUniversalMoveCost(
   unit: BattlefieldUnit,
   unitsOnBoard?: Record<string, BattlefieldUnit>
 ): number {
-  if (unit.movedThisTurn) return 1;
-  return 1 + (hasColdFeetEffect(unit, unitsOnBoard) ? 1 : 0);
+  const restOfTurnTax = unit.statuses?.includes(MOVE_TAX_REST_OF_TURN) ? 1 : 0;
+  if (unit.movedThisTurn) return 1 + restOfTurnTax;
+  return 1 + restOfTurnTax + (hasColdFeetEffect(unit, unitsOnBoard) ? 1 : 0);
 }
 
 /**
@@ -690,6 +694,7 @@ export function expireTurnRestrictions(
       u.owner === player &&
       (u.statuses?.includes(TURN_DENIED) ||
         u.statuses?.includes(MOVE_TAX) ||
+        u.statuses?.includes(MOVE_TAX_REST_OF_TURN) ||
         u.statuses?.includes(ACTION_TAX) ||
         u.statuses?.includes(CANNOT_PROMOTE_OR_FUSE) ||
         u.statuses?.includes(CANNOT_MOVE) ||
@@ -702,6 +707,7 @@ export function expireTurnRestrictions(
           (s) =>
             s !== TURN_DENIED &&
             s !== MOVE_TAX &&
+            s !== MOVE_TAX_REST_OF_TURN &&
             s !== ACTION_TAX &&
             s !== CANNOT_PROMOTE_OR_FUSE &&
             s !== CANNOT_MOVE &&

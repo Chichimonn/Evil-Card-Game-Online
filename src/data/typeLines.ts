@@ -268,4 +268,15 @@ export const TYPE_LINES: Record<string, string> = {
   "illusion_assassin": "Basic Unit.", // Illusion Assassin
   "smokescreen_assassin": "Basic Unit.", // Smokescreen Assassin
   "smokescreen_nimbus": "Basic Unit.", // Smokescreen Nimbus
+  "soul_lancer": "Basic Unit.", // Soul Lancer
+  "illusion_mage": "Basic Unit.", // Illusion Mage
+  "putrid_ooze": "Basic Unit.", // Putrid Ooze
+  "deep_purple_ooze": "Basic Unit.", // Deep Purple Ooze
+  "flaming_lancer": "Basic Unit.", // Flaming Lancer
+  "flaming_plant": "Basic Unit.", // Flaming Plant
+  "desert_cactus_plant": "Basic Unit.", // Desert Cactus Plant
+  "frozen_warden": "Basic Unit.", // Frozen Warden
+  "nimbus_warden": "Basic Unit.", // Nimbus Warden
+  "lightning_warden": "Basic Unit.", // Lightning Warden
+  "soul_warden": "Basic Unit.", // Soul Warden
 };

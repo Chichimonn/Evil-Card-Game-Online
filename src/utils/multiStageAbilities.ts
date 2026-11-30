@@ -5,7 +5,8 @@ import {
   getSurroundingHexes,
   getHexesInRange,
   getHexBehind,
-  getHexMovementDirection
+  getHexMovementDirection,
+  getAllStraightLinesFromHex
 } from './hexGridMath';
 import { getPathSpec, getNextPathHexes, formatPath, getChargeLineMove, getChargeLineChoices } from './paths';
 import { hasFeedingFrenzy } from './unitPassives';
@@ -41,6 +42,8 @@ export interface MultiStageState {
     // A chain (e.g. Arc Lightning): the units it may jump to next, and the units it has hit so far
     chainCandidates?: string[];
     chainHitIds?: string[];
+    // A reflected use (e.g. Reflective Beam after destroying an Illusory Wall): the tile it is used from
+    reflectFrom?: string;
     autoStrike?: boolean; // the strike needs no choice (Leap Strike: the unit in the direction moved)
     // Burst from Underneath: the target to push and where it can be pushed to
     pushTargetHex?: string;
@@ -68,6 +71,9 @@ export interface MultiTargetSpec {
   eachSurroundingAnother?: boolean;
   // ...or none of them next to another (e.g. Laser Artillery: "up to 3 tile targets, none surrounding another")
   noneSurroundingAnother?: boolean;
+  // ...or the first unit (friend or foe) within range along each of up to N straight lines, one per line (e.g. Needle
+  // Barrage: "Range 1-2, up to 3 straight lines | Deals 1 damage to the first unit along each path")
+  firstUnitPerLine?: boolean;
 }
 
 /**
@@ -146,8 +152,9 @@ export function getMultiTargetSpec(ability: CardAbility | null | undefined): Mul
     (ability as any).target === 'tile' && typeof tc === 'object'
       ? { tiles: true, ...(tc.noneSurroundingAnother ? { noneSurroundingAnother: true } : {}) }
       : {};
+  const lineTargets = typeof tc === 'object' && tc.firstUnitInEachStraightLine ? { firstUnitPerLine: true } : {};
   if (Array.isArray(range) && range.length > 0) {
-    return { max, minRange: range[0], maxRange: range[1] ?? range[0], ...tileTargets };
+    return { max, minRange: range[0], maxRange: range[1] ?? range[0], ...tileTargets, ...lineTargets };
   }
   const melee = ability.tags?.includes('melee') || (ability as any).target === 'surroundingEnemyUnits';
   return melee ? { max, minRange: 1, maxRange: 1 } : { max, minRange: 1, maxRange: 2 };
@@ -236,6 +243,35 @@ export interface MultiStageTargetInfo {
 }
 
 /**
+ * "Range 1-2, can target a friendly Illusory Wall | Deals 4 damage. If this attack destroys an Illusory Wall, use this
+ * ability again for free as though this unit were on the tile that unit was on" (e.g. Reflective Beam):
+ * { type: 'damage', amount, reflect: { onDestroying: tokenId, freeUseExtraHit } } with the ability's alsoTargets
+ * 'friendlyToken:<id>'. The units it may target from fromHex (the caster's tile, or the destroyed wall's): enemy units
+ * and your own tokens of that kind in its range, never the caster itself.
+ */
+export function getReflectTargets(
+  ability: CardAbility,
+  fromHex: string,
+  casterHex: string,
+  unitsOnBoard: Record<string, BattlefieldUnit>,
+  activePlayer: PlayerId
+): string[] {
+  const range = (ability as any).range as number[] | undefined;
+  const minR = range?.[0] ?? 1;
+  const maxR = (range?.[1] ?? range?.[0] ?? 1) + (unitsOnBoard[casterHex]?.bonusRangeThisTurn || 0);
+  const also = String((ability as any).alsoTargets || '');
+  const friendlyToken = also.startsWith('friendlyToken:') ? also.slice('friendlyToken:'.length) : null;
+  return getHexesInRange(fromHex, minR, maxR).filter((h) => {
+    const u = unitsOnBoard[h];
+    if (!u || h === casterHex) return false;
+    return u.owner !== activePlayer || (friendlyToken !== null && u.card.id === friendlyToken);
+  });
+}
+
+export const getReflectEffect = (ability: CardAbility | null | undefined): any =>
+  ((ability?.effects || []) as any[]).find((e: any) => e.type === 'damage' && e.reflect);
+
+/**
  * Calculates valid hex targets and status prompts for each stage of a multi-stage ability
  */
 export function getMultiStageTargetInfo(
@@ -259,6 +295,16 @@ export function getMultiStageTargetInfo(
   const moveEff: any = ((ability.effects || []) as any[]).find((e: any) => e.type === 'move');
   const moveMax: number = typeof moveEff?.distance === 'number' ? moveEff.distance : moveEff?.distance?.max ?? 1;
 
+  // A reflected attack (e.g. Reflective Beam): from this unit, then from each Illusory Wall it destroys
+  if (getReflectEffect(ability)) {
+    const from = metadata?.reflectFrom || casterHex;
+    return {
+      validHexes: getReflectTargets(ability, from, casterHex, unitsOnBoard, activePlayer),
+      promptMessage: metadata?.reflectFrom
+        ? `${ability.name}: used again for free from ${from}. Click an enemy unit or your Illusory Wall in range.`
+        : `${ability.name}: click an enemy unit or your Illusory Wall in range.`
+    };
+  }
   // A chain (e.g. Arc Lightning: { type: 'damage', amount, chain: { to: 'enemyUnitSurroundingLastTarget', decreaseBy,
   // eachUnitOncePerTurn } }): first an enemy in range, then one surrounding the last target
   const chainEff: any = ((ability as any).effects || []).find((e: any) => e.type === 'damage' && e.chain);
@@ -348,10 +394,10 @@ export function getMultiStageTargetInfo(
   // Charge line (e.g. Silver Charge): a tile to stop on, or an enemy further along the line to charge into
   const chargeLine = getChargeLineMove(ability);
   if (chargeLine && targets.length === 0) {
-    const choices = getChargeLineChoices(casterHex, chargeLine.maxTiles, unitsOnBoard, activePlayer);
+    const choices = getChargeLineChoices(casterHex, chargeLine.maxTiles, unitsOnBoard, activePlayer, chargeLine.anyUnit);
     return {
       validHexes: [...choices.keys()],
-      promptMessage: `${ability.name}: click a tile up to ${chargeLine.maxTiles} away in a straight line to move there, or an enemy further along the line to charge it.`,
+      promptMessage: `${ability.name}: click a tile up to ${chargeLine.maxTiles} away in a straight line to move there, or ${chargeLine.anyUnit ? 'a unit' : 'an enemy'} further along the line to charge it.`,
       isTileTarget: true
     };
   }
@@ -435,7 +481,14 @@ export function getMultiStageTargetInfo(
     const friendly = mtSpec.side === 'friendly';
     const canTargetFriendly = friendly || hasFeedingFrenzy(casterUnit);
     const effectiveMaxRange = mtSpec.maxRange + bonusRange;
+    // (one line each: the first unit along every straight line, if it is within range)
+    const firstOnLines = mtSpec.firstUnitPerLine
+      ? getAllStraightLinesFromHex(casterHex)
+          .map((line) => line.slice(0, effectiveMaxRange).find((h) => unitsOnBoard[h]))
+          .filter((h): h is string => Boolean(h) && getHexDistance(casterHex, h!) >= mtSpec.minRange)
+      : null;
     const candidates = getHexesInRange(casterHex, mtSpec.minRange, effectiveMaxRange).filter((hex) => {
+      if (firstOnLines) return firstOnLines.includes(hex);
       if (mtSpec.tiles) {
         // Tiles: each next tile must surround an already chosen one, when they must surround another
         if (targets.includes(hex)) return false;
@@ -450,7 +503,7 @@ export function getMultiStageTargetInfo(
     const picked = targets.length;
     const atMax = mtSpec.max !== null && picked >= mtSpec.max;
     const countLabel = mtSpec.max === null ? `${picked}` : `${picked}/${mtSpec.max}`;
-    const who = mtSpec.tiles ? 'tiles' : friendly ? 'friendly units' : 'enemy targets';
+    const who = mtSpec.tiles ? 'tiles' : mtSpec.firstUnitPerLine ? 'the first unit on different straight lines' : friendly ? 'friendly units' : 'enemy targets';
     return {
       // Selected targets stay clickable so they can be deselected
       validHexes: atMax ? [...targets] : mtSpec.tiles ? [...candidates, ...targets] : candidates,

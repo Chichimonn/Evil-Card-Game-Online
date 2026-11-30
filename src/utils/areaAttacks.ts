@@ -219,6 +219,7 @@ export function resolveAreaAttack(
   // "Damage equal to this unit's remaining health" (e.g. Explode) is its health when the ability starts
   const casterHpAtStart = units[casterHex].card.hp - units[casterHex].damageCounters;
   let healedTotal = 0; // all damage healed so far by this ability (e.g. Radiant Burst: "equal to the total amount healed")
+  let armourRemovedTotal = 0; // armour taken off units by an earlier removeArmour effect (e.g. Chemical Rinse)
   let healedSelf = 0; // how much the caster healed earlier in this ability (e.g. Corona Flare's "10 - healed")
 
   const num = (v: any, fallback: number): number => {
@@ -231,6 +232,9 @@ export function resolveAreaAttack(
     const f = typeof v?.formula === 'string' ? v.formula.match(/^\s*(\d+)\s*-\s*healed\s*$/) : null;
     if (f) return Math.max(0, parseInt(f[1], 10) - healedSelf);
     if (v === 'totalHealed') return healedTotal;
+    // "...plus an additional damage for each armour removed from surrounding units this way" (e.g. Chemical Rinse):
+    // { formula: 'armourRemoved', plus }, the armour an earlier removeArmour effect took off every unit it reached
+    if (v?.formula === 'armourRemoved') return armourRemovedTotal + (typeof v.plus === 'number' ? v.plus : 0);
     return fallback;
   };
 
@@ -420,6 +424,22 @@ export function resolveAreaAttack(
         working[h] = { ...u, damageCounters: Math.max(0, u.damageCounters - amount) };
       });
       logMessages.push(`healed ${healedHexesNote(amount, healedSelf, eff)}`);
+    } else if (eff.type === 'removeArmour' && typeof eff.area === 'string' && knownAreas(eff)) {
+      // "Remove up to 4 armour from all surrounding units (including friendly units)" (e.g. Chemical Rinse): a
+      // non-damage effect, so a unit immune to those (Machine Heart) keeps its armour
+      const cap = eff.amount === 'all' ? Infinity : typeof eff.amount === 'number' ? eff.amount : 0;
+      const { hexes, enemyOnly } = getAreaHexes(eff.area, casterHex, targetHex, path, { units: working });
+      let removedHere = 0;
+      hexes.forEach((h) => {
+        const u = working[h];
+        if (!u || h === casterHex || (enemyOnly && u.owner === owner) || isImmuneToNonDamageEffects(u)) return;
+        const removed = Math.min(cap, u.armour);
+        if (removed <= 0) return;
+        removedHere += removed;
+        working[h] = { ...u, armour: u.armour - removed };
+      });
+      armourRemovedTotal += removedHere;
+      logMessages.push(`removed ${removedHere} armour`);
     } else if (eff.type === 'armour' && eff.target === 'self' && typeof eff.amount === 'number') {
       const u = working[casterHex];
       if (u) working[casterHex] = { ...u, armour: u.armour + eff.amount };
