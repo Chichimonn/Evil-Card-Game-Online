@@ -18038,8 +18038,8 @@ export const initialCardsData: CardsDataSchema = {
       "art": "art/lightning_mage.png",
       "passives": [
         {
-          "id": "humming_barrier",
-          "name": "Humming Barrier",
+          "id": "topaz_barrier",
+          "name": "Topaz Barrier",
           "trigger": "turnStart",
           "text": "At the start of each turn, armour up to 2.",
           "effects": [
@@ -21203,6 +21203,290 @@ export const initialCardsData: CardsDataSchema = {
               },
               "hits": 1,
               "area": "self"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "blood_drakeling",
+      "set": "Parallel Challengers",
+      "name": "Blood Drakeling",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 17,
+      "ap": 2,
+      "art": "art/blood_drakeling.png",
+      "passives": [
+        {
+          "id": "woeful_wings",
+          "name": "Woeful Wings",
+          "trigger": "static",
+          "text": "Damaged units deal 1 less damage to this unit with attacks on the first hit.",
+          "effects": [
+            {
+              "type": "reduceDamage",
+              "amount": 1,
+              "target": "self",
+              "from": "attack",
+              "per": "attack",
+              "if": "attacker.isDamaged"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "coated_talons",
+          "name": "Coated Talons",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 3 damage. Hits twice.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 2
+            }
+          ]
+        },
+        {
+          "id": "siphon_blood",
+          "name": "Siphon Blood",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 3 damage. Heal damage from this unit equal to the damage dealt.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 1
+            },
+            {
+              "type": "heal",
+              "target": "self",
+              "amount": "totalDamageDealt"
+            }
+          ]
+        },
+        {
+          "id": "predatory_glide",
+          "name": "Predatory Glide",
+          "cost": 1,
+          "text": "Move this unit up to 2 tiles for free. Each time it moves a tile this way, deal 1 damage to all surrounding enemy units. This unit may move over other units this way, but this ability must leave this unit alone on its tile. Use only once per turn.",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "distance": {
+                "max": 2
+              },
+              "path": {},
+              "mayMoveOverUnits": true,
+              "finalTileMustBeEmpty": true,
+              "free": true
+            },
+            {
+              "type": "damage",
+              "amount": 1,
+              "hits": 1,
+              "area": "enemyUnitsSurroundingEachTileMoved"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "platinum_drakeling",
+      "set": "Parallel Challengers",
+      "name": "Platinum Drakeling",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 20,
+      "ap": 2,
+      "art": "art/platinum_drakeling.png",
+      "passives": [
+        {
+          "id": "hardened_scales",
+          "name": "Hardened Scales",
+          "trigger": "static",
+          "text": "This unit takes 1 damage less from all attacks on the first hit, to a minimum of 1 damage.",
+          "effects": [
+            {
+              "type": "reduceDamage",
+              "amount": 1,
+              "target": "self",
+              "from": "attack",
+              "per": "attack",
+              "minDamage": 1
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "stalwart_fang",
+          "name": "Stalwart Fang",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 5 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "defenders_swoop",
+          "rangeIsMoveDistance": true,
+          "name": "Defender's Swoop",
+          "cost": 2,
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "1-2",
+          "target": "emptyTile",
+          "targetText": "empty tile target (ignores units in the way)",
+          "text": "Move this unit up to 2 tiles for free. This unit may move over other units this way, but this ability must leave this unit alone on its tile. Then, this unit and up to 1 surrounding friendly unit both armour up to 4.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "tile": "target",
+              "ignoreUnitsInWay": true
+            },
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 4
+            },
+            {
+              "type": "armour",
+              "target": "chosenSurroundingFriendlyUnit",
+              "upTo": 4,
+              "optional": true,
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lightning_drakeling",
+      "set": "Parallel Challengers",
+      "name": "Lightning Drakeling",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 18,
+      "ap": 2,
+      "art": "art/lightning_drakeling.png",
+      "passives": [
+        {
+          "id": "charged_barrier",
+          "name": "Charged Barrier",
+          "trigger": "static",
+          "text": "This unit takes 1 damage less from ranged attacks on the first hit, to a minimum of 1 damage. Every time damage is prevented this way, deal that much damage to the attacker.",
+          "effects": [
+            {
+              "type": "reduceDamage",
+              "amount": 1,
+              "target": "self",
+              "from": "rangedAttack",
+              "per": "attack",
+              "minDamage": 1,
+              "dealPreventedToAttacker": true
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "spark_talons",
+          "name": "Spark Talons",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 3 damage. Hits twice.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 2
+            }
+          ]
+        },
+        {
+          "id": "crackling_roar",
+          "name": "Crackling Roar",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 3 damage. Then, deals 3 damage to all surrounding enemy units.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 1
+            },
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 1,
+              "area": "enemyUnitsSurroundingSelf"
+            }
+          ]
+        },
+        {
+          "id": "diving_thunder",
+          "rangeIsMoveDistance": true,
+          "name": "Diving Thunder",
+          "cost": 1,
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "1-2",
+          "target": "emptyTile",
+          "targetText": "empty tile target (ignores units in the way)",
+          "text": "Move this unit up to 2 tiles for free. This unit may move over other units this way, but this ability must leave this unit alone on its tile. Then, deals 3 damage to all surrounding enemy units. Use only once per turn.",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "tile": "target",
+              "ignoreUnitsInWay": true
+            },
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 1,
+              "area": "enemyUnitsSurroundingSelf"
             }
           ]
         }

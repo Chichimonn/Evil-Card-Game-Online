@@ -286,4 +286,7 @@ export const FLAVOUR_TEXT: Record<string, string> = {
   "soul_knight": "", // Soul Knight
   "knight_of_the_open_book": "", // Knight of the Open Book
   "blood_knight": "", // Blood Knight
+  "blood_drakeling": "", // Blood Drakeling
+  "platinum_drakeling": "", // Platinum Drakeling
+  "lightning_drakeling": "", // Lightning Drakeling
 };

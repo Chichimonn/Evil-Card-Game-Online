@@ -281,4 +281,7 @@ export const TYPE_LINES: Record<string, string> = {
   "soul_knight": "Basic Unit.", // Soul Knight
   "knight_of_the_open_book": "Basic Unit.", // Knight of the Open Book
   "blood_knight": "Basic Unit.", // Blood Knight
+  "blood_drakeling": "Basic Unit.", // Blood Drakeling
+  "platinum_drakeling": "Basic Unit.", // Platinum Drakeling
+  "lightning_drakeling": "Basic Unit.", // Lightning Drakeling
 };

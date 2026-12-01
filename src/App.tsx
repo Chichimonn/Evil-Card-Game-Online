@@ -5666,6 +5666,26 @@ export default function App() {
       `🏇 ${activeTurnUnit.card.name} executed ${ability.name}! Path: ${targets.join(' → ')} (${targets.length} tiles). ${logSummary}.`
     );
 
+    // "Each time it moves a tile this way, deal 1 damage to all surrounding enemy units" (e.g. Predatory Glide): { type:
+    // 'damage', area: 'enemyUnitsSurroundingEachTileMoved', amount }, once for every tile of the path it steps onto,
+    // to each enemy around that tile (one moved over is on the tile, not around it, for that step)
+    const stepEff: any = ability.effects?.find(
+      (e: any) => e.type === 'damage' && e.area === 'enemyUnitsSurroundingEachTileMoved' && typeof e.amount === 'number'
+    );
+    if (stepEff && !isDefeatedByScorch) {
+      const perHex: Record<string, number> = {};
+      const steps = finalHex !== targets[targets.length - 1] ? [...targets, finalHex] : targets;
+      steps.forEach((stepHex) => {
+        getSurroundingHexes(stepHex).forEach((h) => {
+          const u = unitsOnBoard[h];
+          if (!u || h === casterHex || u.owner === activeTurnUnit.owner) return;
+          perHex[h] = (perHex[h] || 0) + stepEff.amount;
+        });
+      });
+      const requests = Object.entries(perHex).map(([hex, amount]) => ({ hex, amount, source: ability.name }));
+      if (requests.length > 0) setUnitsOnBoard((prev) => resolvePassiveDamage(prev, requests));
+    }
+
     // Once-per-attack rules if it hit anything (Steal Plate, Perfect Form)
     applyMultiStepAttackerHooks(activeTurnUnit);
 
@@ -8394,8 +8414,48 @@ export default function App() {
         setActiveTurnUnitHex(hexId);
         setSelectedHex(hexId);
 
+        // "Then, this unit and up to 1 surrounding friendly unit both armour up to 4" (e.g. Defender's Swoop): { type:
+        // 'armour', target: 'chosenSurroundingFriendlyUnit', upTo, optional }. A friendly unit around where it landed (not
+        // one immune to other units' non-damage effects); the turn waits for the choice.
+        const endsAfterPlacement = placementEndsTurn || (cost > 0 && newAp <= 0);
+        const giftArmour: any = activeAbility.effects?.find(
+          (e: any) => e.type === 'armour' && e.target === 'chosenSurroundingFriendlyUnit' && typeof e.upTo === 'number'
+        );
+        const giftHexes = giftArmour
+          ? getSurroundingHexes(hexId).filter(
+              (h) =>
+                h !== activeTurnUnitHex &&
+                unitsOnBoard[h] &&
+                unitsOnBoard[h].owner === activePlayer &&
+                !isImmuneToNonDamageEffects(unitsOnBoard[h])
+            )
+          : [];
+        if (giftArmour && giftHexes.length > 0) {
+          const giftName = activeAbility.name;
+          askCardChoice(
+            {
+              title: giftName,
+              message: `Choose up to 1 friendly unit surrounding ${activeTurnUnit.card.name} to armour up to ${giftArmour.upTo} too.`,
+              player: activePlayer,
+              board: 'tile',
+              options: [...giftHexes.map((h) => ({ label: `${unitsOnBoard[h].card.name} (${h})`, value: h, hex: h })), { label: 'None', value: '__none__' }]
+            },
+            (v) => {
+              if (v !== '__none__') {
+                const chosenId = unitsOnBoard[v]?.instanceId;
+                setUnitsOnBoard((prev) => {
+                  const h = Object.keys(prev).find((k) => prev[k].instanceId === chosenId);
+                  return h ? { ...prev, [h]: { ...prev[h], armour: Math.max(prev[h].armour, giftArmour.upTo) } } : prev;
+                });
+                showNotification(`${giftName}: ${unitsOnBoard[v]?.card.name} armoured up to ${giftArmour.upTo}.`);
+              }
+              if (endsAfterPlacement) switchTurn(false);
+            }
+          );
+          return;
+        }
         // "This unit's turn ends" (e.g. Vanish)
-        if (placementEndsTurn || (cost > 0 && newAp <= 0)) {
+        if (endsAfterPlacement) {
           switchTurn(false);
         }
         return;

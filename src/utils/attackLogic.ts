@@ -1337,6 +1337,8 @@ export function calculateDamageReduction(
     if (cond === 'attacker.onScorchedTile') return isHexScorchedNow(options.attackerHex, options.unitsOnBoard);
     // e.g. Automatic Shields: "unless that unit is behind this one (from the attacker's perspective)"
     if (cond === '!attacker.behindSelf') return !isAttackFromBehind(options.attackerHex, options.targetHex, target.owner, ability);
+    // e.g. Woeful Wings: "Damaged units deal 1 less damage to this unit with attacks on the first hit"
+    if (cond === 'attacker.isDamaged') return (options.attacker?.damageCounters || 0) > 0;
     return false;
   };
   const applyReduction = (e: any, sourceName: string) => {
