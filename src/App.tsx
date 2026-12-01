@@ -268,6 +268,7 @@ import {
   isUnitMovementDisabled,
   hasSelfCannotMovePassive,
   CANNOT_MOVE,
+  CANNOT_MOVE_NEXT_OWN_TURN_PENDING,
   CANT_MOVE_SELF,
   applySelfCannotMove,
   TURN_DENIED,
@@ -2272,13 +2273,22 @@ export default function App() {
             if (e.type === 'delayedDamage' && e.when === 'targetTakesNextTurn' && typeof e.amount === 'number') {
               marked = { ...marked, damageOnTakingTurn: (marked.damageOnTakingTurn || 0) + e.amount };
             }
+            // "...the last unit it damaged this turn cannot move during its controller's next turn" (e.g. Ethereal Tangle):
+            // an enemy's next turn is the coming one; a friendly unit's is after that (held until this turn ends)
+            if (e.type === 'cannotMove' && e.duration === 'controllersNextTurn') {
+              const status = victim.owner === turnTaker.owner ? CANNOT_MOVE_NEXT_OWN_TURN_PENDING : CANNOT_MOVE;
+              if (!marked.statuses?.includes(status)) marked = { ...marked, statuses: [...(marked.statuses || []), status] };
+            }
           });
           if (marked !== cleanedUnits[victimHex]) {
             cleanedUnits[victimHex] = marked;
+            const denies = effs.some((e) => e.type === 'denyTurnSelection');
             showNotification(
-              `🌀 ${p.name}: ${victim.card.name} can't be chosen to take the next turn unless it's the last non-token unit (then it takes ${
-                effs.find((e) => e.type === 'delayedDamage')?.amount ?? 0
-              } damage as it takes the turn).`
+              denies
+                ? `🌀 ${p.name}: ${victim.card.name} can't be chosen to take the next turn unless it's the last non-token unit (then it takes ${
+                    effs.find((e) => e.type === 'delayedDamage')?.amount ?? 0
+                  } damage as it takes the turn).`
+                : `⛓️ ${p.name}: ${victim.card.name} can't move during its controller's next turn.`
             );
           }
         });
@@ -7973,6 +7983,65 @@ export default function App() {
         return;
       }
 
+      // "Move any unit surrounding the target tile onto it" (e.g. Yanking Chain): { type: 'move', unit:
+      // 'chosenUnitSurroundingTarget', tile: 'target' }. The empty tile first, then the unit (friend, foe or this one);
+      // it is a move, so a unit that can't move (or can't be moved by others) stays out, and its move triggers apply
+      const yankEff: any = activeAbility.effects?.find(
+        (e: any) => e.type === 'move' && e.unit === 'chosenUnitSurroundingTarget' && e.tile === 'target'
+      );
+      if (yankEff) {
+        if (unitsOnBoard[hexId]) {
+          showNotification(`${activeAbility.name} must target an empty tile.`);
+          return;
+        }
+        const yankAbility = activeAbility;
+        const caster = activeTurnUnit;
+        const candidates = getSurroundingHexes(hexId).filter((h) => {
+          const u = unitsOnBoard[h];
+          if (!u) return false;
+          if (u.instanceId === caster.instanceId) return !isUnitMovementDisabled(u);
+          if (cannotBeMovedByOthers(u) || isUnitMovementDisabled(u)) return false;
+          return !(u.owner !== caster.owner && isImmuneToNonDamageEffects(u));
+        });
+        if (candidates.length === 0) {
+          showNotification(`${yankAbility.name}: no unit surrounding ${hexId} can be moved onto it.`);
+          return;
+        }
+        askCardChoice(
+          {
+            title: yankAbility.name,
+            message: `Choose the unit surrounding ${hexId} to move onto it.`,
+            player: activePlayer,
+            board: 'tile',
+            options: candidates.map((h) => ({ label: `${unitsOnBoard[h].card.name} (${h})`, value: h, hex: h }))
+          },
+          (from) => {
+            const moving = unitsOnBoard[from];
+            if (!moving) return;
+            const newAp = Math.max(0, caster.currentAp - cost);
+            const newCounts = recordAbilityUse(caster.usedTurnCounts || {}, yankAbility);
+            setUnitsOnBoard((prev) => {
+              const at = Object.keys(prev).find((k) => prev[k].instanceId === moving.instanceId);
+              if (!at || prev[hexId]) return prev;
+              let next = { ...prev };
+              const u = next[at];
+              delete next[at];
+              next[hexId] = { ...u, hexId };
+              const cHex = Object.keys(next).find((k) => next[k].instanceId === caster.instanceId);
+              if (cHex) next[cHex] = { ...next[cHex], currentAp: newAp, usedTurnCounts: newCounts };
+              next = applyMoveTriggers(next, u.instanceId, [hexId], at);
+              checkVictory(next);
+              return next;
+            });
+            playCardDrawSound();
+            setActiveAbility(null);
+            showNotification(`${caster.card.name} used ${yankAbility.name}: moved ${moving.card.name} onto ${hexId}. (${cost} AP spent, ${newAp} AP remaining).`);
+            if (cost > 0 && newAp <= 0) switchTurn(false);
+          }
+        );
+        return;
+      }
+
       // Subcase 3.1: Token creation abilities, from their createToken effect (Stone Wall, Build Structure, Pitch Camp,
       // Mushroom Sprouting): the token comes from the card data's token list, and the effect's `if` limits how many of
       // yours may already be in play ('noFriendlyToken:X' = none, 'friendlyTokensAtMost:X:N' = N or fewer)
@@ -12198,6 +12267,16 @@ export default function App() {
     if (res.damageEvents && res.damageEvents.length > 0) {
       finalUnits = applyDamageEventsAndPassives(res.damageEvents, finalUnits);
     }
+    // "Until the end of your opponent's next turn, each of those units must pay an additional 1AP the first time it moves"
+    // (e.g. Instant Quicksand): { type: 'increaseMoveCost', target: 'areaHitUnits', scope: 'firstMoveOfTurn' }, on every
+    // unit the area hit that is still in play (the same first-move tax as Cold Feet's)
+    if (ability.effects?.some((e: any) => e.type === 'increaseMoveCost' && e.target === 'areaHitUnits')) {
+      res.hitHexes.forEach((h) => {
+        const u = finalUnits[h];
+        if (!u || u.instanceId === activeTurnUnit.instanceId || u.statuses?.includes(MOVE_TAX)) return;
+        finalUnits[h] = { ...u, statuses: [...(u.statuses || []), MOVE_TAX] };
+      });
+    }
     // "...and knockback 1 each unit hit" (e.g. Thrash and Flail): push every surviving unit hit away from the caster,
     // nearest first so units further out don't block the ones behind them
     const areaKnockback: any = ability.effects?.find((e: any) => e.type === 'knockback' && e.target === 'areaHitUnits');
@@ -13253,6 +13332,17 @@ export default function App() {
           usedTurnCounts: newCounts
         }
       };
+      // "This unit and all friendly units surrounding it armour up to 5" (e.g. Protective Binding)
+      const friendsArmour: any = ability.effects?.find(
+        (e: any) => e.type === 'armour' && e.target === 'friendlyUnitsSurroundingSelf' && typeof e.upTo === 'number'
+      );
+      if (friendsArmour) {
+        getSurroundingHexes(casterHexForBuff).forEach((h) => {
+          const u = next[h];
+          if (!u || u.owner !== activePlayer || isImmuneToNonDamageEffects(u) || u.armour >= friendsArmour.upTo) return;
+          next = { ...next, [h]: { ...u, armour: friendsArmour.upTo } };
+        });
+      }
       if (selfHeal) {
         const healHexes =
           selfHeal.target === 'self'
@@ -15827,6 +15917,29 @@ export default function App() {
       }
     }
     const unitHexNow = Object.keys(unitsOnBoard).find((h) => unitsOnBoard[h].instanceId === unitId);
+    // "When this unit starts its turn, deal 1 damage to this unit and all surrounding units" (e.g. Spinning Start):
+    // { trigger: 'self.takesTurn', effects: [{ type: 'damage', area: 'selfAndAllUnitsSurroundingSelf', amount }] }, around
+    // where it started the turn (it may already have been dragged a tile to choose it)
+    const spinEffs = getUnitPassives(unit).flatMap((p) =>
+      p.trigger === 'self.takesTurn'
+        ? ((p.effects || []) as any[])
+            .filter((e) => e.type === 'damage' && e.area === 'selfAndAllUnitsSurroundingSelf' && typeof e.amount === 'number')
+            .map((e) => ({ amount: e.amount as number, source: p.name }))
+        : []
+    );
+    if (unitHexNow && spinEffs.length > 0) {
+      const aroundIds = getSurroundingHexes(unitHexNow)
+        .map((h) => unitsOnBoard[h]?.instanceId)
+        .filter((id): id is string => Boolean(id));
+      setUnitsOnBoard((prev) => {
+        const requests: { hex: string; amount: number; source: string }[] = [];
+        [unitId, ...aroundIds].forEach((id) => {
+          const h = Object.keys(prev).find((k) => prev[k].instanceId === id);
+          if (h) spinEffs.forEach((s) => requests.push({ hex: h, amount: s.amount, source: s.source }));
+        });
+        return resolvePassiveDamage(prev, requests);
+      });
+    }
     // "When this unit takes a turn, if you have fewer cards in hand than your opponent, draw 1 card" (e.g. Waning Tide)
     // and "When this unit starts its turn with more than one enemy unit surrounding it, draw a card" (e.g. Scrub Check):
     // { trigger: 'self.takesTurn', effects: [{ type: 'draw', amount, if: 'owner.fewerCardsInHandThanOpponent' |

@@ -88,7 +88,7 @@ export const TYPE_LINES: Record<string, string> = {
   "codex_defender": "Fusion: 1 Knight + 1 Sage.", // Codex Defender
   "sparring_partners": "Fusion: 1 Fighter + 1 Knight.", // Sparring Partners
   "elite_sniper": "Fusion: 1 Assassin + 1 Fighter.", // Elite Sniper
-  "warden_of_the_gate": "Fusion: 1 Knight + 1 Sage.", // Warden of the Gate
+  "keeper_of_the_gate": "Fusion: 1 Knight + 1 Sage.", // Keeper of the Gate
   "simian_sovereign": "Tribute 3.", // Simian Sovereign
   "cannon_squadron": "Fusion: 3 Knights and/or Plunderers.", // Cannon Squadron
   "anima_magi": "Fusion: 3 Mages and/or Sages.", // Anima Magi
@@ -284,4 +284,8 @@ export const TYPE_LINES: Record<string, string> = {
   "blood_drakeling": "Basic Unit.", // Blood Drakeling
   "platinum_drakeling": "Basic Unit.", // Platinum Drakeling
   "lightning_drakeling": "Basic Unit.", // Lightning Drakeling
+  "desert_fighter": "Basic Unit.", // Desert Fighter
+  "nunchaku_fighter": "Basic Unit.", // Nunchaku Fighter
+  "warden_mage": "Basic Unit.", // Warden Mage
+  "desert_mage": "Basic Unit.", // Desert Mage
 };

@@ -979,8 +979,14 @@ export function getAbilityHitStructure(
   // { extraHit: { amount, if? } }: the condition is checked (see extraHitConditionHolds), e.g. Monkey Smash's
   // 'thisAbilityNotUsedEarlierThisTurn', Borrowed Blaster's 'selfOnTileBehindTarget'
   const extraHitAttacker = attacker || options?.attacker;
+  // ("Then, hits again for 3 damage for each time this ability was previously used this turn", e.g. Brutal Khopesh:
+  // { extraHit: { amount: { perPreviousUseThisTurn: 3 } } }: no extra hit on its first use)
+  const perPreviousUse = firstEffAny?.extraHit?.amount?.perPreviousUseThisTurn;
+  const previousUses = extraHitAttacker?.usedTurnCounts?.[String(ability.baseAbilityId || ability.id)] || 0;
   const extraHitApplies =
-    firstEffAny?.extraHit && extraHitConditionHolds(firstEffAny.extraHit.if, ability, extraHitAttacker, target, options);
+    firstEffAny?.extraHit &&
+    !(typeof perPreviousUse === 'number' && previousUses === 0) &&
+    extraHitConditionHolds(firstEffAny.extraHit.if, ability, extraHitAttacker, target, options);
   if (firstEffAny && firstEffAny.extraHit && extraHitApplies) {
     // { if, addAmountPerHit } on the target (e.g. Crescent Blade: +1 per hit against a unit it knocked back this turn)
     const perHitAdd = ((firstEffAny.modifiers || []) as any[])
@@ -997,7 +1003,9 @@ export function getAbilityHitStructure(
     // this target this turn, plus this one (see getUsesOnTargetThisTurn); 1 in a preview with no target
     const perUseOnTarget = firstEffAny.extraHit.amount?.usesOnTargetThisTurn;
     const d2 =
-      typeof perUseOnTarget === 'number'
+      typeof perPreviousUse === 'number'
+        ? perPreviousUse * previousUses
+        : typeof perUseOnTarget === 'number'
         ? perUseOnTarget * (getUsesOnTargetThisTurn(extraHitAttacker, ability, target) + 1)
         : typeof firstEffAny.extraHit.amount?.formula === 'string'
         ? // "Then, hits again for damage equal to the amount of armour on this unit, to a maximum of 3 damage" (e.g. Frozen

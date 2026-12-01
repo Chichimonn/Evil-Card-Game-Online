@@ -6763,8 +6763,8 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "warden_of_the_gate", "set": "Realms of Man",
-      "name": "Warden of the Gate",
+      "id": "keeper_of_the_gate", "set": "Realms of Man",
+      "name": "Keeper of the Gate",
       "type": "unit",
       "basic": false,
       "reinforce": {
@@ -6781,7 +6781,7 @@ export const initialCardsData: CardsDataSchema = {
       },
       "hp": 28,
       "ap": 3,
-      "art": "art/warden_of_the_gate.png",
+      "art": "art/keeper_of_the_gate.png",
       "passives": [
         {
           "id": "sealed_gate",
@@ -19318,12 +19318,12 @@ export const initialCardsData: CardsDataSchema = {
           "limits": {
             "oncePerTurn": true
           },
-          "text": "Deals 6 damage. Use only once per turn.",
+          "text": "Deals 3 damage. Hits twice. Use only once per turn.",
           "effects": [
             {
               "type": "damage",
-              "amount": 6,
-              "hits": 1
+              "amount": 3,
+              "hits": 2
             }
           ]
         },
@@ -21491,6 +21491,349 @@ export const initialCardsData: CardsDataSchema = {
           ]
         }
       ]
+    },
+    {
+      "id": "desert_fighter",
+      "set": "Parallel Challengers",
+      "name": "Desert Fighter",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 19,
+      "ap": 2,
+      "art": "art/desert_fighter.png",
+      "passives": [
+        {
+          "id": "water_for_the_tribe",
+          "name": "Water for the Tribe",
+          "trigger": "self.killsUnit",
+          "text": "When this unit kills another unit, heal 2 damage from this unit and all surrounding friendly units.",
+          "effects": [
+            {
+              "type": "heal",
+              "target": "self",
+              "amount": 2
+            },
+            {
+              "type": "heal",
+              "target": "friendlyUnitsSurroundingSelf",
+              "amount": 2
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "brutal_khopesh",
+          "name": "Brutal Khopesh",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 5 damage. Then, hits again for 3 damage for each time this ability was previously used this turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1,
+              "extraHit": {
+                "amount": {
+                  "perPreviousUseThisTurn": 3
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "throwing_knife",
+          "name": "Throwing Knife",
+          "cost": 1,
+          "range": [1, 2],
+          "rangeText": "1-2",
+          "target": "unit",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Deals 5 damage. Use only once per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nunchaku_fighter",
+      "set": "Parallel Challengers",
+      "name": "Nunchaku Fighter",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 20,
+      "ap": 2,
+      "art": "art/nunchaku_fighter.png",
+      "passives": [
+        {
+          "id": "spinning_start",
+          "name": "Spinning Start",
+          "trigger": "self.takesTurn",
+          "text": "When this unit starts its turn, deal 1 damage to this unit and all surrounding units.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 1,
+              "hits": 1,
+              "area": "selfAndAllUnitsSurroundingSelf"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "careful_spin",
+          "name": "Careful Spin",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 2 damage. Hits three times.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 2,
+              "hits": 3
+            }
+          ]
+        },
+        {
+          "id": "reckless_wail",
+          "name": "Reckless Wail",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Deals 8 damage. Then, this unit takes 2 damage. Use only once per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 8,
+              "hits": 1
+            },
+            {
+              "type": "damage",
+              "target": "self",
+              "amount": 2,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "wooden_cyclone",
+          "name": "Wooden Cyclone",
+          "cost": 2,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 3 damage. Hits five times.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "warden_mage",
+      "set": "Parallel Challengers",
+      "name": "Warden Mage",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 16,
+      "ap": 2,
+      "art": "art/warden_mage.png",
+      "passives": [
+        {
+          "id": "ethereal_tangle",
+          "name": "Ethereal Tangle",
+          "trigger": "self.endOfOwnTurn",
+          "text": "When this unit ends its turn, the last unit it damaged this turn cannot move during its controller's next turn.",
+          "effects": [
+            {
+              "type": "cannotMove",
+              "target": "lastUnitDamagedThisTurn",
+              "duration": "controllersNextTurn"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "zircon_lash",
+          "name": "Zircon Lash",
+          "cost": 1,
+          "range": [1, 2],
+          "rangeText": "1-2",
+          "target": "unit",
+          "text": "Deals 5 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "yanking_chain",
+          "name": "Yanking Chain",
+          "tagNote": "Empty Tile Target",
+          "cost": 1,
+          "range": [1, 2],
+          "rangeText": "1-2",
+          "target": "emptyTile",
+          "targetText": "empty tile target",
+          "text": "Move any unit surrounding the target tile onto it.",
+          "effects": [
+            {
+              "type": "move",
+              "unit": "chosenUnitSurroundingTarget",
+              "tile": "target"
+            }
+          ]
+        },
+        {
+          "id": "protective_binding",
+          "name": "Protective Binding",
+          "cost": 2,
+          "target": "self",
+          "text": "This unit and all friendly units surrounding it armour up to 5.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 5
+            },
+            {
+              "type": "armour",
+              "target": "friendlyUnitsSurroundingSelf",
+              "upTo": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "desert_mage",
+      "set": "Parallel Challengers",
+      "name": "Desert Mage",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 15,
+      "ap": 2,
+      "art": "art/desert_mage.png",
+      "passives": [
+        {
+          "id": "tourmaline_protection",
+          "name": "Tourmaline Protection",
+          "trigger": "turnStart",
+          "text": "At the start of each player's turn, armour up to 2.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 2
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "tumbleweed",
+          "name": "Tumbleweed",
+          "cost": 1,
+          "straightLine": true,
+          "target": "direction",
+          "targetText": "Choose a direction. Hits first unit in a straight line",
+          "text": "Deals 4 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "area": "firstUnitInStraightLine"
+            }
+          ]
+        },
+        {
+          "id": "instant_quicksand",
+          "name": "Instant Quicksand",
+          "tagNote": "Tile Target",
+          "cost": 1,
+          "range": [1, 2],
+          "rangeText": "1-2",
+          "target": "tile",
+          "targetText": "tile target",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Deals 4 damage to units on the target tile. Until the end of your opponent's next turn, each of those units must pay an additional 1AP the first time it moves. Use only once per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "area": "targetTile"
+            },
+            {
+              "type": "increaseMoveCost",
+              "target": "areaHitUnits",
+              "amount": 1,
+              "scope": "firstMoveOfTurn",
+              "duration": "untilEndOfOpponentNextTurn"
+            }
+          ]
+        },
+        {
+          "id": "dust_devil",
+          "name": "Dust Devil",
+          "tagNote": "Straight Line",
+          "cost": 2,
+          "tags": [],
+          "usesPath": true,
+          "pathRule": "straight",
+          "target": "tile",
+          "range": [1, 3],
+          "rangeText": "3",
+          "text": "Deals 2 damage to all units along the path. Hits five times.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 2,
+              "hits": 5,
+              "area": "allUnitsOnPath"
+            }
+          ]
+        }
+      ]
     }
   ]
 };
@@ -21511,7 +21854,8 @@ export const RENAMED_CARD_IDS: Record<string, string> = {
   sootscreen_drakeling: 'smokescreen_drakeling', // Sootscreen Drakeling became Smokescreen Drakeling
   ironclad_peacekeeper: 'hardened_peacekeeper', // Ironclad Peacekeeper became Hardened Peacekeeper
   grandfather_mystic: 'grandfather_oracle', // Grandfather Mystic became Grandfather Oracle
-  bosun_plunderer: 'knight_of_the_open_book' // Bosun Plunderer became Knight of the Open Book (Parallel Challengers)
+  bosun_plunderer: 'knight_of_the_open_book', // Bosun Plunderer became Knight of the Open Book (Parallel Challengers)
+  warden_of_the_gate: 'keeper_of_the_gate' // Warden of the Gate became Keeper of the Gate
 };
 
 export const resolveCardId = (id: string): string => RENAMED_CARD_IDS[id] || id;
