@@ -274,6 +274,51 @@ export function getMeleeHitSplash(
 }
 
 /**
+ * Damage that comes with making a melee attack at all (once per attack, however many targets or hits), dealt by the
+ * attacker:
+ *   - its own "When this unit uses a melee attack, it deals 1 damage to each enemy unit within range 2" (e.g.
+ *     Reverberation Wave): { trigger: 'self.makesMeleeAttack', effects: [{ type: 'damage', amount, area:
+ *     'enemyUnitsWithinRange:N' }] };
+ *   - a surrounding friendly unit's "When a friendly unit surrounding this one makes a melee attack, that unit also deals
+ *     2 damage to all enemy units surrounding it" (e.g. Electric Aura): { trigger:
+ *     'friendlyUnitSurroundingSelf.makesMeleeAttack', effects: [{ type: 'damage', amount, area:
+ *     'enemyUnitsSurroundingAttacker' }] }.
+ * Call with the board after the attack (units it killed are gone).
+ */
+export function getMeleeAttackAuraDamage(attacker: BattlefieldUnit, board: Record<string, BattlefieldUnit>): PassiveDamage[] {
+  const out: PassiveDamage[] = [];
+  const selfHex = Object.keys(board).find((h) => board[h].instanceId === attacker.instanceId);
+  if (!selfHex) return out;
+  const isEnemy = (h: string) => Boolean(board[h] && board[h].owner !== attacker.owner);
+  getUnitPassives(board[selfHex]).forEach((p) => {
+    if (p.trigger !== 'self.makesMeleeAttack') return;
+    (p.effects || []).forEach((e: any) => {
+      const within = typeof e.area === 'string' ? e.area.match(/^enemyUnitsWithinRange:(\d+)$/) : null;
+      if (e.type !== 'damage' || typeof e.amount !== 'number' || !within) return;
+      const r = parseInt(within[1], 10);
+      Object.keys(board).forEach((h) => {
+        const d = getHexDistance(selfHex, h);
+        if (d >= 1 && d <= r && isEnemy(h)) out.push({ hex: h, amount: e.amount, source: p.name });
+      });
+    });
+  });
+  getSurroundingHexes(selfHex).forEach((fh) => {
+    const friend = board[fh];
+    if (!friend || friend.owner !== attacker.owner) return;
+    getUnitPassives(friend).forEach((p) => {
+      if (p.trigger !== 'friendlyUnitSurroundingSelf.makesMeleeAttack') return;
+      (p.effects || []).forEach((e: any) => {
+        if (e.type !== 'damage' || typeof e.amount !== 'number' || e.area !== 'enemyUnitsSurroundingAttacker') return;
+        getSurroundingHexes(selfHex).forEach((h) => {
+          if (isEnemy(h)) out.push({ hex: h, amount: e.amount, source: `${friend.card.name}'s ${p.name}` });
+        });
+      });
+    });
+  });
+  return out;
+}
+
+/**
  * Damage a unit takes for starting its turn next to another unit: { type: 'damage', target:
  * 'unitsStartingTurnSurroundingSelf', amount } (e.g. Deep Freeze; any unit, friendly or enemy), or only an enemy one:
  * { trigger: 'enemyUnitStartsTurnSurroundingSelf', effects: [{ type: 'damage', target: 'unitStartingTurn', amount }] }

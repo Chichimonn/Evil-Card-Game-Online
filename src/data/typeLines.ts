@@ -288,4 +288,10 @@ export const TYPE_LINES: Record<string, string> = {
   "nunchaku_fighter": "Basic Unit.", // Nunchaku Fighter
   "warden_mage": "Basic Unit.", // Warden Mage
   "desert_mage": "Basic Unit.", // Desert Mage
+  "devouring_typhoon_avatar": "Tribute 3: At least 1 Plunderer + 1 Lightning.", // Devouring Typhoon Avatar
+  "underground_lagoon_avatar": "Tribute 3: At least 1 Assassin + 1 Ooze.", // Underground Lagoon Avatar
+  "rainforest_canopy_avatar": "Tribute 3: At least 1 Lancer + 1 Plant.", // Rainforest Canopy Avatar
+  "eastern_storm_avatar": "Tribute 3: At least 1 Fighter + 1 Nimbus.", // Eastern Storm Avatar
+  "stalwart_glacier_avatar": "Tribute 3: At least 1 Warden + 1 Frozen.", // Stalwart Glacier Avatar
+  "blistering_caldera_avatar": "Tribute 3: At least 1 Mage + 1 Flaming.", // Blistering Caldera Avatar
 };

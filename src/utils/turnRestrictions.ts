@@ -43,6 +43,9 @@ export const SELF_TURN_DENIED_PENDING = 'self_turn_denied_pending';
 // "The attacker cannot move during your opponent's next turn" (e.g. Trapping Teeth) on the attacker's own turn: it also
 // can't move on its controller's next turn. Pending until this turn ends, then it becomes CANNOT_MOVE for that turn.
 export const CANNOT_MOVE_NEXT_OWN_TURN_PENDING = 'cannot_move_next_own_turn_pending';
+// "When a unit an opponent controls starts its turn on a scorched tile, it must move if able before it can do any other
+// actions that turn" (e.g. Unbearable Heat): given as the unit starts its turn there, gone once it moves or its turn ends
+export const MUST_MOVE_FIRST = 'must_move_first';
 
 /** AP costs a unit can't use right now because of an exact-cost status (e.g. Suffocation Draught). */
 export function getBarredExactCosts(unit: BattlefieldUnit | null | undefined): number[] {
@@ -69,6 +72,7 @@ export function canUseReactEffects(unit: BattlefieldUnit | null | undefined): bo
 }
 
 const isNextTurnLimitStatus = (s: string) =>
+  s === MUST_MOVE_FIRST ||
   s === CANNOT_USE_REACTS ||
   s === CANNOT_USE_RANGED ||
   s === MINDLESS ||
@@ -625,6 +629,21 @@ export function applyAbilityStatuses(
     ),
     ability
   ), ability, caster), ability, caster), ability, caster), ability, caster), ability, caster);
+}
+
+/**
+ * Why a unit that must move first (MUST_MOVE_FIRST, e.g. from Unbearable Heat) can't do anything else yet, or null: only
+ * while it is able to move (it may move, has the AP to, and has an empty tile around it to move to).
+ */
+export function getMustMoveFirstBlock(
+  unit: BattlefieldUnit | null | undefined,
+  board: Record<string, BattlefieldUnit>
+): string | null {
+  if (!unit?.statuses?.includes(MUST_MOVE_FIRST)) return null;
+  if (isUnitMovementDisabled(unit) || unit.currentAp < getUniversalMoveCost(unit, board)) return null;
+  const hex = Object.keys(board).find((h) => board[h].instanceId === unit.instanceId);
+  if (!hex || !getSurroundingHexes(hex).some((h) => !board[h])) return null;
+  return `${unit.card.name} started its turn on a scorched tile: it must move before it can do anything else.`;
 }
 
 /** AP cost of the universal move action for this unit right now. */

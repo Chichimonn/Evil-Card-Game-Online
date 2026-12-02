@@ -385,6 +385,31 @@ export function hasMagicalOmnipresence(unit: BattlefieldUnit | null | undefined)
 
 export const OMNIPRESENCE_MARK = 'omnipresence_placed';
 
+/**
+ * "The first time this unit moves each turn, you may instead choose a non-surrounding tile within range 2. Place this
+ * unit on that tile instead" (e.g. Amphibian Agility): { type: 'modifyMove',
+ * firstMoveMayPlaceOnNonSurroundingTileWithinRange: N }. The reach (N) while the unit may still do it this turn (it
+ * hasn't moved yet), else null.
+ */
+export const AMPHIBIAN_HOP_MARK = 'amphibian_hop';
+export function getFirstMoveHopRange(unit: BattlefieldUnit | null | undefined): number | null {
+  if (!unit || unit.movedThisTurn || unit.passiveTurnMarks?.[AMPHIBIAN_HOP_MARK] === getCurrentTurnNumber()) return null;
+  for (const p of getUnitPassives(unit)) {
+    const e: any = (p.effects || []).find(
+      (x: any) => x.type === 'modifyMove' && typeof x.firstMoveMayPlaceOnNonSurroundingTileWithinRange === 'number'
+    );
+    if (e) return e.firstMoveMayPlaceOnNonSurroundingTileWithinRange;
+  }
+  return null;
+}
+
+/** The empty tiles a unit may hop to instead of its first move (see getFirstMoveHopRange): not surrounding it. */
+export function getFirstMoveHopHexes(unit: BattlefieldUnit, fromHex: string, board: Record<string, BattlefieldUnit>): string[] {
+  const range = getFirstMoveHopRange(unit);
+  if (range === null || range < 2) return [];
+  return getHexesInRange(fromHex, 2, range).filter((h) => !board[h]);
+}
+
 /** Whether a Magical Omnipresence unit already used its placement this turn (it then may no longer move this turn). */
 export function hasUsedOmnipresenceThisTurn(unit: BattlefieldUnit | null | undefined): boolean {
   return Boolean(unit && unit.passiveTurnMarks?.[OMNIPRESENCE_MARK] === getCurrentTurnNumber());

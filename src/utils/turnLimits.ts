@@ -2,7 +2,7 @@ import { CardAbility, CardPassive } from '../types/card';
 import { BattlefieldUnit } from '../types/game';
 import { isPromotedAbilityProvider } from './promotedAbilities';
 import { isAttackAbility } from './providerChain';
-import { getBarredMinCost, getBarredExactCosts, CANNOT_USE_RANGED } from './turnRestrictions';
+import { getBarredMinCost, getBarredExactCosts, CANNOT_USE_RANGED, getMustMoveFirstBlock } from './turnRestrictions';
 import { getSurroundingHexes } from './hexGridMath';
 import { getUnitPassives } from './unitPassives';
 import { getCurrentTurnNumber, getCurrentUnitsOnBoard } from './boardContext';
@@ -320,6 +320,11 @@ export function canUseAbilityThisTurn(
   }
   if (unit.statuses?.includes(CANNOT_USE_RANGED) && isRangedAttackAbility(ability)) {
     return { allowed: false, reason: `${unit.card.name} can't use ranged attacks this turn.` };
+  }
+  // "It must move if able before it can do any other actions" (e.g. Unbearable Heat)
+  if (!ability.readiedReact) {
+    const heatBlock = getMustMoveFirstBlock(unit, getCurrentUnitsOnBoard());
+    if (heatBlock) return { allowed: false, reason: heatBlock };
   }
   // A limit an enemy puts on the units around it (e.g. Nightruler Cobra's Hypnotic Sway), read from the board as it is
   const auraBlock = getAuraAbilityBlock(unit, ability, getCurrentUnitsOnBoard());

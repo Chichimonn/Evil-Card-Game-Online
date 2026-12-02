@@ -88,6 +88,8 @@ interface Props {
   // Options worth a look right now (the unit picked, nothing done yet): they swell gently, in step with the turn banner.
   // A printed ability's id, or an extra action's key.
   pulsingKeys?: Set<string>;
+  // Grey out every box on the card but this ability's (e.g. a unit off the board after Bounce Up High: what it's doing)
+  onlyAbilityId?: string;
   children?: React.ReactNode;
 }
 
@@ -188,6 +190,7 @@ export const FocusCardPanel: React.FC<Props> = ({
   actions = [],
   subActions = null,
   pulsingKeys,
+  onlyAbilityId,
   children
 }) => {
   const frameRef = useRef<HTMLDivElement>(null);
@@ -344,6 +347,34 @@ export const FocusCardPanel: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interactive, rects, hovered, pressed, stateKey, card.id, pulseKey, faceImage]);
 
+
+  // Only one ability stands out (onlyAbilityId): every other box on the card (passives too) is greyed out. Laid on again a
+  // few times while the card's text is fitted (it can redraw the boxes).
+  useEffect(() => {
+    if (!onlyAbilityId) return;
+    const keep = passiveCount + abilities.findIndex((a) => a.id === onlyAbilityId);
+    const touched: HTMLElement[] = [];
+    const apply = () => {
+      const root = cardRef.current;
+      if (!root) return;
+      Array.from(root.querySelectorAll<HTMLElement>('[data-box]')).forEach((box, i) => {
+        const dim = i !== keep;
+        box.style.filter = dim ? 'grayscale(1) brightness(0.45)' : '';
+        box.style.opacity = dim && !faceImage ? '0.5' : '';
+        touched.push(box);
+      });
+    };
+    apply();
+    const timers = [60, 250, 600, 1200, 2500].map((ms) => setTimeout(apply, ms));
+    return () => {
+      timers.forEach(clearTimeout);
+      touched.forEach((el) => {
+        el.style.filter = '';
+        el.style.opacity = '';
+      });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onlyAbilityId, card.id, faceImage]);
 
   // Over the card's image, each box's coloured layer reaches a few card pixels past the printed box under it on every
   // side, so a slight misalignment (e.g. from the browser being zoomed in or out) doesn't show the printed one's edges.

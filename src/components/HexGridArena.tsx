@@ -34,12 +34,16 @@ interface HexGridArenaProps {
   boardYaw?: number;
   gamePhase?: 'setup' | 'playing' | 'ended';
   isMovingMode?: boolean;
-  // (owner: whose unit it is, so the preview can mark an enemy's)
-  onHoverUnitCard?: (card: CardItem | null, owner?: PlayerId) => void;
+  // (owner: whose unit it is, so the preview can mark an enemy's; onlyAbilityId: the one ability to show not greyed
+  // out, for a unit off the board, see airborneTiles)
+  onHoverUnitCard?: (card: CardItem | null, owner?: PlayerId, onlyAbilityId?: string) => void;
   momentumChargeHex?: string | null;
   assistDeployHexes?: string[];
   scorchedTiles?: Record<string, { expiresOnTurnEndFor?: string; casterPlayer?: string }>;
   sealedReinforceHexes?: string[]; // tiles the active player can't Reinforce onto (e.g. enemy Sealed Gate)
+  // Units off the board for a while (e.g. Bounce Up High), by the tile they come back down on: the tile is drawn as a red
+  // warning, and hovering it shows the unit's card with the ability that explains it (abilityId) picked out
+  airborneTiles?: Record<string, { unit: BattlefieldUnit; abilityId: string }>;
 }
 
 const COLUMNS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']; // 8 columns (A-H)
@@ -74,7 +78,8 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
   momentumChargeHex,
   assistDeployHexes = [],
   scorchedTiles,
-  sealedReinforceHexes = []
+  sealedReinforceHexes = [],
+  airborneTiles = {}
 }) => {
 
   // Dimensions
@@ -198,12 +203,15 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
   const [hoveredUnitHex, setHoveredUnitHex] = useState<string | null>(null);
   const handleBoardHover = (e: React.MouseEvent) => {
     const t = boardTargetAt(e.clientX, e.clientY);
-    const hex = t && unitsOnBoard[t.hex] ? t.hex : null;
+    const hex = t && (unitsOnBoard[t.hex] || airborneTiles[t.hex]) ? t.hex : null;
     if (hex === hoveredHexRef.current) return;
     hoveredHexRef.current = hex;
-    setHoveredUnitHex(hex);
+    setHoveredUnitHex(hex && unitsOnBoard[hex] ? hex : null);
     const unit = hex ? unitsOnBoard[hex] : null;
-    onHoverUnitCard?.(unit ? unit.card : null, unit?.owner);
+    // (a unit standing under one off the board shows itself; the tile alone shows the one off the board)
+    const above = hex && !unit ? airborneTiles[hex] : null;
+    if (above) onHoverUnitCard?.(above.unit.card, above.unit.owner, above.abilityId);
+    else onHoverUnitCard?.(unit ? unit.card : null, unit?.owner);
   };
   const handleBoardLeave = () => {
     if (hoveredHexRef.current === null) return;
@@ -302,6 +310,8 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
             const isAbilityRange = abilityRangeHexes.includes(cell.id);
             const isTileTarget = isAttackTarget && !unitOnHex;
             const isScorched = isTileScorched(cell.id, unitsOnBoard, scorchedTiles);
+            // A unit off the board comes back down here (e.g. Bounce Up High): a red warning tile
+            const isAirborneDrop = Boolean(airborneTiles[cell.id]);
             const isPromoteTarget = !activeTurnUnitHex && validPromoteHexes.includes(cell.id);
             const isFusionTarget = !activeTurnUnitHex && validFusionHexes.includes(cell.id);
             const isFusionSelected = !activeTurnUnitHex && fusionSelectedHexes.includes(cell.id);
@@ -403,6 +413,9 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
             } else if (isSelected) {
               strokeColor = '#38bdf8';
               strokeWidth = 2.5;
+            } else if (isAirborneDrop) {
+              strokeColor = '#dc2626'; // Red: a unit off the board lands here (see airborneTiles)
+              strokeWidth = 3.5;
             } else if (isScorched) {
               strokeColor = '#ea580c'; // Fiery orange border for scorched tiles
               strokeWidth = 2;
@@ -454,6 +467,8 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
                       ? 'fill-purple-950/80 brightness-125'
                       : isDeployTarget
                       ? 'fill-emerald-950/70 brightness-125'
+                      : isAirborneDrop
+                      ? 'fill-red-800/80 brightness-125'
                       : isScorched
                       ? 'fill-orange-950/50 brightness-115'
                       : cell.isRow1
@@ -478,6 +493,31 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
                   >
                     🔒
                   </text>
+                )}
+
+                {/* A unit off the board lands here (e.g. Bounce Up High): a warning sign, upright for the viewer */}
+                {isAirborneDrop && (
+                  <g transform={`rotate(${-boardYaw}, ${cell.cx}, ${cell.cy})`} className="pointer-events-none select-none">
+                    <polygon
+                      points={`${cell.cx},${cell.cy - 15} ${cell.cx + 15},${cell.cy + 11} ${cell.cx - 15},${cell.cy + 11}`}
+                      fill="#fbbf24"
+                      stroke="#7f1d1d"
+                      strokeWidth={2.5}
+                      strokeLinejoin="round"
+                    />
+                    <text
+                      x={cell.cx}
+                      y={cell.cy + 3}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize="17"
+                      fontWeight="900"
+                      fill="#7f1d1d"
+                      fontFamily="sans-serif"
+                    >
+                      !
+                    </text>
+                  </g>
                 )}
 
                 {/* Scorched Tile Ember Flame Icon */}

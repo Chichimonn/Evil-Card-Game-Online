@@ -25,7 +25,7 @@ import {
   ChevronUp,
   ChevronDown
 } from 'lucide-react';
-import { getCardClasses, hasClass } from '../utils/unitClasses';
+import { getCardClasses, hasClass, nameHasWord, nameWords } from '../utils/unitClasses';
  
 export interface DeckCardEntry {
   card: CardItem;
@@ -58,40 +58,36 @@ const isFairyCard = (card: CardItem) => hasClass(card, 'Fairy');
 
 const UNCLASSED = 'unclassed';
 
-// A class (read from card names, see getCardClasses) that more than one deckable card has AND that a promote/fusion/tribute
-// requirement names. Other requirement names (e.g. The Cyclotron's "Cook") get no filter and don't group cards. Keys are
-// lower case.
-// Classes that always get a filter while any card has the class, even before a requirement names them (lower case)
-const ALWAYS_CLASSES = new Set(['fairy']);
+// The types the class toggles offer: any word of a name that at least MIN_TYPE_BASICS deckable basic units have (e.g.
+// Warden, from Frozen Warden, Warden Mage and the rest). Keys are lower case, values as written in the names.
+const MIN_TYPE_BASICS = 6;
 const getDeckClasses = (cards: CardItem[]): Map<string, string> => {
-  const deckable = cards.filter((card) => !isTokenCard(card));
-  const tagged = new Map<string, { name: string; count: number }>();
-  deckable.forEach((card) =>
-    getCardClasses(card).forEach((t) => {
-      const k = t.toLowerCase();
-      tagged.set(k, { name: tagged.get(k)?.name || t, count: (tagged.get(k)?.count || 0) + 1 });
-    })
-  );
-  const required = new Set<string>();
-  deckable.forEach((card) => (card.reinforce?.requirement || []).flat().forEach((r) => r && r !== '*' && required.add(r.toLowerCase())));
+  const basicsPerWord = new Map<string, number>();
+  cards
+    .filter((card) => card.basic && !isTokenCard(card))
+    .forEach((card) => new Set(nameWords(card)).forEach((w) => basicsPerWord.set(w, (basicsPerWord.get(w) || 0) + 1)));
   const classes = new Map<string, string>();
-  tagged.forEach((v, k) => ((v.count > 1 && required.has(k)) || ALWAYS_CLASSES.has(k)) && classes.set(k, v.name));
+  basicsPerWord.forEach((n, w) => n >= MIN_TYPE_BASICS && classes.set(w.toLowerCase(), w));
   return classes;
 };
 
-// A class filter matches a card of that class, or a promote/tribute/fusion card whose requirement names it
-// The class a card is grouped under when sorting: its first class, else the first class its requirement names
+// The types a card's name has, in the order its name gives them
+const getCardTypes = (card: CardItem, classes: Map<string, string>): string[] =>
+  Array.from(new Set(nameWords(card).filter((w) => classes.has(w.toLowerCase()))));
+
+// The type a card is grouped under when sorting: its first type, else the first type its requirement names
 const getCardSortClass = (card: CardItem, classes: Map<string, string>): string | null =>
-  getCardClasses(card).find((t) => classes.has(t.toLowerCase())) ||
+  getCardTypes(card, classes)[0] ||
   (card.reinforce?.requirement || []).flat().find((name) => name && classes.has(name.toLowerCase())) ||
   null;
 
+// A type filter matches a card of that type, or a promote/tribute/fusion card whose requirement names it
 const cardMatchesClass = (card: CardItem, cls: string, classes: Map<string, string>): boolean => {
-  // Unclassed: cards that go with no class at all (no class, and no class named in a requirement)
+  // Unclassed: cards that go with no type at all (none in the name, and none named in a requirement)
   if (cls === UNCLASSED) return getCardSortClass(card, classes) === null;
   const target = cls.toLowerCase();
   return (
-    hasClass(card, cls) ||
+    nameHasWord(card, cls) ||
     Boolean(card.reinforce?.requirement?.some((options) => options.some((o) => o.toLowerCase() === target)))
   );
 };
@@ -183,8 +179,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
   }, [deckEntries]);
  
   // Catalog filtered cards sorted by class (read from card names)
-  // Every class in the game (from card names and reinforce requirements), ordered by how many deckable cards go with
-  // it (the cards that class filter shows), then alphabetically; Unclassed last. The class sort uses the same order.
+  // Every type with enough basic units (see getDeckClasses); the toggles are ordered in classOptions, Unclassed last
   const deckClasses = useMemo(() => getDeckClasses(cards), [cards]);
 
   // The deck's most played types (shown beside the counts of each kind), most first, then by name:
@@ -207,7 +202,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
     return {
       basics: tally(
         (card) => Boolean(card.basic) && !isFairyCard(card),
-        (card) => classNames(getCardClasses(card))
+        (card) => getCardTypes(card, deckClasses)
       ),
       upgrades: tally(
         (card) => !card.basic && Boolean(card.reinforce) && card.reinforce!.mode !== 'basic',
@@ -217,11 +212,17 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
   }, [deckEntries, deckClasses]);
   const classOptions = useMemo(() => {
     const deckable = cards.filter((card) => !isTokenCard(card));
+    // Most basic units of the type first, then most upgrades (promotes, tributes and fusions that name it), then by name
     const options = Array.from(deckClasses.values())
-      .map((name) => ({ id: name, label: name, count: deckable.filter((card) => cardMatchesClass(card, name, deckClasses)).length }))
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+      .map((name) => {
+        const matching = deckable.filter((card) => cardMatchesClass(card, name, deckClasses));
+        const basics = matching.filter((card) => card.basic).length;
+        const upgrades = matching.filter((card) => !card.basic && card.reinforce && card.reinforce.mode !== 'basic').length;
+        return { id: name, label: name, count: matching.length, basics, upgrades };
+      })
+      .sort((a, b) => b.basics - a.basics || b.upgrades - a.upgrades || a.label.localeCompare(b.label));
     const unclassedCount = deckable.filter((card) => cardMatchesClass(card, UNCLASSED, deckClasses)).length;
-    if (unclassedCount > 0) options.push({ id: UNCLASSED, label: 'Unclassed', count: unclassedCount });
+    if (unclassedCount > 0) options.push({ id: UNCLASSED, label: 'Unclassed', count: unclassedCount, basics: 0, upgrades: 0 });
     return options;
   }, [cards, deckClasses]);
 
@@ -987,7 +988,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                     onClick={() => toggleClass(cls.id)}
                     aria-pressed={on}
                     title={`${on ? 'Hide' : 'Show only'} ${cls.label} cards (${cls.count})`}
-                    className={`px-1.5 py-0.5 rounded text-xs font-medium transition-colors cursor-pointer ${
+                    className={`px-1 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
                       on ? 'text-stone-50 bg-red-800/80' : 'text-stone-500 hover:text-stone-300'
                     }`}
                   >

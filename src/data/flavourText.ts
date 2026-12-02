@@ -293,4 +293,10 @@ export const FLAVOUR_TEXT: Record<string, string> = {
   "nunchaku_fighter": "", // Nunchaku Fighter
   "warden_mage": "", // Warden Mage
   "desert_mage": "", // Desert Mage
+  "devouring_typhoon_avatar": "", // Devouring Typhoon Avatar
+  "underground_lagoon_avatar": "", // Underground Lagoon Avatar
+  "rainforest_canopy_avatar": "", // Rainforest Canopy Avatar
+  "eastern_storm_avatar": "", // Eastern Storm Avatar
+  "stalwart_glacier_avatar": "", // Stalwart Glacier Avatar
+  "blistering_caldera_avatar": "", // Blistering Caldera Avatar
 };

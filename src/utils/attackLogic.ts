@@ -148,6 +148,15 @@ export function extraHitConditionHolds(
     return typeof options?.armourRemovedBeforeAttack === 'number' ? options.armourRemovedBeforeAttack === 0 : target.armour === 0;
   }
   if (cond === 'target.wasAtFullHpBeforeAttack') return target.damageCounters === 0;
+  // "If this unit has 2 or more AP remaining after paying this ability's cost" (e.g. Heavy Trunk): the AP it has as the
+  // attack is made, less what the ability costs
+  const apAfter = cond.match(/^self\.apAfterCostAtLeast:(\d+)$/);
+  if (apAfter) {
+    if (!attacker) return false;
+    const cost = typeof ability.cost === 'number' ? ability.cost : Array.isArray(ability.cost) ? ability.cost[0] : 0;
+    const paid = typeof ability.selectedCost === 'number' ? ability.selectedCost : cost;
+    return attacker.currentAp - paid >= parseInt(apAfter[1], 10);
+  }
   if (cond === 'target.onScorchedTile') return isTargetOnScorchedTile(target, options);
   if (!attacker) return false;
   if (cond.startsWith('target.')) return targetConditionHolds(cond, attacker, target, options);
@@ -354,6 +363,8 @@ function getFormulaVars(
       : 0;
   return {
     'self.armour': attacker?.armour ?? 0,
+    // The enemy units this unit has dealt damage to this turn so far (e.g. Nemesis Whirlwind)
+    'self.enemiesDamagedThisTurn': attacker?.damagedEnemyIdsThisTurn?.length ?? 0,
     // The cards under this unit (e.g. Lantern Smash: "3 plus three times the number of cards put back this way")
     'self.cardsUnder': attacker
       ? (attacker.promotedCards?.length || 0) + (attacker.engulfedCard ? 1 : 0) + (attacker.soulCards?.length || 0)
@@ -987,6 +998,33 @@ export function getAbilityHitStructure(
     firstEffAny?.extraHit &&
     !(typeof perPreviousUse === 'number' && previousUses === 0) &&
     extraHitConditionHolds(firstEffAny.extraHit.if, ability, extraHitAttacker, target, options);
+  // { extraHits: [{ amount, if }, ...] }: each one whose condition holds is a further hit, checked separately (e.g. Red
+  // Olivine Staff: "Hits again if the target has already been hit by this attack this turn, and separately hits again if
+  // the target is on a scorched tile")
+  if (firstEffAny && Array.isArray(firstEffAny.extraHits)) {
+    const vars = getFormulaVars(ability, extraHitAttacker, target, options);
+    const amountOf = (a: any) => (typeof a === 'number' ? a : typeof a?.formula === 'string' ? evalFormulaAmount(a, vars) : 0);
+    const hits: AttackHit[] = [{ hitIndex: 1, damage: amountOf(firstEffAny.amount) }];
+    (firstEffAny.extraHits as any[]).forEach((eh) => {
+      if (extraHitConditionHolds(eh.if, ability, extraHitAttacker, target, options)) {
+        hits.push({ hitIndex: hits.length + 1, damage: amountOf(eh.amount) });
+      }
+    });
+    applyAttackerBonusPassives(hits, ability, attacker || options?.attacker, target, options);
+    const allSame = hits.every((h) => h.damage === hits[0].damage);
+    return {
+      isBladefury: false,
+      isMultiHit: hits.length > 1,
+      hits,
+      summaryText:
+        hits.length === 1
+          ? `Deals ${hits[0].damage} damage`
+          : allSame
+          ? `Hits ${hits.length} times (${hits[0].damage} damage each)`
+          : `Hits ${hits.length} times: ${hits.map((h) => `Hit ${h.hitIndex} deals ${h.damage}`).join(', ')}`,
+      badgeText: hits.length === 1 ? `${hits[0].damage} Dmg` : allSame ? `${hits.length} Hits` : hits.map((h) => h.damage).join('+') + ' Dmg'
+    };
+  }
   if (firstEffAny && firstEffAny.extraHit && extraHitApplies) {
     // { if, addAmountPerHit } on the target (e.g. Crescent Blade: +1 per hit against a unit it knocked back this turn)
     const perHitAdd = ((firstEffAny.modifiers || []) as any[])

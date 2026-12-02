@@ -119,6 +119,20 @@ export interface BattlefieldUnit {
   cannotInflictKnockbackNextOwnTurn?: boolean; // e.g. Hold the Gate drawback: cleared when the owner's next turn ends
 }
 
+/**
+ * A unit off the board for a while (e.g. Bounce Up High: "This unit cannot take damage until the end of your opponent's
+ * next turn ... Other units may move under this unit during that turn"), kept by the tile it comes back down on. When
+ * returnsOnTurnEndOf's turn ends it lands there: a unit on that tile is killed (killUnitOnTile), then it takes selfDamage.
+ */
+export interface AirborneUnit {
+  unit: BattlefieldUnit;
+  returnsOnTurnEndOf: PlayerId;
+  selfDamage: number;
+  killUnitOnTile: boolean;
+  abilityId: string;
+  abilityName: string;
+}
+
 export type GamePhase = 'coin_flip' | 'setup' | 'playing' | 'game_over';
 
 export interface CoinFlipState {

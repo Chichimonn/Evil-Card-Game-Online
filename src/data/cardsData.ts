@@ -21834,6 +21834,676 @@ export const initialCardsData: CardsDataSchema = {
           ]
         }
       ]
+    },
+    {
+      "id": "devouring_typhoon_avatar",
+      "set": "Parallel Challengers",
+      "name": "Devouring Typhoon Avatar",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 3,
+        "requirement": [
+          [
+            "Plunderer"
+          ],
+          [
+            "Lightning"
+          ]
+        ]
+      },
+      "hp": 30,
+      "ap": 4,
+      "art": "art/devouring_typhoon_avatar.png",
+      "passives": [
+        {
+          "id": "electric_aura",
+          "name": "Electric Aura",
+          "trigger": "friendlyUnitSurroundingSelf.makesMeleeAttack",
+          "text": "When a friendly unit surrounding this one makes a melee attack, that unit also deals 2 damage to all enemy units surrounding it.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 2,
+              "area": "enemyUnitsSurroundingAttacker"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "electric_musket_ball",
+          "name": "Electric Musket Ball",
+          "cost": 1,
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3",
+          "text": "Deals 9 damage. Use only once per turn.",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 9,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "tentacle_slam",
+          "name": "Tentacle Slam",
+          "tagNote": "Up to 3 Tile Targets, Straight Lines",
+          "cost": 2,
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "2",
+          "target": "tile",
+          "targetText": "up to 3 tile targets, straight lines",
+          "targetCount": {
+            "max": 3,
+            "eachInADifferentStraightLine": true
+          },
+          "text": "Deals 9 damage to all units along a path.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 9,
+              "hits": 1,
+              "area": "allUnitsOnPathToEachTargetTile"
+            }
+          ]
+        },
+        {
+          "id": "whirlpool_dive",
+          "name": "Whirlpool Dive",
+          "tagNote": "Empty Tile Target",
+          "cost": 3,
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "1-2",
+          "target": "emptyTile",
+          "targetText": "empty tile target",
+          "text": "Apply knockback 1 clockwise around this unit. Then, place this unit on the target tile. Then, if this unit is not alone on its tile, it deals 16 damage to the other unit on its tile, then place that unit on an empty surrounding tile.",
+          "effects": [
+            {
+              "type": "knockback",
+              "target": "allUnitsSurroundingSelf",
+              "distance": 1,
+              "rotation": "clockwise"
+            },
+            {
+              "type": "place",
+              "target": "self",
+              "tile": "target",
+              "ignoreUnitsInWay": true
+            },
+            {
+              "type": "damage",
+              "amount": 16,
+              "hits": 1,
+              "target": "otherUnitOnSelfTile"
+            },
+            {
+              "type": "place",
+              "target": "otherUnitOnSelfTile",
+              "tile": "chosenEmptyTileSurroundingSelf"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "underground_lagoon_avatar",
+      "set": "Parallel Challengers",
+      "name": "Underground Lagoon Avatar",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 3,
+        "requirement": [
+          [
+            "Assassin"
+          ],
+          [
+            "Ooze"
+          ]
+        ]
+      },
+      "hp": 30,
+      "ap": 4,
+      "art": "art/underground_lagoon_avatar.png",
+      "passives": [
+        {
+          "id": "reverberation_wave",
+          "name": "Reverberation Wave",
+          "trigger": "self.makesMeleeAttack",
+          "text": "When this unit uses a melee attack, it deals 1 damage to each enemy unit within range 2.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 1,
+              "area": "enemyUnitsWithinRange:2"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "tail_lash",
+          "name": "Tail Lash",
+          "cost": 1,
+          "text": "Deals 6 damage.",
+          "tags": [
+            "melee"
+          ],
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "boomerang_chakram",
+          "name": "Boomerang Chakram",
+          "tagNote": "Tile Target",
+          "cost": 1,
+          "usesPath": true,
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "3",
+          "target": "tile",
+          "targetText": "path to a tile",
+          "text": "Deals 2 damage to all units along the path. Hits twice. Use up to three times per turn.",
+          "limits": {
+            "maxPerTurn": 3
+          },
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 2,
+              "hits": 2,
+              "area": "allUnitsOnPath"
+            }
+          ]
+        },
+        {
+          "id": "smothering_crash",
+          "name": "Smothering Crash",
+          "tagNote": "Tile Target",
+          "cost": 3,
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "3",
+          "target": "tile",
+          "targetText": "tile target",
+          "text": "Place this unit on the target tile. Then, if it is not alone on its tile, deal 16 damage to the other unit on that tile. Then, if that unit is still alive, place it on an empty surrounding tile. If you can't because there is no empty surrounding tile, starting with the other unit, this unit and that one each deal damage to the other equal to their remaining HP, continuing until at least 1 of the units dies.",
+          "effects": [
+            {
+              "type": "place",
+              "target": "self",
+              "tile": "target",
+              "ignoreUnitsInWay": true
+            },
+            {
+              "type": "damage",
+              "amount": 16,
+              "hits": 1,
+              "target": "otherUnitOnSelfTile"
+            },
+            {
+              "type": "place",
+              "target": "otherUnitOnSelfTile",
+              "tile": "chosenEmptyTileSurroundingSelf",
+              "otherwise": "tradeRemainingHpUntilOneDies"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rainforest_canopy_avatar",
+      "set": "Parallel Challengers",
+      "name": "Rainforest Canopy Avatar",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 3,
+        "requirement": [
+          [
+            "Lancer"
+          ],
+          [
+            "Plant"
+          ]
+        ]
+      },
+      "hp": 32,
+      "ap": 4,
+      "art": "art/rainforest_canopy_avatar.png",
+      "passives": [
+        {
+          "id": "amphibian_agility",
+          "name": "Amphibian Agility",
+          "trigger": "static",
+          "text": "The first time this unit moves each turn, you may instead choose a non-surrounding tile within range 2. Place this unit on that tile instead.",
+          "effects": [
+            {
+              "type": "modifyMove",
+              "firstMoveMayPlaceOnNonSurroundingTileWithinRange": 2
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "emerald_lance",
+          "name": "Emerald Lance",
+          "cost": 1,
+          "text": "Armour up to 3. Then, deals damage equal to 7 minus the amount of armour gained this way.",
+          "tags": [
+            "melee"
+          ],
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 3
+            },
+            {
+              "type": "damage",
+              "amount": {
+                "formula": "7 - max(0, 3 - self.armour)"
+              },
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "tongue_pull",
+          "name": "Tongue Pull",
+          "cost": 1,
+          "straightLine": true,
+          "target": "direction",
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "2",
+          "targetText": "straight line, hits first unit",
+          "text": "Pull the target unit 1 tile closer to this unit.",
+          "effects": [
+            {
+              "type": "pull",
+              "target": "hitUnit",
+              "distance": 1
+            }
+          ]
+        },
+        {
+          "id": "bounce_up_high",
+          "name": "Bounce Up High",
+          "cost": 3,
+          "text": "This unit cannot take damage until the end of your opponent's next turn. When that turn ends, this unit takes 6 damage. Other units may move under this unit during that turn, but if a unit ends its turn there, this unit kills it. This unit's turn ends.",
+          "effects": [
+            {
+              "type": "leaveBoard",
+              "target": "self",
+              "until": "endOfOpponentNextTurn",
+              "onReturn": {
+                "killUnitOnTile": true,
+                "selfDamage": 6
+              }
+            },
+            {
+              "type": "endTurn",
+              "target": "self"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eastern_storm_avatar",
+      "set": "Parallel Challengers",
+      "name": "Eastern Storm Avatar",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 3,
+        "requirement": [
+          [
+            "Fighter"
+          ],
+          [
+            "Nimbus"
+          ]
+        ]
+      },
+      "hp": 32,
+      "ap": 4,
+      "art": "art/eastern_storm_avatar.png",
+      "passives": [
+        {
+          "id": "mark_of_predation",
+          "name": "Mark of Predation",
+          "trigger": "static",
+          "text": "This unit's ranged attacks can always target a unit it has damaged this turn, regardless of range.",
+          "effects": [
+            {
+              "type": "ignoreRange",
+              "for": "rangedAttacks",
+              "target": "unitsDamagedBySelfThisTurn"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "flaying_claws",
+          "name": "Flaying Claws",
+          "tagNote": "Any Number of Targets",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "target": "surroundingEnemyUnits",
+          "targetCount": "any",
+          "targetText": "any number of targets",
+          "text": "This attack deals 1 damage less for each target besides the first. Deals 7 damage. Use up to 3 times per turn.",
+          "limits": {
+            "maxPerTurn": 3
+          },
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 7,
+              "hits": 1,
+              "modifiers": [
+                {
+                  "addAmount": {
+                    "perTarget": -1
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "nemesis_whirlwind",
+          "name": "Nemesis Whirlwind",
+          "cost": 1,
+          "range": [
+            1,
+            1
+          ],
+          "rangeText": "1",
+          "text": "Deals damage equal to the number of enemy units this unit has dealt damage to this turn. Then, hits again for 6 damage. Use only once per turn.",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "effects": [
+            {
+              "type": "damage",
+              "amount": {
+                "formula": "self.enemiesDamagedThisTurn"
+              },
+              "hits": 1,
+              "extraHit": {
+                "amount": 6
+              }
+            }
+          ]
+        },
+        {
+          "id": "wrathful_twister",
+          "name": "Wrathful Twister",
+          "cost": 2,
+          "text": "This unit moves 3-4 tiles (your choice), changing direction one or two times but never turning back the way it came. This unit may move over other units this way, but this ability must leave this unit alone on its tile. Then, deal 4 damage to all surrounding enemy units. Use only once per turn.",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "distance": {
+                "min": 3,
+                "max": 4
+              },
+              "path": {
+                "directionChanges": [
+                  1,
+                  2
+                ],
+                "noReversal": true
+              },
+              "mayMoveOverUnits": true,
+              "finalTileMustBeEmpty": true,
+              "thenDamageEnemiesSurroundingSelf": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stalwart_glacier_avatar",
+      "set": "Parallel Challengers",
+      "name": "Stalwart Glacier Avatar",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 3,
+        "requirement": [
+          [
+            "Warden"
+          ],
+          [
+            "Frozen"
+          ]
+        ]
+      },
+      "hp": 34,
+      "ap": 4,
+      "art": "art/stalwart_glacier_avatar.png",
+      "passives": [
+        {
+          "id": "trampling_path",
+          "name": "Trampling Path",
+          "trigger": "static",
+          "text": "While moving, this unit may choose a tile occupied by an enemy unit. If it does, apply knockback 1 to the unit on that tile. Then, if it is empty, armour up to 4 and move this unit to the tile.",
+          "effects": [
+            {
+              "type": "tramplingMove",
+              "knockback": 1,
+              "armourUpTo": 4
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "heavy_trunk",
+          "name": "Heavy Trunk",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 4 damage. If this unit has 2 or more AP remaining after paying this ability's cost, it hits again for 3 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "extraHit": {
+                "amount": 3,
+                "if": "self.apAfterCostAtLeast:2"
+              }
+            }
+          ]
+        },
+        {
+          "id": "ballista_strike",
+          "name": "Ballista Strike",
+          "cost": 2,
+          "straightLine": true,
+          "target": "direction",
+          "range": [
+            1,
+            5
+          ],
+          "rangeText": "5",
+          "targetText": "straight line, hits first unit",
+          "text": "Deals 12 damage to the first unit on the path. Use only once per turn.",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 12,
+              "hits": 1,
+              "area": "firstUnitInStraightLine"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "blistering_caldera_avatar",
+      "set": "Parallel Challengers",
+      "name": "Blistering Caldera Avatar",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 3,
+        "requirement": [
+          [
+            "Mage"
+          ],
+          [
+            "Flaming"
+          ]
+        ]
+      },
+      "hp": 29,
+      "ap": 4,
+      "art": "art/blistering_caldera_avatar.png",
+      "passives": [
+        {
+          "id": "unbearable_heat",
+          "name": "Unbearable Heat",
+          "trigger": "static",
+          "text": "When a unit an opponent controls starts its turn on a scorched tile, it must move if able before it can do any other actions that turn.",
+          "effects": [
+            {
+              "type": "mustMoveFirst",
+              "target": "enemyUnitsStartingTurnOnScorchedTile",
+              "ifAble": true
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "red_olivine_staff",
+          "name": "Red Olivine Staff",
+          "cost": 1,
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3",
+          "text": "Deals 3 damage. Hits again if the target has already been hit by this attack this turn, and separately hits again if the target is on a scorched tile. Use up to three times per turn.",
+          "limits": {
+            "maxPerTurn": 3
+          },
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 1,
+              "extraHits": [
+                {
+                  "amount": 3,
+                  "if": "thisAbilityUsedOnTargetEarlierThisTurn"
+                },
+                {
+                  "amount": 3,
+                  "if": "target.onScorchedTile"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "fiery_emergence",
+          "name": "Fiery Emergence",
+          "tagNote": "Empty Scorched Tile Target",
+          "cost": 1,
+          "range": [
+            1,
+            4
+          ],
+          "rangeText": "1-4",
+          "target": "emptyTile",
+          "targetText": "empty scorched tile target",
+          "tileMustBeScorched": true,
+          "text": "Place this unit on the target tile. Use only once per turn.",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "effects": [
+            {
+              "type": "place",
+              "target": "self",
+              "tile": "target"
+            }
+          ]
+        },
+        {
+          "id": "chain_eruption",
+          "name": "Chain Eruption",
+          "tagNote": "Tile Target",
+          "cost": 2,
+          "usesPath": true,
+          "pathRule": "straight",
+          "range": [
+            1,
+            9
+          ],
+          "rangeText": "9",
+          "target": "tile",
+          "targetText": "straight line",
+          "text": "Scorch all tiles along the path until the end of your next turn.",
+          "effects": [
+            {
+              "type": "scorchTile",
+              "tile": "allTilesOnPath",
+              "duration": "untilEndOfYourNextTurn",
+              "damage": 4
+            }
+          ]
+        }
+      ]
     }
   ]
 };

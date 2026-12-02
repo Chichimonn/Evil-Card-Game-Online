@@ -74,6 +74,9 @@ export interface MultiTargetSpec {
   // ...or the first unit (friend or foe) within range along each of up to N straight lines, one per line (e.g. Needle
   // Barrage: "Range 1-2, up to 3 straight lines | Deals 1 damage to the first unit along each path")
   firstUnitPerLine?: boolean;
+  // ...or tiles each in a straight line from this unit, no two in the same line (e.g. Tentacle Slam: "up to 3 tile
+  // targets, straight lines")
+  tilesInDifferentStraightLines?: boolean;
 }
 
 /**
@@ -150,7 +153,11 @@ export function getMultiTargetSpec(ability: CardAbility | null | undefined): Mul
   // Up to N tiles (e.g. Laser Artillery)
   const tileTargets =
     (ability as any).target === 'tile' && typeof tc === 'object'
-      ? { tiles: true, ...(tc.noneSurroundingAnother ? { noneSurroundingAnother: true } : {}) }
+      ? {
+          tiles: true,
+          ...(tc.noneSurroundingAnother ? { noneSurroundingAnother: true } : {}),
+          ...(tc.eachInADifferentStraightLine ? { tilesInDifferentStraightLines: true } : {})
+        }
       : {};
   const lineTargets = typeof tc === 'object' && tc.firstUnitInEachStraightLine ? { firstUnitPerLine: true } : {};
   if (Array.isArray(range) && range.length > 0) {
@@ -492,6 +499,10 @@ export function getMultiStageTargetInfo(
       if (mtSpec.tiles) {
         // Tiles: each next tile must surround an already chosen one, when they must surround another
         if (targets.includes(hex)) return false;
+        if (mtSpec.tilesInDifferentStraightLines) {
+          const line = getAllStraightLinesFromHex(casterHex).find((l) => l.includes(hex));
+          return Boolean(line) && !line!.some((h) => targets.includes(h));
+        }
         if (mtSpec.noneSurroundingAnother) return !getSurroundingHexes(hex).some((h) => targets.includes(h));
         if (!mtSpec.eachSurroundingAnother || targets.length === 0) return true;
         return getSurroundingHexes(hex).some((h) => targets.includes(h));

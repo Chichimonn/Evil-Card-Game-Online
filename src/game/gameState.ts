@@ -1,5 +1,5 @@
 import { CardItem } from '../types/card';
-import { BattlefieldUnit, PlayerId } from '../types/game';
+import { AirborneUnit, BattlefieldUnit, PlayerId } from '../types/game';
 import { checkVersionMatch } from '../version';
 
 /** Bump when the shape below changes, so an old save (or an out-of-date opponent) is recognised. */
@@ -49,6 +49,8 @@ export interface GameState {
   unitsOnBoard: Record<string, BattlefieldUnit>;
   scorchedTiles: Record<string, { expiresOnTurnEndFor: PlayerId; casterPlayer: PlayerId; skipTurnEnds?: number }>;
   hexColors: Record<string, string>;
+  // Units off the board for a while, by the tile they come back down on (e.g. Bounce Up High)
+  airborneUnits?: Record<string, AirborneUnit>;
 
   // Result
   // Rule 8.1.1: victory is not checked until at least 1 unit has been killed

@@ -53,6 +53,9 @@ const SUPPORTED_AREAS = [
   'knockedBackUnits',
   // Every tile chosen as a target (e.g. Colossal Hedgehog)
   'targetTiles',
+  // Every tile in a straight line from this unit up to each chosen target tile, that tile included (e.g. Tentacle Slam:
+  // "up to 3 tile targets, straight lines | Deals 9 damage to all units along a path")
+  'allUnitsOnPathToEachTargetTile',
   // The target unit only, as part of an area ability (e.g. Radiant Burst: heal around itself, then damage the target)
   'targetUnit'
 ];
@@ -137,6 +140,14 @@ function getAreaHexes(
       return { hexes: [targetHex], enemyOnly: false };
     case 'targetTiles':
       return { hexes: opts?.targetHexes ?? [targetHex], enemyOnly: false };
+    case 'allUnitsOnPathToEachTargetTile': {
+      const lines = getAllStraightLinesFromHex(casterHex);
+      const hexes = (opts?.targetHexes ?? [targetHex]).flatMap((t) => {
+        const line = lines.find((l) => l.includes(t));
+        return line ? line.slice(0, line.indexOf(t) + 1) : [];
+      });
+      return { hexes: Array.from(new Set(hexes)), enemyOnly: false };
+    }
     case 'targetTile':
       return { hexes: [targetHex], enemyOnly: false };
     case 'surroundingTargetTile':
