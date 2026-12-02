@@ -17161,6 +17161,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "sunburst",
           "name": "Sunburst",
+          "tags": ["inspiring"],
           "cost": 2,
           "text": "Deals 6 damage to all surrounding enemy units.",
           "effects": [
@@ -18287,6 +18288,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "dissolving_spit",
           "name": "Dissolving Spit",
+          "tags": ["inspiring"],
           "cost": 1,
           "text": "Remove up to 4 armour from the target, then deal 2 damage plus 1 damage for each armour removed this way.",
           "effects": [
@@ -18578,9 +18580,7 @@ export const initialCardsData: CardsDataSchema = {
               "if": "targetKilled"
             }
           ],
-          "tags": [
-            "melee"
-          ]
+          "tags": ["melee", "inspiring"]
         }
       ]
     },
@@ -18769,6 +18769,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "sandwich_lob",
           "name": "Sandwich Lob",
+          "tags": ["inspiring"],
           "tagNote": "Can Target Friendly",
           "cost": 1,
           "text": "Deals 3 damage. Then, if the target is friendly, that unit heals 6 damage.",
@@ -19012,6 +19013,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "blue_insight",
           "name": "Blue Insight",
+          "tags": ["inspiring"],
           "cost": 2,
           "text": "Loot 3.",
           "effects": [
@@ -19220,6 +19222,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "iron_quarrel",
           "name": "Iron Quarrel",
+          "tags": ["inspiring"],
           "cost": 1,
           "text": "Deals 5 damage. Use only once per turn.",
           "effects": [
@@ -19522,6 +19525,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "elastic_jump",
           "name": "Elastic Jump",
+          "tags": ["inspiring"],
           "tagNote": "Empty Tile Target",
           "cost": 2,
           "range": [
@@ -19849,6 +19853,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "light_speed_relocation",
           "name": "Light-Speed Relocation",
+          "tags": ["inspiring"],
           "cost": 1,
           "target": "emptyTile",
           "targetTiles": {
@@ -19923,6 +19928,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "smokebomb_exit",
           "name": "Smokebomb Exit",
+          "tags": ["inspiring"],
           "tagNote": "Empty Tile Target",
           "cost": 1,
           "target": "emptyTile",
@@ -20099,6 +20105,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "cold_feet",
           "name": "Cold Feet",
+          "tags": ["assist"],
           "cost": 2,
           "range": [1, 2],
           "rangeText": "1-2",
@@ -20253,6 +20260,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "trickery_of_light",
           "name": "Trickery of Light",
+          "tags": ["assist"],
           "tagNote": "2 Empty Tile Targets",
           "cost": 2,
           "range": [1, 3],
@@ -20328,6 +20336,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "chemical_rinse",
           "name": "Chemical Rinse",
+          "tags": ["inspiring"],
           "cost": 2,
           "text": "Remove up to 4 armour from all surrounding units (including friendly units). Then, deals 3 damage to each surrounding enemy unit plus an additional damage for each armour removed from surrounding units this way.",
           "effects": [
@@ -20382,6 +20391,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "springy_gum",
           "name": "Springy Gum",
+          "tags": ["inspiring"],
           "cost": 1,
           "text": "Move this unit up to 2 tiles for free. Then, apply knockback 1 to a surrounding unit in the last direction moved (if there is one).",
           "effects": [
@@ -20486,6 +20496,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "rocket_powered_thrust",
           "name": "Rocket-Powered Thrust",
+          "tags": ["inspiring"],
           "cost": 2,
           "text": "Choose a direction. This unit armours up to 3, then moves up to 3 tiles in that direction for free. Then, if there is a surrounding unit in that direction, deals 4 damage to that unit plus another 3 damage for each tile moved this way.",
           "effects": [
@@ -20570,6 +20581,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "tactical_gourd_roll",
           "name": "Tactical Gourd Roll",
+          "tags": ["inspiring"],
           "cost": 1,
           "target": "tile",
           "targetText": "straight-line move, then a melee target",
@@ -20650,6 +20662,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "needle_barrage",
           "name": "Needle Barrage",
+          "tags": ["inspiring"],
           "tagNote": "Up to 3 Straight Lines",
           "cost": 2,
           "range": [1, 2],
@@ -20795,6 +20808,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "underfoot_gust",
           "name": "Underfoot Gust",
+          "tags": ["inspiring"],
           "cost": 1,
           "target": "self",
           "text": "At the start of your next turn, the unit chosen to take that turn may move 1 tile for free. This unit's turn ends.",
@@ -21011,6 +21025,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "soul_arrow",
           "name": "Soul Arrow",
+          "tags": ["assist"],
           "cost": 1,
           "range": [1, 3],
           "rangeText": "1-3",
@@ -21076,6 +21091,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "shield_of_symbolatry",
           "name": "Shield of Symbolatry",
+          "tags": ["inspiring"],
           "cost": 1,
           "target": "self",
           "text": "Armour up to 3 or the number of cards in your hand, whichever is greater, up to a maximum of 7 armour.",
@@ -21279,6 +21295,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "predatory_glide",
           "name": "Predatory Glide",
+          "tags": ["inspiring"],
           "cost": 1,
           "text": "Move this unit up to 2 tiles for free. Each time it moves a tile this way, deal 1 damage to all surrounding enemy units. This unit may move over other units this way, but this ability must leave this unit alone on its tile. Use only once per turn.",
           "limits": {
@@ -21357,6 +21374,7 @@ export const initialCardsData: CardsDataSchema = {
           "id": "defenders_swoop",
           "rangeIsMoveDistance": true,
           "name": "Defender's Swoop",
+          "tags": ["inspiring"],
           "cost": 2,
           "range": [
             1,
@@ -21441,9 +21459,7 @@ export const initialCardsData: CardsDataSchema = {
           "id": "crackling_roar",
           "name": "Crackling Roar",
           "cost": 1,
-          "tags": [
-            "melee"
-          ],
+          "tags": ["melee", "inspiring"],
           "text": "Deals 3 damage. Then, deals 3 damage to all surrounding enemy units.",
           "effects": [
             {
@@ -21549,6 +21565,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "throwing_knife",
           "name": "Throwing Knife",
+          "tags": ["assist"],
           "cost": 1,
           "range": [1, 2],
           "rangeText": "1-2",
@@ -21702,6 +21719,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "yanking_chain",
           "name": "Yanking Chain",
+          "tags": ["inspiring"],
           "tagNote": "Empty Tile Target",
           "cost": 1,
           "range": [1, 2],
@@ -21720,6 +21738,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "protective_binding",
           "name": "Protective Binding",
+          "tags": ["assist"],
           "cost": 2,
           "target": "self",
           "text": "This unit and all friendly units surrounding it armour up to 5.",
@@ -21786,6 +21805,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "instant_quicksand",
           "name": "Instant Quicksand",
+          "tags": ["assist"],
           "tagNote": "Tile Target",
           "cost": 1,
           "range": [1, 2],
