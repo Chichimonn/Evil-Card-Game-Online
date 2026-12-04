@@ -3,7 +3,7 @@ import { describeAttachments } from '../utils/fairyAttachments';
 import { CardItem, CardAbility } from '../types/card';
 import { BattlefieldUnit, PlayerId } from '../types/game';
 import { BattlefieldCardStandee } from './BattlefieldCardStandee';
-import { getSurroundingHexes, isTileScorched } from '../utils/hexGridMath';
+import { getSurroundingHexes, getHexMovementDirection, isTileScorched } from '../utils/hexGridMath';
 import { hasColdFeetEffect } from '../utils/turnRestrictions';
 import { hasNoxiousBurstEffect } from '../utils/noxiousBurst';
 import { isFlowingStanceActive, hasCephalopodReach } from '../utils/flowingStance';
@@ -139,6 +139,21 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
     hexCells.forEach((c) => map.set(c.id, c));
     return map;
   }, [hexCells]);
+
+  // From a tile's centre to the next one's, in each of the six directions (see chosenDirection), read off a middle tile
+  const directionVectors = useMemo(() => {
+    const out: Record<number, { x: number; y: number; angle: number }> = {};
+    const from = cellsById.get('D3');
+    getSurroundingHexes('D3').forEach((h) => {
+      const to = cellsById.get(h);
+      const dir = getHexMovementDirection('D3', h);
+      if (!from || !to || dir === null) return;
+      const x = to.cx - from.cx;
+      const y = to.cy - from.cy;
+      out[dir] = { x, y, angle: (Math.atan2(y, x) * 180) / Math.PI };
+    });
+    return out;
+  }, [cellsById]);
 
   // Camera depth calculation for standees:
   // In isometric view with rotateX(boardPitch) and rotateZ(boardYaw),
@@ -494,6 +509,22 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
                     🔒
                   </text>
                 )}
+
+                {/* The way a unit that travels by itself is heading (e.g. Cyclone) */}
+                {unitOnHex?.chosenDirection !== undefined &&
+                  directionVectors[unitOnHex.chosenDirection] && (
+                    <polygon
+                      points="0,-13 20,0 0,13"
+                      transform={`translate(${cell.cx + directionVectors[unitOnHex.chosenDirection].x * 0.28}, ${
+                        cell.cy + directionVectors[unitOnHex.chosenDirection].y * 0.28
+                      }) rotate(${directionVectors[unitOnHex.chosenDirection].angle})`}
+                      fill="#fbbf24"
+                      stroke="#451a03"
+                      strokeWidth={2.5}
+                      strokeLinejoin="round"
+                      className="pointer-events-none"
+                    />
+                  )}
 
                 {/* A unit off the board lands here (e.g. Bounce Up High): a warning sign, upright for the viewer */}
                 {isAirborneDrop && (

@@ -10,6 +10,8 @@ export const TYPE_LINES: Record<string, string> = {
   "toadstool": "Token Unit.", // Toadstool
   "freak": "Token Unit.", // Freak
   "apparition": "Token Unit.", // Apparition
+  "illusory_wall": "Token Unit.", // Illusory Wall
+  "cyclone": "Token Unit.", // Cyclone
 
   // ---- Realms of Man ----
   "sentinel_knight": "Basic Unit.", // Sentinel Knight
@@ -297,4 +299,7 @@ export const TYPE_LINES: Record<string, string> = {
   "battery_pack_rager": "Promote a Lightning.", // Battery-Pack Rager
   "electric_grenadier": "Promote a Lightning.", // Electric Grenadier
   "circuitry_elemental": "Promote a Lightning.", // Circuitry Elemental
+  "tamer_of_whirling_winds": "Promote a Nimbus.", // Tamer of Whirling Winds
+  "cyclone_commander": "Promote a Nimbus.", // Cyclone Commander
+  "galecutter_roc": "Promote a Nimbus.", // Galecutter Roc
 };

@@ -56,6 +56,10 @@ export interface BattlefieldUnit {
   nextAttackBonus?: { amount: number; scope: 'allHits' | 'firstHit'; source: string; knockbackOnLastHit?: number } | null;
   nextArmourAbilityBonus?: { amount: number; source: string } | null;
   killedEnemyThisTurn?: boolean; // e.g. Relentless Rage: this unit killed an enemy unit this turn; cleared at turn end
+  // The direction this unit travels in by itself, an index in CUBE_DIRECTIONS (e.g. Cyclone, see utils/chosenDirection), and
+  // the turn whose start it last did so at
+  chosenDirection?: number;
+  chosenDirectionKey?: number;
   turnStartKey?: number; // the turn whose turn-start passives this unit already resolved (they run once per turn)
   passiveTurnMarks?: Record<string, number>; // passive id -> turn number it last triggered (for "the first time each turn")
   // e.g. Target Acquired: the next attack that hits this unit this turn deals this much more per hit; cleared at turn end

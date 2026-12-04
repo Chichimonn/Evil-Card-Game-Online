@@ -117,6 +117,7 @@ import {
   buildOwnHitStep
 } from './utils/providerChain';
 import { applyTurnStartPassives } from './utils/turnStartPassives';
+import { getChosenDirectionMove, getDirectionChoices, needsDirectionChosen } from './utils/chosenDirection';
 import { canUseAbilityThisTurn, isOncePerTurn, canTriggerPassiveThisTurn, recordTurnUsage, recordAbilityUse, freeUseKey, getAttacksUsedThisTurn, hasAttackedUnitThisTurn, UNIVERSAL_MOVE_KEY } from './utils/turnLimits';
 import {
   getTargetTileScorch,
@@ -1712,23 +1713,18 @@ export default function App() {
               setTimeout(ask);
               return;
             }
-            setUnitsOnBoard((prev) =>
-              prev[spot]
-                ? prev
-                : {
-                    ...prev,
-                    [spot]: {
-                      instanceId: newInstanceId(`token_${tokenDef.id}`),
-                      card: { ...tokenDef, type: 'token' },
-                      owner: unit.owner,
-                      hexId: spot,
-                      damageCounters: 0,
-                      armour: 0,
-                      currentAp: 0,
-                      promotedCards: []
-                    }
-                  }
-            );
+            const token: BattlefieldUnit = {
+              instanceId: newInstanceId(`token_${tokenDef.id}`),
+              card: { ...tokenDef, type: 'token' },
+              owner: unit.owner,
+              hexId: spot,
+              damageCounters: 0,
+              armour: 0,
+              currentAp: 0,
+              promotedCards: []
+            };
+            setUnitsOnBoard((prev) => (prev[spot] ? prev : { ...prev, [spot]: token }));
+            askEnteringDirections([token]);
             showNotification(`👻 ${p.name}: ${unit.card.name} created ${tokenDef.name} on ${spot}.`);
           }
         );
@@ -1990,7 +1986,8 @@ export default function App() {
     moverInstanceId: string,
     path: string[],
     fromHex?: string,
-    followed = false
+    followed = false,
+    turnPlayer: PlayerId = activePlayer
   ): Record<string, BattlefieldUnit> => {
     const hex = Object.keys(board).find((h) => board[h].instanceId === moverInstanceId);
     if (!hex || path.length === 0) return board;
@@ -2023,10 +2020,10 @@ export default function App() {
     }
     const moverNow = next[hex];
     if (!moverNow) return next;
-    next = resolvePassiveDamage(next, getMoveDamage(moverNow, path, next, moverNow.owner === activePlayer, newDirections));
+    next = resolvePassiveDamage(next, getMoveDamage(moverNow, path, next, moverNow.owner === turnPlayer, newDirections));
     // "If the target moves during your opponent's next turn, it takes 6 damage for each tile moved" (e.g. Glue Gun)
     const glue = next[hex]?.moveDamageMark;
-    if (glue && glue.duringTurnOf === activePlayer) {
+    if (glue && glue.duringTurnOf === turnPlayer) {
       next = resolvePassiveDamage(next, [{ hex, amount: glue.perTile * path.length, source: glue.sourceName }]);
     }
     // Lock-Step on the mover: the unit that put it there follows, step for step in the same directions, stopping at
@@ -2057,7 +2054,7 @@ export default function App() {
         delete next[lockerHex];
         next[cur] = { ...locker, hexId: cur };
         showNotification(`🔗 Lock-Step: ${locker.card.name} followed ${mover.card.name} to ${cur}.`);
-        next = applyMoveTriggers(next, locker.instanceId, steps, lockerHex, true);
+        next = applyMoveTriggers(next, locker.instanceId, steps, lockerHex, true, turnPlayer);
       }
     }
     return next;
@@ -2392,6 +2389,90 @@ export default function App() {
     setIsTurnTransitioning(true);
   };
 
+  // "At the start of each player's turn, ... move this unit 1 tile in the chosen direction. If a unit blocks this unit from
+  // moving, this unit deals 18 damage to that unit. If this unit would move into the board boundary, it dies" (e.g.
+  // Cyclone): once per turn (turnKey), after every unit's turn-start armour. See utils/chosenDirection.
+  const moveUnitsInChosenDirection = (
+    board: Record<string, BattlefieldUnit>,
+    turnPlayer: PlayerId,
+    turnKey: number
+  ): Record<string, BattlefieldUnit> => {
+    let next = board;
+    const ids = Object.values(board)
+      .filter((u) => u.chosenDirection !== undefined && u.chosenDirectionKey !== turnKey)
+      .map((u) => u.instanceId);
+    ids.forEach((id) => {
+      const hex = Object.keys(next).find((h) => next[h].instanceId === id);
+      if (!hex) return;
+      const unit: BattlefieldUnit = { ...next[hex], chosenDirectionKey: turnKey };
+      next = { ...next, [hex]: unit };
+      const move = getChosenDirectionMove(unit, hex, next);
+      if (!move) return;
+      if (move.kind === 'dies') {
+        next = { ...next };
+        delete next[hex];
+        sendToGraveyard([unit]);
+        showNotification(`🌪️ ${unit.card.name} left the board from ${hex} and is gone (${move.source}).`);
+        checkVictory(next);
+      } else if (move.kind === 'blocked') {
+        // "If this unit would take damage from a Cyclone, instead the Cyclone applies knockback 1 counterclockwise around it
+        // to this unit. If this unit does not move this way, then it still takes the damage" (e.g. Instinctual Sidestep):
+        // { type: 'sidestepDamage', from: 'token:cyclone', rotation }
+        const blocker = next[move.by];
+        const sidestep = getUnitPassives(blocker).find((p) =>
+          (p.effects || []).some((e: any) => e.type === 'sidestepDamage' && e.from === `token:${unit.card.id}`)
+        );
+        if (sidestep) {
+          const rotation = (sidestep.effects as any[]).find((e) => e.type === 'sidestepDamage').rotation;
+          const rot = rotateUnitsAround(next, hex, [move.by], rotation, (u) => isImmuneToKnockback(u));
+          if (rot.moved.length > 0) {
+            next = rot.board;
+            showNotification(`💨 ${sidestep.name}: ${blocker.card.name} was knocked to ${rot.moved[0].to} instead of taking ${move.damage} damage from ${unit.card.name}.`);
+            return;
+          }
+        }
+        next = resolvePassiveDamage(next, [{ hex: move.by, amount: move.damage, source: `${unit.card.name}'s ${move.source}`, notByTurnUnit: true }]);
+      } else {
+        next = { ...next };
+        delete next[hex];
+        next[move.to] = { ...unit, hexId: move.to };
+        showNotification(`🌪️ ${unit.card.name} moved from ${hex} to ${move.to}.`);
+        if (!isImmuneToScorchDamage(unit) && (isTileScorched(hex, next, scorchedTiles) || isTileScorched(move.to, next, scorchedTiles))) {
+          next = resolvePassiveDamage(next, [{ hex: move.to, amount: 4, source: 'Scorched tile', notByTurnUnit: true }]);
+        }
+        next = applyMoveTriggers(next, id, [move.to], hex, false, turnPlayer);
+      }
+    });
+    return next;
+  };
+
+  // "When this unit enters, if there was no direction chosen when creating it, choose a direction" (e.g. Cyclone): its
+  // controller clicks the tile next to it that lies that way (an occupied one too). then: once every one is chosen.
+  const askEnteringDirections = (units: BattlefieldUnit[], then?: () => void) => {
+    const unit = units.find(needsDirectionChosen);
+    if (!unit || !unit.hexId) {
+      then?.();
+      return;
+    }
+    const rest = units.slice(units.indexOf(unit) + 1);
+    askCardChoice(
+      {
+        title: unit.card.name,
+        message: `Choose the direction ${unit.card.name} on ${unit.hexId} will move in.`,
+        player: unit.owner,
+        board: 'tile',
+        options: getDirectionChoices(unit.hexId).map((c) => ({ label: c.hex, value: String(c.direction), hex: c.hex }))
+      },
+      (value) => {
+        setUnitsOnBoard((prev) => {
+          const h = Object.keys(prev).find((k) => prev[k].instanceId === unit.instanceId);
+          return h ? { ...prev, [h]: { ...prev[h], chosenDirection: parseInt(value, 10) } } : prev;
+        });
+        askEnteringDirections(rest, then);
+      }
+    );
+  };
+
   const handleTurnTransitionComplete = () => {
     appendLog('turn', 'turn starts', transitionPlayer, gamePhase === 'playing' ? turnCount + 1 : 1);
     // Once the new turn has settled, its state is handed over (see the turn handoff below)
@@ -2427,7 +2508,7 @@ export default function App() {
       if (logMessages.length > 0) {
         showNotification(`Turn Start (${transitionPlayer === 'player1' ? 'P1' : 'P2'}): ${logMessages.join(' • ')}`);
       }
-      return updatedUnits;
+      return moveUnitsInChosenDirection(updatedUnits, transitionPlayer, currentTurnKey);
     });
   };
 
@@ -2660,22 +2741,24 @@ export default function App() {
         showNotification(`🎭 ${c.sourceName}: ${c.unit.card.name} was put down on ${spot}.`);
       });
       released.forEach((d) => {
-        if (next[d.hex]) return;
+        // (its tile taken in the meantime: the nearest one free around it)
+        const spot = [d.hex, ...getSurroundingHexes(d.hex)].find((h) => !next[h]);
+        if (!spot) return;
         const card = d.unit.engulfedCard!;
         next = {
           ...next,
-          [d.hex]: {
+          [spot]: {
             instanceId: newInstanceId(card.id),
             card,
             owner: d.unit.engulfedOwner!,
-            hexId: d.hex,
+            hexId: spot,
             damageCounters: 0,
             armour: 0,
             currentAp: 0,
             promotedCards: []
           }
         };
-        showNotification(`${card.name} breaks free from ${d.unit.card.name} and takes its place on ${d.hex}.`);
+        showNotification(`${card.name} breaks free from ${d.unit.card.name} and takes its place on ${spot}.`);
       });
       blasts.forEach((d) => (next = resolvePassiveDamage(next, getDeathBlast(d.unit, d.hex, next))));
       return next;
@@ -3492,6 +3575,11 @@ export default function App() {
   ): string[] =>
     hexes.filter((h) => {
       if (isUntargetableBy(unitsOnBoard[h], activePlayer)) return false;
+      // "Basic unit target" (e.g. Engulf in Winds)
+      if (!inMultiStage && (ability as any)?.targetMustBeBasic) {
+        const card = unitsOnBoard[h]?.card;
+        if (!card || !(card.basic === true || card.reinforce?.mode === 'basic')) return false;
+      }
       // "Use only against targets that this unit has already attacked this turn" (e.g. Chew Up)
       if (!inMultiStage && ability?.requires === 'target.attackedBySelfThisTurn') {
         return Boolean(unitsOnBoard[h] && hasAttackedUnitThisTurn(attacker, unitsOnBoard[h].instanceId));
@@ -7956,6 +8044,58 @@ export default function App() {
         return;
       }
 
+      // Subcase 3.003: "Create a Cyclone on the target's tile, choosing the direction toward this unit. The target is now
+      // under the Cyclone. That unit is no longer in play. When that Cyclone dies, the unit under it takes its place" (e.g.
+      // Engulf in Winds): { type: 'createToken', token, tile: 'targetUnitTile', direction: 'towardSelf', putsTargetUnder }.
+      // Under it as an engulfed unit is (see Engulf), so it comes back the same way.
+      const engulfToken: any = activeAbility.effects?.find((e: any) => e.type === 'createToken' && e.tile === 'targetUnitTile' && e.putsTargetUnder);
+      if (engulfToken) {
+        const target = unitsOnBoard[hexId];
+        const tokenDef = (cardsData.tokens || []).find((t) => t.id === engulfToken.token);
+        if (!target || !tokenDef) return;
+        if (isTokenLimitReached(activeAbility, unitsOnBoard, activePlayer)) {
+          showNotification(`You already control a ${tokenDef.name}, so ${activeAbility.name} would do nothing.`);
+          return;
+        }
+        if (isImmuneToNonDamageEffects(target)) {
+          showNotification(`${target.card.name} is immune to non-damage effects right now, so ${activeAbility.name} can't affect it.`);
+          return;
+        }
+        const casterHex = activeTurnUnitHex;
+        const newAp = Math.max(0, activeTurnUnit.currentAp - cost);
+        const newCounts = recordAbilityUse(activeTurnUnit.usedTurnCounts || {}, activeAbility);
+        const token: BattlefieldUnit = {
+          instanceId: newInstanceId(`token_${tokenDef.id}`),
+          card: { ...tokenDef, type: 'token' },
+          owner: activePlayer,
+          hexId,
+          damageCounters: 0,
+          armour: 0,
+          currentAp: 0,
+          promotedCards: [],
+          engulfedCard: target.card,
+          engulfedOwner: target.owner,
+          chosenDirection: getHexMovementDirection(hexId, casterHex) ?? undefined
+        };
+        leftPlayAliveRef.current.add(target.instanceId);
+        setUnitsOnBoard((prev) => {
+          if (prev[hexId]?.instanceId !== target.instanceId) return prev;
+          const next = { ...prev, [hexId]: token };
+          if (next[casterHex]) next[casterHex] = { ...next[casterHex], currentAp: newAp, usedTurnCounts: newCounts };
+          checkVictory(next);
+          return next;
+        });
+        playCardDrawSound();
+        setActiveAbility(null);
+        showNotification(
+          `${activeTurnUnit.card.name} used ${activeAbility.name}: ${target.card.name} is under a ${tokenDef.name} on ${hexId} until it dies. (${cost} AP spent, ${newAp} AP remaining).`
+        );
+        askEnteringDirections([token], () => {
+          if (cost > 0 && newAp <= 0) switchTurn(false);
+        });
+        return;
+      }
+
       // Subcase 3.004: "Look at the top X cards of your deck, where X is the number of enemy units on or surrounding the
       // target tile. Put one into your hand and the rest on the bottom of your deck" (e.g. Chart the Field):
       // { type: 'lookTop', count: 'enemyUnitsOnOrSurroundingTargetTile', toHand: 1, restTo: 'bottomOfDeck' }
@@ -8404,9 +8544,10 @@ export default function App() {
           `${activeTurnUnit.card.name} created ${tokenUnits.length > 1 ? `${tokenUnits.length} ${tokenUnit.card.name} tokens on ${tokenHexes.join(' and ')}` : `${tokenUnit.card.name} on ${hexId}`}! (${cost === 0 ? 'Free' : `${cost} AP spent`}, ${newAp} AP remaining).`
         );
 
-        if (cost > 0 && newAp <= 0) {
-          switchTurn(false);
-        }
+        // (the turn waits for a direction to be chosen, e.g. Cyclone)
+        askEnteringDirections(tokenUnits, () => {
+          if (cost > 0 && newAp <= 0) switchTurn(false);
+        });
         return;
       }
 
@@ -9311,8 +9452,16 @@ export default function App() {
         const ownOptionalKb = conditionalKbHolds && conditionalKb!.optional ? conditionalKb!.distance : 0;
         const ownKbTiles =
           getAbilityKnockbackTiles(activeAbility) || (conditionalKbHolds && !conditionalKb!.optional ? conditionalKb!.distance : 0);
+        // (a straight-line attack pushes its target on along the line, from however far away, e.g. Perforation: away from the
+        // tile before it)
+        const shotLine =
+          ownKbTiles > 0 && isStraightLineAbility(activeAbility)
+            ? getAllStraightLinesFromHex(activeTurnUnitHex).find((l) => l.includes(hexId))
+            : undefined;
+        const lineKbOrigin = shotLine && shotLine.indexOf(hexId) > 0 ? shotLine[shotLine.indexOf(hexId) - 1] : null;
         const ownKbApplies =
-          ownKbTiles > 0 && (activeAbility.tags?.includes('melee') || getHexDistance(activeTurnUnitHex, hexId) === 1);
+          ownKbTiles > 0 &&
+          (activeAbility.tags?.includes('melee') || getHexDistance(activeTurnUnitHex, hexId) === 1 || Boolean(lineKbOrigin));
         const extraKb = getAttackerExtraKnockback(activeTurnUnit);
         if (
           !attackKbDecision &&
@@ -9375,7 +9524,9 @@ export default function App() {
           let pendingKbTiles = ownKbTiles;
           if (attackKbDecision?.apply) pendingKbTiles = Math.max(pendingKbTiles, attackKbDecision.tiles);
           const pendingKbMelee =
-            activeAbility.tags?.includes('melee') || getHexDistance(activeTurnUnitHex, hexId) === 1 || Boolean(attackKbDecision?.originHex);
+            activeAbility.tags?.includes('melee') ||
+            getHexDistance(activeTurnUnitHex, hexId) === 1 ||
+            Boolean(attackKbDecision?.originHex || lineKbOrigin);
           if (pendingKbTiles > 0 && pendingKbMelee) {
             if (!knockbackDecision) {
               setKnockbackChoicePending({
@@ -10054,10 +10205,12 @@ export default function App() {
         if (isMeleeAttackAbility(activeAbility)) {
           knockbackTiles = Math.max(knockbackTiles, getMeleeTargetedSelfKnockback(targetUnit));
         }
-        const knockbackOriginHex = attackKbDecision?.originHex || activeTurnUnitHex;
+        const knockbackOriginHex = attackKbDecision?.originHex || lineKbOrigin || activeTurnUnitHex;
 
         const isMeleeOrRange1 =
-          activeAbility.tags?.includes('melee') || getHexDistance(activeTurnUnitHex, hexId) === 1 || Boolean(attackKbDecision?.originHex);
+          activeAbility.tags?.includes('melee') ||
+            getHexDistance(activeTurnUnitHex, hexId) === 1 ||
+            Boolean(attackKbDecision?.originHex || lineKbOrigin);
         let knockbackDestination: { finalHex: string; tilesMoved: number; blockedCount: number } | null = null;
         let extraBlockedDamage = 0;
 

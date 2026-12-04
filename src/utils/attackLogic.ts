@@ -192,6 +192,13 @@ export function evalAttackerCondition(cond: string, attacker: BattlefieldUnit, i
   const hand = cond.match(/^owner\.cardsInHand>=(\d+)$/);
   if (hand) return getHandSize(attacker.owner) >= parseInt(hand[1], 10);
   if (cond === 'self.hasArmour') return attacker.armour > 0;
+  // "When this unit is on a tile surrounding a Cyclone" (e.g. Storm Empowerment), whoever controls it
+  const nextTo = cond.match(/^self\.surroundingToken:(.+)$/);
+  if (nextTo) {
+    const board = getCurrentUnitsOnBoard();
+    const at = Object.keys(board).find((h) => board[h].instanceId === attacker.instanceId);
+    return Boolean(at) && getSurroundingHexes(at!).some((h) => board[h]?.card.id === nextTo[1]);
+  }
   // "If this unit is damaged" (e.g. Enrage), "If this unit has already taken damage this turn" (e.g. Adrenaline)
   if (cond === 'self.hasDamage') return attacker.damageCounters > 0;
   if (cond === 'self.tookDamageThisTurn') return Boolean(attacker.tookDamageThisTurn);
@@ -1488,7 +1495,8 @@ function getArmourBypass(hit: AttackHit, options?: AttackExecutionOptions): { al
     (!e.melee || isMelee) && (!e.if || (attacker ? evalAttackerCondition(e.if, attacker, isBehind) === true : false));
   for (const p of getUnitPassives(attacker)) {
     for (const e of (p.effects || []) as any[]) {
-      if (e.type === 'bypassArmourUpTo' && passiveApplies(e)) {
+      // ("The first hit of each attack this unit makes bypasses up to 2 armour", e.g. Razor Feathers: scope 'firstHit')
+      if (e.type === 'bypassArmourUpTo' && passiveApplies(e) && (e.scope !== 'firstHit' || hit.hitIndex === 1)) {
         // ("bypass armour up to twice the number of tiles it has moved this turn", e.g. Melting Point:
         // { amount: { perTileMovedThisTurn: 2 } })
         upTo +=

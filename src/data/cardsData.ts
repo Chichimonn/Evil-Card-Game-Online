@@ -160,6 +160,40 @@ export const initialCardsData: CardsDataSchema = {
       "art": "art/tokens/illusory_wall.png",
       "passives": [],
       "abilities": []
+    },
+    {
+      "id": "cyclone",
+      "name": "Cyclone",
+      "set": "Parallel Challengers",
+      "hp": 1,
+      "ap": 0,
+      "art": "art/tokens/cyclone.png",
+      "passives": [
+        {
+          "id": "true_force_of_nature",
+          "name": "True Force of Nature",
+          "trigger": "turnStart",
+          "text": "When this unit enters, if there was no direction chosen when creating it, choose a direction. At the start of each player's turn, armour up to 18. Then, move this unit 1 tile in the chosen direction. If a unit blocks this unit from moving, this unit deals 18 damage to that unit. If this unit would move into the board boundary, it dies.",
+          "effects": [
+            {
+              "type": "chooseDirection",
+              "when": "enters"
+            },
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 18
+            },
+            {
+              "type": "moveInChosenDirection",
+              "distance": 1,
+              "damageToBlockingUnit": 18,
+              "diesAtBoundary": true
+            }
+          ]
+        }
+      ],
+      "abilities": []
     }
   ],
   "cards": [
@@ -22765,6 +22799,250 @@ export const initialCardsData: CardsDataSchema = {
               "area": "allUnitsOnPath"
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "tamer_of_whirling_winds",
+      "set": "Parallel Challengers",
+      "name": "Tamer of Whirling Winds",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Nimbus"
+          ]
+        ]
+      },
+      "hp": 23,
+      "ap": 3,
+      "art": "art/tamer_of_whirling_winds.png",
+      "passives": [
+        {
+          "id": "storm_empowerment",
+          "name": "Storm Empowerment",
+          "trigger": "static",
+          "text": "When this unit is on a tile surrounding a Cyclone, its attacks bypass all armour.",
+          "effects": [
+            {
+              "type": "ignoreTargetArmour",
+              "if": "self.surroundingToken:cyclone"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "perforation",
+          "name": "Perforation",
+          "cost": 1,
+          "straightLine": true,
+          "target": "direction",
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3",
+          "targetText": "straight line",
+          "text": "Deals 5 damage to the first unit on the path. Knockback 1.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1,
+              "area": "firstUnitInStraightLine"
+            },
+            {
+              "type": "knockback",
+              "target": "hitUnit",
+              "distance": 1
+            }
+          ]
+        },
+        {
+          "id": "mould_the_cyclone",
+          "name": "Mould the Cyclone",
+          "tagNote": "Empty Surrounding Tile Target",
+          "cost": 3,
+          "target": "emptyTile",
+          "targetText": "empty surrounding tile",
+          "text": "If you don't control a Cyclone, create a Cyclone token on the target tile (it is a token with 1HP, 0AP, and Passive- True Force of Nature).",
+          "effects": [
+            {
+              "type": "createToken",
+              "token": "cyclone",
+              "tile": "chosenEmptySurrounding",
+              "if": "noFriendlyToken:cyclone"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cyclone_commander",
+      "set": "Parallel Challengers",
+      "name": "Cyclone Commander",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Nimbus"
+          ]
+        ]
+      },
+      "hp": 21,
+      "ap": 3,
+      "art": "art/cyclone_commander.png",
+      "passives": [
+        {
+          "id": "instinctual_sidestep",
+          "name": "Instinctual Sidestep",
+          "trigger": "static",
+          "text": "If this unit would take damage from a Cyclone, instead the Cyclone applies knockback 1 counterclockwise around it to this unit. If this unit does not move this way, then it still takes the damage.",
+          "effects": [
+            {
+              "type": "sidestepDamage",
+              "from": "token:cyclone",
+              "rotation": "counterClockwise"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "warning_sign_swing",
+          "name": "Warning-Sign Swing",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 5 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "engulf_in_winds",
+          "name": "Engulf in Winds",
+          "tagNote": "Basic Unit Target",
+          "cost": 3,
+          "tags": [
+            "melee"
+          ],
+          "target": "anyUnit",
+          "targetMustBeBasic": true,
+          "targetText": "basic unit target",
+          "text": "If you control a Cyclone, this ability does nothing. Create a Cyclone on the target's tile, choosing the direction toward this unit (it is a token with 1HP, 0AP, and Passive- True Force of Nature). The target is now under the Cyclone. That unit is no longer in play. When that Cyclone dies, the unit under it takes its place (The unit is under its owner's control and starts at full HP).",
+          "effects": [
+            {
+              "type": "createToken",
+              "token": "cyclone",
+              "tile": "targetUnitTile",
+              "direction": "towardSelf",
+              "putsTargetUnder": true,
+              "if": "noFriendlyToken:cyclone"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "galecutter_roc",
+      "set": "Parallel Challengers",
+      "name": "Galecutter Roc",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Nimbus"
+          ]
+        ]
+      },
+      "hp": 22,
+      "ap": 3,
+      "art": "art/galecutter_roc.png",
+      "passives": [
+        {
+          "id": "razor_feathers",
+          "name": "Razor Feathers",
+          "trigger": "static",
+          "text": "The first hit of each attack this unit makes bypasses up to 2 armour.",
+          "effects": [
+            {
+              "type": "bypassArmourUpTo",
+              "amount": 2,
+              "appliesTo": "ownAttacks",
+              "scope": "firstHit"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "cutting_gale",
+          "name": "Cutting Gale",
+          "cost": 1,
+          "straightLine": true,
+          "target": "direction",
+          "targetText": "Choose a direction. Hits first unit in a straight line",
+          "text": "Deals 5 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1,
+              "area": "firstUnitInStraightLine"
+            }
+          ]
+        },
+        {
+          "id": "spirit_away",
+          "name": "Spirit Away",
+          "tagNote": "Empty Tile Target",
+          "isMultiStage": true,
+          "cost": 2,
+          "text": "Choose up to 1 unit target within range 1 of this unit (friendly or enemy). Move this unit to the target tile. Then, if a unit was targeted, you may place it on an empty tile surrounding this unit.",
+          "effects": [
+            {
+              "type": "chooseUnit",
+              "id": "spiritTarget",
+              "count": {
+                "max": 1
+              },
+              "within": "range1OfSelf",
+              "allegiance": "any"
+            },
+            {
+              "type": "move",
+              "target": "self",
+              "tile": "target"
+            },
+            {
+              "type": "place",
+              "unit": "spiritTarget",
+              "tile": "chosenEmptySurroundingSelf",
+              "optional": true,
+              "if": "spiritTarget.chosen"
+            }
+          ],
+          "script": null,
+          "target": "emptyTile",
+          "targetText": "empty tile target",
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3"
         }
       ]
     }

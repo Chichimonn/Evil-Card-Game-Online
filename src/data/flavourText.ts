@@ -260,6 +260,8 @@ export const FLAVOUR_TEXT: Record<string, string> = {
   "toadstool": "A common mushroom of an uncommon size.", // Toadstool
   "freak": "This unfortunate creature is the brainchild of an uncaring creator, building it for one purpose alone. It cannot think or feel.", // Freak
   "apparition": "A long-dead soul forgotten by all but one person, it doesn't know that the one it faithfully protects is also long-dead.", // Apparition
+  "illusory_wall": "", // Illusory Wall
+  "cyclone": "", // Cyclone
 
   // ---- Parallel Challengers ----
   "lightning_plunderer": "This sea pirate received a magical device from a raid that emits electricity. Fashioning himself the Lightning Plunderer, he is, in reality, a really bold and audacious criminal armed with a taser and the will to steal.", // Lightning Plunderer
@@ -302,4 +304,7 @@ export const FLAVOUR_TEXT: Record<string, string> = {
   "battery_pack_rager": "", // Battery-Pack Rager
   "electric_grenadier": "", // Electric Grenadier
   "circuitry_elemental": "", // Circuitry Elemental
+  "tamer_of_whirling_winds": "", // Tamer of Whirling Winds
+  "cyclone_commander": "", // Cyclone Commander
+  "galecutter_roc": "", // Galecutter Roc
 };
