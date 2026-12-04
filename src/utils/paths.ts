@@ -7,6 +7,8 @@ import { getSurroundingHexes, parseHexId, offsetToCube, cubeToOffset, toHexId } 
  *   "pathRule": "straight"   (optional: path must be a straight line; otherwise any connected path)
  *   "pathRule": "noSameDirectionTwice"   (each step turns: never the same direction twice in a row, e.g. Twisting Beam)
  *   "range": [min, max]      (path length limits)
+ *   "loopPath": { "minTiles": N }   (instead of usesPath, e.g. Complete Circuit: a path of at least N tiles, starting with
+ *                             this unit's own tile and ending on a tile surrounding it; the drawn path leaves its own out)
  * Units along a path never block it (per the rules), so no blocking logic here.
  */
 export interface PathSpec {
@@ -14,6 +16,7 @@ export interface PathSpec {
   maxLength: number;
   straight: boolean;
   zigzag?: boolean;
+  loop?: boolean; // its last tile must surround the unit it starts from
 }
 
 export function getPathSpec(ability?: CardAbility | null): PathSpec | null {
@@ -22,6 +25,8 @@ export function getPathSpec(ability?: CardAbility | null): PathSpec | null {
   // "Move up to N tiles in a straight line for free, then ..." (e.g. Spitfire Landing): the move is drawn as a path
   const lineMove = getSelfStraightLineMove(ability);
   if (lineMove) return { minLength: lineMove.minTiles, maxLength: lineMove.maxTiles, straight: true };
+  // (no longest length: it can't visit a tile twice, so the board is the limit: 48 tiles, this unit's own among them)
+  if (typeof a.loopPath?.minTiles === 'number') return { minLength: a.loopPath.minTiles - 1, maxLength: 47, straight: false, loop: true };
   if (!a.usesPath) return null;
   const range: number[] | undefined = Array.isArray(a.range) && a.range.length > 0 ? a.range : undefined;
   const pathLength: number | undefined = typeof a.pathLength === 'number' ? a.pathLength : undefined;
@@ -180,6 +185,9 @@ export function validatePath(casterHex: string, path: string[], spec: PathSpec):
     }
     seen.add(h);
     prev = h;
+  }
+  if (spec.loop && !getSurroundingHexes(casterHex).includes(path[path.length - 1])) {
+    return { valid: false, reason: 'This path must end on a tile surrounding this unit.' };
   }
   if (spec.zigzag) {
     for (let i = 1; i < path.length; i++) {

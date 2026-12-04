@@ -12,7 +12,7 @@ import {
   toHexId,
   getHexMovementDirection
 } from './hexGridMath';
-import { getUnitPassives, hasFeedingFrenzy } from './unitPassives';
+import { getUnitPassives, hasFeedingFrenzy, isImmuneToOwnAbilityDamage } from './unitPassives';
 import { getQualifyingPromotedAbilities } from './promotedAbilities';
 import { getAttacksUsedThisTurn, getAbilitiesUsedThisTurn, hasAttackedUnitThisTurn } from './turnLimits';
 import { getCurrentTurnNumber, getCurrentUnitsOnBoard, isHexScorchedNow, tookLastTurn, getHandSize } from './boardContext';
@@ -541,6 +541,9 @@ export function applyAttackerBonusPassives(
         e.type === 'damageBonus' &&
         ((typeof e.if === 'string' && bonusConditionHolds(e.if) !== null) ||
           (!e.if && typeof e.amount?.perTileMovedThisTurn === 'number') ||
+          // "...additional damage on the first hit equal to the number of units this unit has previously damaged this
+          // turn" (e.g. Borrowed Charge)
+          (!e.if && typeof e.amount?.perUnitDamagedThisTurn === 'number') ||
           (!e.if && isArmourFormula(e.amount)) ||
           (typeof e.if === 'string' && isArmourFormula(e.amount)))
     );
@@ -566,7 +569,8 @@ export function applyAttackerBonusPassives(
           ? 0
           : Math.min(
               typeof eff.amount.max === 'number' ? eff.amount.max : Infinity,
-              eff.amount.perTileMovedThisTurn * (attacker.tilesMovedThisTurn || 0)
+              (eff.amount.perTileMovedThisTurn || 0) * (attacker.tilesMovedThisTurn || 0) +
+                (eff.amount.perUnitDamagedThisTurn || 0) * (attacker.damagedIdsThisTurn?.length || 0)
             );
       if (!amount && !perHit) return;
       const distance =
@@ -709,8 +713,9 @@ export function applyAttackerBonusPassives(
 /**
  * Calculates the amount of damage an ability inflicts on the unit using it.
  */
-export function getAbilitySelfDamage(ability?: CardAbility | null): number {
-  if (!ability) return 0;
+export function getAbilitySelfDamage(ability?: CardAbility | null, user?: BattlefieldUnit | null): number {
+  // (user: the unit using it, which may take no damage from its own abilities, e.g. Insulated)
+  if (!ability || (user && isImmuneToOwnAbilityDamage(user))) return 0;
   let selfDmg = 0;
   if (ability.effects && Array.isArray(ability.effects)) {
     for (const eff of ability.effects) {

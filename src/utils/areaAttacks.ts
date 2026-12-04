@@ -11,7 +11,7 @@ import {
 } from './hexGridMath';
 import { executeSequentialHits, applyAttackerBonusPassives, extraHitConditionHolds, AttackHit, AttackExecutionOptions, markDamageCapUsed } from './attackLogic';
 import { withAttackStatuses } from './statusEffects';
-import { DamageEvent, hasFeedingFrenzy, isImmuneToNonDamageEffects } from './unitPassives';
+import { DamageEvent, hasFeedingFrenzy, isImmuneToOwnAbilityDamage, isImmuneToNonDamageEffects } from './unitPassives';
 import { getUsableArmour, settleSharedArmour } from './turnRestrictions';
 import { isHexScorchedNow } from './boardContext';
 
@@ -56,6 +56,8 @@ const SUPPORTED_AREAS = [
   // Every tile in a straight line from this unit up to each chosen target tile, that tile included (e.g. Tentacle Slam:
   // "up to 3 tile targets, straight lines | Deals 9 damage to all units along a path")
   'allUnitsOnPathToEachTargetTile',
+  // The first unit, friend or foe, in each of the six directions from the target tile (e.g. Lightning Grenade)
+  'firstUnitInEachDirectionFromTargetTile',
   // The target unit only, as part of an area ability (e.g. Radiant Burst: heal around itself, then damage the target)
   'targetUnit'
 ];
@@ -69,7 +71,7 @@ const healedHexesNote = (amount: number, healedSelf: number, eff: any) =>
 /** True if the ability has a damage effect with an area this file knows how to resolve. */
 export function isAreaAttack(ability?: CardAbility | null): boolean {
   if (!ability) return false;
-  const usesPath = Boolean((ability as any).usesPath);
+  const usesPath = Boolean((ability as any).usesPath || (ability as any).loopPath);
   return getDamageEffects(ability).some(
     (e) =>
       SUPPORTED_AREAS.includes(e.area) || isTokenArea(e.area) || isRangeArea(e.area) || (usesPath && PATH_AREAS.includes(e.area))
@@ -140,6 +142,13 @@ function getAreaHexes(
       return { hexes: [targetHex], enemyOnly: false };
     case 'targetTiles':
       return { hexes: opts?.targetHexes ?? [targetHex], enemyOnly: false };
+    case 'firstUnitInEachDirectionFromTargetTile':
+      return {
+        hexes: getAllStraightLinesFromHex(targetHex)
+          .map((line) => line.find((h) => opts?.units?.[h]))
+          .filter((h): h is string => Boolean(h)),
+        enemyOnly: false
+      };
     case 'allUnitsOnPathToEachTargetTile': {
       const lines = getAllStraightLinesFromHex(casterHex);
       const hexes = (opts?.targetHexes ?? [targetHex]).flatMap((t) => {
@@ -245,6 +254,9 @@ export function resolveAreaAttack(
     if (typeof v?.perTileTravelled === 'number') return v.perTileTravelled * (opts?.tilesTravelled || 0);
     const f = typeof v?.formula === 'string' ? v.formula.match(/^\s*(\d+)\s*-\s*healed\s*$/) : null;
     if (f) return Math.max(0, parseInt(f[1], 10) - healedSelf);
+    // "12 damage ... minus the number of tiles on the path", this unit's own tile counted (e.g. Complete Circuit)
+    const loop = typeof v?.formula === 'string' ? v.formula.match(/^\s*(\d+)\s*-\s*pathTilesIncludingSelf\s*$/) : null;
+    if (loop) return Math.max(0, parseInt(loop[1], 10) - ((path?.length || 0) + 1));
     if (v === 'totalHealed') return healedTotal;
     // "...plus an additional damage for each armour removed from surrounding units this way" (e.g. Chemical Rinse):
     // { formula: 'armourRemoved', plus }, the armour an earlier removeArmour effect took off every unit it reached
@@ -256,6 +268,8 @@ export function resolveAreaAttack(
   const hitUnit = (hexId: string, effect: any): { defeated: boolean; hitsUsed: number } | void => {
     const u = working[hexId];
     if (!u) return;
+    // "This unit does not take damage from its own abilities" (e.g. Insulated)
+    if (hexId === casterHex && isImmuneToOwnAbilityDamage(u)) return;
     // Units it leaves out (e.g. Death Wail: "that are not Apparitions")
     if (Array.isArray(effect.excludeTokens) && effect.excludeTokens.includes(u.card.id)) return;
     // Feeding Frenzy turns hits on allies into heals, a non-damage effect: an immune ally (Machine Heart) is unaffected
@@ -264,6 +278,8 @@ export function resolveAreaAttack(
     // used this turn" (e.g. Wind Javelins)
     // ("8 damage, minus twice their range": '8 - 2 * range')
     const falloff = typeof effect.amount?.formula === 'string' ? effect.amount.formula.match(/^\s*(\d+)\s*-\s*(?:(\d+)\s*\*\s*)?range\s*$/) : null;
+    // "...equal to 6 minus its range from that tile" (e.g. Lightning Grenade): '6 - rangeFromTargetTile'
+    const fromTarget = typeof effect.amount?.formula === 'string' ? effect.amount.formula.match(/^\s*(\d+)\s*-\s*rangeFromTargetTile\s*$/) : null;
     const perUse = ((effect.modifiers || []) as any[]).reduce(
       (s, m) => s + (typeof m.addAmount?.perPreviousUseThisTurn === 'number' ? m.addAmount.perPreviousUseThisTurn * (opts?.previousUses || 0) : 0),
       0
@@ -279,7 +295,9 @@ export function resolveAreaAttack(
         ? perOwnDamage
         : falloff
           ? parseInt(falloff[1], 10) - parseInt(falloff[2] || '1', 10) * getHexDistance(casterHex, hexId)
-          : num(effect.amount, 0)) + perUse;
+          : fromTarget
+            ? parseInt(fromTarget[1], 10) - getHexDistance(targetHex, hexId)
+            : num(effect.amount, 0)) + perUse;
     const count = num(effect.hits, 1);
     if (amount <= 0) return;
 
@@ -352,7 +370,8 @@ export function resolveAreaAttack(
       damageEvents.push({
         hexId,
         damagedUnitOwner: u.owner,
-        damageAmount: dmgDealt
+        damageAmount: dmgDealt,
+        instanceId: u.instanceId
       });
     }
 

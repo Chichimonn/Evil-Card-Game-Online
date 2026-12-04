@@ -93,6 +93,7 @@ import { ChoiceModal } from './components/ChoiceModal';
 import { CardChoiceModal } from './components/CardChoiceModal';
 import {
   getAbilityApCost,
+  withCurrentCost,
   getApSpent,
   isPromotedAbilityProvider,
   getQualifyingPromotedAbilities,
@@ -131,6 +132,7 @@ import {
   isUnitMindless,
   getDrawBlock,
   resolveArmourUpTo,
+  isImmuneToOwnAbilityDamage,
   hasFeedingFrenzy,
   checkAndTriggerEmbeddedPress,
   DamageEvent,
@@ -1761,6 +1763,7 @@ export default function App() {
     const hitEvents = events.filter(
       (ev) =>
         (ev.damageAmount === undefined || ev.damageAmount > 0) &&
+        !ev.notByTurnUnit &&
         ev.hexId !== dealerHex &&
         ev.instanceId !== activeTurnUnit.instanceId
     );
@@ -1820,7 +1823,27 @@ export default function App() {
         });
       }
     }
-    const dealer = dealerHex ? next[dealerHex] : activeTurnUnit;
+    // "Whenever this unit deals damage for the first time each turn, deal 4 damage to all enemy units surrounding the unit
+    // that took the damage" (e.g. Overcharged): { trigger: 'self.dealsDamageFirstTimeEachTurn', effects: [{ type: 'damage',
+    // area: 'enemyUnitsSurroundingDamagedUnit', amount }] }, around the first unit damaged (where it is now, or where it
+    // was if it died)
+    if (dealerHex && !board[dealerHex].dealtDamageThisTurn) {
+      const first = hitEvents[0];
+      const at = (first.instanceId && Object.keys(next).find((h) => next[h].instanceId === first.instanceId)) || first.hexId;
+      const burst = getUnitPassives(next[dealerHex])
+        .filter((p) => p.trigger === 'self.dealsDamageFirstTimeEachTurn')
+        .flatMap((p) =>
+          ((p.effects || []) as any[])
+            .filter((e) => e.type === 'damage' && e.area === 'enemyUnitsSurroundingDamagedUnit' && typeof e.amount === 'number')
+            .flatMap((e) =>
+              getSurroundingHexes(at)
+                .filter((h) => next[h] && next[h].owner !== activeTurnUnit.owner)
+                .map((h) => ({ hex: h, amount: e.amount as number, source: p.name }))
+            )
+        );
+      if (burst.length > 0) next = resolvePassiveDamage(next, burst);
+    }
+    const dealer = (dealerHex && next[dealerHex]) || activeTurnUnit;
     const drawTax = getUnitPassives(dealer).some(
       (p) => p.trigger === 'self.damagesEnemyUnit' && (p.effects || []).some((e: any) => e.type === 'increaseDrawCost')
     );
@@ -2132,14 +2155,14 @@ export default function App() {
               return;
             }
             board[spot] = { ...a.unit, hexId: spot };
-            prevUnits = a.selfDamage > 0 ? resolvePassiveDamage(board, [{ hex: spot, amount: a.selfDamage, source: a.abilityName }]) : board;
+            prevUnits = a.selfDamage > 0 ? resolvePassiveDamage(board, [{ hex: spot, amount: a.selfDamage, source: a.abilityName, notByTurnUnit: true }]) : board;
             return;
           }
         } else {
           showNotification(`⬇️ ${a.unit.card.name} came back down on ${hex} (${a.abilityName}).`);
         }
         board[hex] = { ...a.unit, hexId: hex };
-        board = a.selfDamage > 0 ? resolvePassiveDamage(board, [{ hex, amount: a.selfDamage, source: a.abilityName }]) : board;
+        board = a.selfDamage > 0 ? resolvePassiveDamage(board, [{ hex, amount: a.selfDamage, source: a.abilityName, notByTurnUnit: true }]) : board;
         if (under) checkVictory(board);
         prevUnits = board;
       });
@@ -2431,7 +2454,8 @@ export default function App() {
     unitsOnBoard,
     turnNumber: turnCount,
     lastTurnUnitIds,
-    handSizes: { player1: player1Hand.length, player2: player2Hand.length }
+    handSizes: { player1: player1Hand.length, player2: player2Hand.length },
+    offBoardUnits: Object.values(airborneUnits).map((a) => a.unit)
   });
 
   // The unit taking the turn can be moved (e.g. Bouncy Membrane's knockback) or defeated (e.g. a splash passive) by
@@ -3068,7 +3092,7 @@ export default function App() {
     if (!used || !activeTurnUnit || activeTurnUnit.instanceId !== run.unitId || isMovingMode || selectedHandIndex !== null || isAssistModalOpen || lockedAssist) return;
     if (gamePhase !== 'playing' || (endlessMode && activePlayer === ENDLESS_CPU)) return;
     const canUseAgain =
-      activeTurnUnit.currentAp >= getAbilityApCost(run.ability) &&
+      activeTurnUnit.currentAp >= getAbilityApCost(withCurrentCost(run.ability, activeTurnUnit)) &&
       // (also false while it's locked, e.g. Overload Gemstone)
       canUseAbilityThisTurn(activeTurnUnit, run.ability).allowed &&
       (!run.borrowed ||
@@ -3131,7 +3155,8 @@ export default function App() {
 
     const pathSpec = getPathSpec(ability);
     if (pathSpec) {
-      return getHexesInRange(sourceHex, 1, pathSpec.maxLength);
+      // (a path that must come back round, e.g. Complete Circuit: how far out it can go and still deal damage)
+      return getHexesInRange(sourceHex, 1, pathSpec.loop ? 5 : pathSpec.maxLength);
     }
 
     const bonusRange = getUnitBonusRange(attackerUnit);
@@ -4652,7 +4677,7 @@ export default function App() {
       const isHealing = tgt.owner === activePlayer && hasFeedingFrenzy(activeTurnUnit);
       if (!isHealing && (damageDealt > 0 || armourDealt > 0)) {
         next = applyDamageEventsAndPassives(
-          [{ hexId: tgtHex, damagedUnitOwner: tgt.owner, damageAmount: damageDealt + armourDealt }],
+          [{ hexId: tgtHex, damagedUnitOwner: tgt.owner, damageAmount: damageDealt + armourDealt, instanceId: tgt.instanceId }],
           next
         );
       }
@@ -5234,7 +5259,8 @@ export default function App() {
             multiDamageEvents.push({
               hexId: hex,
               damagedUnitOwner: tgt.owner,
-              damageAmount: targetDmg
+              damageAmount: targetDmg,
+              instanceId: tgt.instanceId
             });
           }
           if (targetExec.isDefeated) {
@@ -5264,7 +5290,8 @@ export default function App() {
             multiDamageEvents.push({
               hexId: hex,
               damagedUnitOwner: tgt.owner,
-              damageAmount: targetDmg
+              damageAmount: targetDmg,
+              instanceId: tgt.instanceId
             });
           }
           if (targetExec.isDefeated) {
@@ -5419,7 +5446,8 @@ export default function App() {
           multiDamageEvents.push({
             hexId: hex,
             damagedUnitOwner: tgt.owner,
-            damageAmount: dealt
+            damageAmount: dealt,
+            instanceId: tgt.instanceId
           });
         }
         summaries.push(`${tgt.card.name} ${exec.isDefeated ? `took ${dealt} (defeated)` : `took ${dealt}`}`);
@@ -5458,7 +5486,7 @@ export default function App() {
       nextBoard[activeTurnUnitHex] = { ...c, damageCounters: Math.max(0, c.damageCounters - ownHeal) };
       summaries.push(`${activeTurnUnit.card.name} healed ${Math.min(ownHeal, c.damageCounters)}`);
     }
-    const multiSelfDmg = getAbilitySelfDamage(ability) + multiRecoil;
+    const multiSelfDmg = getAbilitySelfDamage(ability, activeTurnUnit) + multiRecoil;
     if (multiRecoil > 0) summaries.push(`${multiRecoil} damage dealt back to ${activeTurnUnit.card.name}`);
     if (multiSelfDmg > 0 && nextBoard[activeTurnUnitHex]) {
       multiDamageEvents.push({
@@ -8501,7 +8529,7 @@ export default function App() {
         const defeatedByScorch = currentCounters >= activeTurnUnit.card.hp;
 
         // Move unit to destination tile FIRST ("move the unit to that tile along the connecting ones before the 3 self damage is dealt")
-        const selfDmg = getAbilitySelfDamage(activeAbility);
+        const selfDmg = getAbilitySelfDamage(activeAbility, activeTurnUnit);
         let finalArmour = currentArmour;
         let finalCounters = currentCounters;
         let defeatedBySelfDmg = false;
@@ -8628,7 +8656,7 @@ export default function App() {
         const currentCounts = activeTurnUnit.usedTurnCounts || {};
         const newCounts = recordAbilityUse(currentCounts, activeAbility);
 
-        const selfDmg = getAbilitySelfDamage(activeAbility);
+        const selfDmg = getAbilitySelfDamage(activeAbility, activeTurnUnit);
         let finalArmour = activeTurnUnit.armour;
         let finalCounters = activeTurnUnit.damageCounters;
         if (selfDmg > 0) {
@@ -8788,7 +8816,7 @@ export default function App() {
       }
       // Subcase 3.36: Self-targeting damage ability (e.g. Profane Insight clicked directly on caster's hex)
       if (hexId === activeTurnUnitHex && getAbilitySelfDamage(activeAbility) > 0) {
-        const selfDmg = getAbilitySelfDamage(activeAbility);
+        const selfDmg = getAbilitySelfDamage(activeAbility, activeTurnUnit);
         let finalArmour = activeTurnUnit.armour;
         let finalCounters = activeTurnUnit.damageCounters;
         let rem = selfDmg;
@@ -9123,7 +9151,8 @@ export default function App() {
 
         // Apply recoil / self-damage if any
         const recoilMatch = activeAbility.text.match(/deals?\s+(\d+)\s+damage\s+to\s+itself/i);
-        const selfDmg = recoilMatch ? parseInt(recoilMatch[1], 10) : getAbilitySelfDamage(activeAbility);
+        const selfDmg =
+          recoilMatch && !isImmuneToOwnAbilityDamage(activeTurnUnit) ? parseInt(recoilMatch[1], 10) : getAbilitySelfDamage(activeAbility, activeTurnUnit);
         let casterCounters = activeTurnUnit.damageCounters;
         let casterTookDamage = false;
         if (selfDmg > 0) {
@@ -10099,7 +10128,7 @@ export default function App() {
         const bloodrushHeal = attackHealSources.reduce((sum, h) => sum + h.amount, 0);
         playCardDrawSound();
 
-        const selfDamage = getAbilitySelfDamage(activeAbility);
+        const selfDamage = getAbilitySelfDamage(activeAbility, activeTurnUnit);
         const totalRecoil = selfDamage + readyStanceReturn + retaliationReturn;
         // Passives that armour this unit whenever it attacks (e.g. Steal Plate); the armour comes before any recoil
         const onAttackArmour = getOnAttackSelfArmour(activeTurnUnit, targetUnit.armour > 0);
@@ -10569,7 +10598,8 @@ export default function App() {
                 stdDamageEvents.push({
                   hexId: sHex,
                   damagedUnitOwner: sUnit.owner,
-                  damageAmount: cleaveDamage
+                  damageAmount: cleaveDamage,
+                  instanceId: sUnit.instanceId
                 });
               }
             });
@@ -10580,7 +10610,8 @@ export default function App() {
               stdDamageEvents.push({
                 hexId: secondaryHit.hexId,
                 damagedUnitOwner: secUnit.owner,
-                damageAmount: secondaryHit.damage
+                damageAmount: secondaryHit.damage,
+                instanceId: secUnit.instanceId
               });
             }
           }
@@ -11062,7 +11093,7 @@ export default function App() {
                 let nextBWithPress = nextB;
                 if (otherUnit && (oDamage > 0 || otherUnit.armour > oArmour)) {
                   nextBWithPress = applyDamageEventsAndPassives(
-                    [{ hexId: otherEnemyHex, damagedUnitOwner: otherUnit.owner, damageAmount: twinFuryFollowUp.amount }],
+                    [{ hexId: otherEnemyHex, damagedUnitOwner: otherUnit.owner, damageAmount: twinFuryFollowUp.amount, instanceId: otherUnit.instanceId }],
                     nextB
                   );
                 }
@@ -12805,6 +12836,7 @@ export default function App() {
   // freeUse: a promoted ability a provider uses for free that takes effect at once (the provider's cost, if any, is
   // the ability's cost; its uses are recorded through the executable's provider keys)
   const handleAbilityClick = (ability: CardAbility, freeUse = false) => {
+    if (!freeUse) ability = withCurrentCost(ability, activeTurnUnit);
     moveRunRef.current = null;
     // Rules keyed to a specific ability still apply when it's used for free through a provider
     const abilityId = ability.promotedAbilityId || ability.id;
@@ -13222,7 +13254,7 @@ export default function App() {
       const events: DamageEvent[] = [];
       Object.entries(state).forEach(([t, st]) => {
         const u = board[t];
-        if (st.dealt > 0) events.push({ hexId: t, damagedUnitOwner: u.owner, damageAmount: st.dealt });
+        if (st.dealt > 0) events.push({ hexId: t, damagedUnitOwner: u.owner, damageAmount: st.dealt, instanceId: u.instanceId });
         if (st.counters >= u.card.hp) defeated.push({ ...u, hexId: t });
         else board = { ...board, [t]: { ...u, armour: st.armour, damageCounters: st.counters, tookDamageThisTurn: u.tookDamageThisTurn || st.dealt > 0 } };
       });
@@ -13409,7 +13441,7 @@ export default function App() {
     }
 
     // Non-targeted self-damaging abilities (e.g. Profane Insight)
-    const selfDmgAmount = getAbilitySelfDamage(ability);
+    const selfDmgAmount = getAbilitySelfDamage(ability, activeTurnUnit);
     const hasTargetEffects = Boolean(
       (ability.effects || []).some((e: any) => e.type === 'damage' && e.target !== 'self' && e.target !== 'caster') ||
       ability.tags?.includes('melee') ||
@@ -17530,7 +17562,7 @@ export default function App() {
       (a) =>
         isCpuUsableAbility(a) &&
         !turn.failed.has(String(a.baseAbilityId || a.id)) &&
-        unit.currentAp >= getAbilityApCost(a) &&
+        unit.currentAp >= getAbilityApCost(withCurrentCost(a, unit)) &&
         canUseAbilityThisTurn(unit, a).allowed &&
         !getAuraAbilityBlock(unit, a, unitsOnBoard) &&
         // (a token ability whose limit is reached would be refused, e.g. Stone Wall with its wall already out)
@@ -17614,7 +17646,7 @@ export default function App() {
     };
     // (usable now: its turn rules allow it and there's AP for it, or for its cheapest cost when it has a choice)
     const canUse = (ab: CardAbility) => {
-      const costs = Array.isArray(ab.cost) ? ab.cost : [getAbilityApCost(ab)];
+      const costs = Array.isArray(ab.cost) ? ab.cost : [getAbilityApCost(withCurrentCost(ab, u))];
       return canUseAbilityThisTurn(u, ab).allowed && u.currentAp >= Math.min(...costs);
     };
     (u.card.abilities || []).forEach((ab) => {
@@ -17723,7 +17755,7 @@ export default function App() {
     }
     // Abilities granted to it this turn (e.g. Inspiring)
     (u.grantedAbilities || []).forEach((a, i) => {
-      const cost = getAbilityApCost(a);
+      const cost = getAbilityApCost(withCurrentCost(a, u));
       const check = canUseAbilityThisTurn(u, a);
       out.push({
         key: `granted-${a.id || i}`,

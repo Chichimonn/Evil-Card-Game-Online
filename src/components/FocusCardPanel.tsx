@@ -15,7 +15,7 @@ import {
 } from './CardView';
 import { getCardFill } from '../utils/classColours';
 import { SLOW_PULSE_SOFT_CSS, pulseInStep } from './GameLogPanel';
-import { getAbilityApCost } from '../utils/promotedAbilities';
+import { getAbilityApCost, withCurrentCost } from '../utils/promotedAbilities';
 import { canUseAbilityThisTurn } from '../utils/turnLimits';
 import { useCardImages } from '../context/CardImageContext';
 
@@ -279,7 +279,7 @@ export const FocusCardPanel: React.FC<Props> = ({
   // One with a choice of cost (e.g. [1, 2]) is usable with AP for its cheapest; its costs are then offered under it.
   const abilityStates = abilities.map((ability) => {
     if (!turnUnit) return { usable: false, active: false, cost: '', why: '' };
-    const costs = Array.isArray(ability.cost) ? ability.cost : [getAbilityApCost(ability)];
+    const costs = Array.isArray(ability.cost) ? ability.cost : [getAbilityApCost(withCurrentCost(ability, turnUnit))];
     const cheapest = Math.min(...costs);
     const check = canUseAbilityThisTurn(turnUnit, ability);
     const usable = !locked && check.allowed && turnUnit.currentAp >= cheapest;

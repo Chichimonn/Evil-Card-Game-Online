@@ -1,7 +1,7 @@
 import { BattlefieldUnit, PlayerId } from '../types/game';
 import { CardPassive } from '../types/card';
 import { getHexDistance } from './hexGridMath';
-import { getHandSize } from './boardContext';
+import { getHandSize, countUnitsControlledBy } from './boardContext';
 
 /**
  * Returns the effective active passives on a unit.
@@ -163,7 +163,8 @@ export interface DamageEvent {
   damagedUnitOwner?: PlayerId;
   damageAmount?: number;
   nonAttack?: boolean; // damage not from an attack (self-damage, scorched tiles, passives): "from an attack" passives skip it
-  instanceId?: string; // the unit damaged, when known (it may have been knocked off hexId by the same attack)
+  instanceId?: string; // the unit damaged, when known (it may have been knocked off hexId by the same attack, or killed)
+  notByTurnUnit?: boolean; // not dealt by the unit taking the turn, so not counted as damage it has dealt
 }
 
 /**
@@ -494,6 +495,11 @@ export function getDrawHeal(unit: BattlefieldUnit | null | undefined, cards: num
   }
   return perCard * cards;
 }
+/** "This unit does not take damage from its own abilities" (e.g. Insulated): { type: 'immune', to: 'ownAbilityDamage' }. */
+export function isImmuneToOwnAbilityDamage(unit: BattlefieldUnit | null | undefined): boolean {
+  return getUnitPassives(unit).some((p) => (p.effects || []).some((e: any) => e.type === 'immune' && e.to === 'ownAbilityDamage'));
+}
+
 /**
  * The N of an "armour up to N" whose N is counted (or a plain number): { perUnitDamagedThisTurn, max } (e.g. Galvanize
  * Steel: "Armour up to the number of units this unit has damaged this turn, to a maximum of 6 armour") or
@@ -513,6 +519,10 @@ export function resolveArmourUpTo(upTo: unknown, unit: BattlefieldUnit | null | 
   // { perCardInOwnHand, min, max } (e.g. Shield of Symbolatry: "Armour up to 3 or the number of cards in your hand,
   // whichever is greater, up to a maximum of 7 armour")
   else if (typeof u.perCardInOwnHand === 'number') n = u.perCardInOwnHand * getHandSize(unit.owner);
+  // { perUnitOpponentControls, max } (e.g. Riot Shield: "Armour up to the number of units your opponent controls, to a
+  // maximum of 6 armour"), tokens included
+  else if (typeof u.perUnitOpponentControls === 'number')
+    n = u.perUnitOpponentControls * countUnitsControlledBy(unit.owner === 'player1' ? 'player2' : 'player1');
   else return null;
   if (typeof u.min === 'number') n = Math.max(u.min, n);
   return typeof u.max === 'number' ? Math.min(u.max, n) : n;

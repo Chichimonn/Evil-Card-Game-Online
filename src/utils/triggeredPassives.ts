@@ -14,6 +14,7 @@ export interface PassiveDamage {
   hex: string;
   amount: number;
   source: string; // passive name, for the log
+  notByTurnUnit?: boolean; // not dealt by the unit taking the turn (e.g. a unit coming back down from Bounce Up High)
 }
 
 /**
@@ -42,7 +43,14 @@ export function dealPassiveDamage(
     } else {
       next[r.hex] = { ...u, armour: u.armour - absorbed, damageCounters: counters, tookDamageThisTurn: true };
     }
-    events.push({ hexId: r.hex, damagedUnitOwner: u.owner, damageAmount: amount, nonAttack: true });
+    events.push({
+      hexId: r.hex,
+      damagedUnitOwner: u.owner,
+      damageAmount: amount,
+      nonAttack: true,
+      instanceId: u.instanceId,
+      ...(r.notByTurnUnit ? { notByTurnUnit: true } : {})
+    });
     log.push(`${r.source}: ${amount} damage to ${u.card.name}${counters >= u.card.hp ? ' (defeated!)' : ''}`);
   });
   return { board: next, defeated, events, log };

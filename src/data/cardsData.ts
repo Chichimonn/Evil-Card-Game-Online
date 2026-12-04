@@ -22524,6 +22524,249 @@ export const initialCardsData: CardsDataSchema = {
           ]
         }
       ]
+    },
+    {
+      "id": "battery_pack_rager",
+      "set": "Parallel Challengers",
+      "name": "Battery-Pack Rager",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Lightning"
+          ]
+        ]
+      },
+      "hp": 22,
+      "ap": 3,
+      "art": "art/battery_pack_rager.png",
+      "passives": [
+        {
+          "id": "overcharged",
+          "name": "Overcharged",
+          "trigger": "self.dealsDamageFirstTimeEachTurn",
+          "text": "Whenever this unit deals damage for the first time each turn, deal 4 damage to all enemy units surrounding the unit that took the damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "area": "enemyUnitsSurroundingDamagedUnit"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "controlled_discharge",
+          "name": "Controlled Discharge",
+          "cost": 1,
+          "tags": [
+            "inspiring"
+          ],
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "1-2",
+          "target": "unit",
+          "text": "This attack deals 1 damage less for each time it was previously used this turn, to a minimum of 1 damage. Deals 6 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1,
+              "modifiers": [
+                {
+                  "addAmount": {
+                    "perPreviousUseThisTurn": -1
+                  },
+                  "minAmount": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "spark_palms",
+          "name": "Spark Palms",
+          "cost": 2,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 2 damage. Hits seven times.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 2,
+              "hits": 7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "electric_grenadier",
+      "set": "Parallel Challengers",
+      "name": "Electric Grenadier",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Lightning"
+          ]
+        ]
+      },
+      "hp": 24,
+      "ap": 3,
+      "art": "art/electric_grenadier.png",
+      "passives": [
+        {
+          "id": "insulated",
+          "name": "Insulated",
+          "trigger": "static",
+          "text": "This unit does not take damage from its own abilities.",
+          "effects": [
+            {
+              "type": "immune",
+              "to": "ownAbilityDamage",
+              "target": "self"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "lightning_grenade",
+          "name": "Lightning Grenade",
+          "tagNote": "Tile Target",
+          "cost": 1,
+          "extraCostIfUsedThisTurn": 1,
+          "tags": [
+            "inspiring"
+          ],
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3",
+          "target": "tile",
+          "targetText": "targets tile",
+          "text": "This ability costs an additional 1AP to use if it has already been used this turn. Deals 6 damage to units on the target tile and damage to the first unit in each direction from that tile equal to 6 minus its range from that tile.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1,
+              "area": "targetTile"
+            },
+            {
+              "type": "damage",
+              "amount": {
+                "formula": "6 - rangeFromTargetTile"
+              },
+              "hits": 1,
+              "area": "firstUnitInEachDirectionFromTargetTile"
+            }
+          ]
+        },
+        {
+          "id": "riot_shield",
+          "name": "Riot Shield",
+          "cost": 1,
+          "target": "self",
+          "text": "Armour up to the number of units your opponent controls, to a maximum of 6 armour.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": {
+                "perUnitOpponentControls": 1,
+                "max": 6
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "circuitry_elemental",
+      "set": "Parallel Challengers",
+      "name": "Circuitry Elemental",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Lightning"
+          ]
+        ]
+      },
+      "hp": 24,
+      "ap": 3,
+      "art": "art/circuitry_elemental.png",
+      "passives": [
+        {
+          "id": "borrowed_charge",
+          "name": "Borrowed Charge",
+          "trigger": "static",
+          "text": "When this unit makes a melee attack, it deals additional damage on the first hit equal to the number of units this unit has previously damaged this turn.",
+          "effects": [
+            {
+              "type": "damageBonus",
+              "appliesTo": "ownMeleeAttacks",
+              "amount": {
+                "perUnitDamagedThisTurn": 1
+              },
+              "scope": "firstHit"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "static_shock",
+          "name": "Static Shock",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 5 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "complete_circuit",
+          "name": "Complete Circuit",
+          "cost": 2,
+          "tags": [
+            "assist"
+          ],
+          "loopPath": {
+            "minTiles": 4
+          },
+          "text": "Choose a path of at least 4 tiles without choosing the same tile more than once, starting with the tile this unit is on and ending on a tile surrounding it. Deals 12 damage to other units along the path, minus the number of tiles on the path.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": {
+                "formula": "12 - pathTilesIncludingSelf"
+              },
+              "hits": 1,
+              "area": "allUnitsOnPath"
+            }
+          ]
+        }
+      ]
     }
   ]
 };

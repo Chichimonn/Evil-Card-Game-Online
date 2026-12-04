@@ -294,4 +294,7 @@ export const TYPE_LINES: Record<string, string> = {
   "eastern_storm_avatar": "Tribute 3: At least 1 Fighter + 1 Nimbus.", // Eastern Storm Avatar
   "stalwart_glacier_avatar": "Tribute 3: At least 1 Warden + 1 Frozen.", // Stalwart Glacier Avatar
   "blistering_caldera_avatar": "Tribute 3: At least 1 Mage + 1 Flaming.", // Blistering Caldera Avatar
+  "battery_pack_rager": "Promote a Lightning.", // Battery-Pack Rager
+  "electric_grenadier": "Promote a Lightning.", // Electric Grenadier
+  "circuitry_elemental": "Promote a Lightning.", // Circuitry Elemental
 };

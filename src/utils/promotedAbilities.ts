@@ -55,6 +55,19 @@ export function getAbilityApCost(ability: CardAbility): number {
 }
 
 /**
+ * "This ability costs an additional 1AP to use if it has already been used this turn" (e.g. Lightning Grenade:
+ * extraCostIfUsedThisTurn): the ability as this unit would pay for it now. Used for free through another ability, or as
+ * a react, it costs nothing more.
+ */
+export function withCurrentCost(ability: CardAbility, unit: BattlefieldUnit | null | undefined): CardAbility {
+  const extra = (ability as any).extraCostIfUsedThisTurn;
+  if (typeof extra !== 'number' || typeof ability.cost !== 'number') return ability;
+  if (ability.parentAbilityId || ability.inProviderChain || ability.readiedReact) return ability;
+  const used = (unit?.usedTurnCounts?.[String(ability.baseAbilityId || ability.id)] || 0) > 0;
+  return { ...ability, selectedCost: ability.cost + (used ? extra : 0) };
+}
+
+/**
  * The AP an ability resolves with for "per AP spent" amounts. A free ability used through a provider
  * resolves as the AP its provider specifies (e.g. Aetheric Channel: as though 2AP were spent) or else what was paid
  * for the provider; everything else uses its own cost.

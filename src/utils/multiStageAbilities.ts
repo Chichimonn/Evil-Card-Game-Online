@@ -8,7 +8,7 @@ import {
   getHexMovementDirection,
   getAllStraightLinesFromHex
 } from './hexGridMath';
-import { getPathSpec, getNextPathHexes, formatPath, getChargeLineMove, getChargeLineChoices } from './paths';
+import { getPathSpec, getNextPathHexes, formatPath, validatePath, getChargeLineMove, getChargeLineChoices } from './paths';
 import { hasFeedingFrenzy } from './unitPassives';
 import { isFlowingStanceActive, getEffectiveAbilityRange } from './flowingStance';
 import {
@@ -450,7 +450,16 @@ export function getMultiStageTargetInfo(
     const next = getNextPathHexes(casterHex, targets, pathSpec);
     const last = targets.length > 0 ? targets[targets.length - 1] : null;
     let promptMessage = '';
-    if (targets.length === 0) {
+    // A path back round to this unit (e.g. Complete Circuit): its own tile is the first
+    const loopClosed = Boolean(pathSpec.loop) && validatePath(casterHex, targets, pathSpec).valid;
+    if (pathSpec.loop) {
+      promptMessage =
+        targets.length === 0
+          ? `${ability.name}: Draw a path of at least ${pathSpec.minLength + 1} tiles from this unit's tile back to a tile next to it. Click the first tile.`
+          : `${ability.name}: Path: ${formatPath([casterHex, ...targets])} (${targets.length + 1} tiles). ${
+              loopClosed ? 'Confirm it, or keep drawing.' : `It needs at least ${pathSpec.minLength + 1} tiles and must end next to this unit.`
+            }`;
+    } else if (targets.length === 0) {
       promptMessage = pathSpec.straight
         ? `${ability.name}: Click the end tile of a straight line (up to ${pathSpec.maxLength} tiles).`
         : pathSpec.minLength === pathSpec.maxLength
@@ -477,7 +486,7 @@ export function getMultiStageTargetInfo(
       // (the path's own tiles too: clicking one takes the path back to it, the last one removed)
       validHexes: !pathSpec.straight && last ? [...next, ...targets] : next,
       promptMessage: canStayPut ? `${promptMessage} Or strike from here without moving.` : promptMessage,
-      isOptional: canStayPut || targets.length >= pathSpec.minLength,
+      isOptional: pathSpec.loop ? loopClosed : canStayPut || targets.length >= pathSpec.minLength,
       finishButtonLabel: canStayPut ? 'Strike from here' : `Confirm path (${targets.length})`,
       isTileTarget: true
     };

@@ -299,4 +299,7 @@ export const FLAVOUR_TEXT: Record<string, string> = {
   "eastern_storm_avatar": "", // Eastern Storm Avatar
   "stalwart_glacier_avatar": "", // Stalwart Glacier Avatar
   "blistering_caldera_avatar": "", // Blistering Caldera Avatar
+  "battery_pack_rager": "", // Battery-Pack Rager
+  "electric_grenadier": "", // Electric Grenadier
+  "circuitry_elemental": "", // Circuitry Elemental
 };
