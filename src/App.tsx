@@ -118,7 +118,7 @@ import {
 } from './utils/providerChain';
 import { applyTurnStartPassives } from './utils/turnStartPassives';
 import { getChosenDirectionMove, getDirectionChoices, needsDirectionChosen } from './utils/chosenDirection';
-import { canUseAbilityThisTurn, isOncePerTurn, canTriggerPassiveThisTurn, recordTurnUsage, recordAbilityUse, freeUseKey, getAttacksUsedThisTurn, isRangedAttackAbility, hasAttackedUnitThisTurn, UNIVERSAL_MOVE_KEY } from './utils/turnLimits';
+import { canUseAbilityThisTurn, isOncePerTurn, canTriggerPassiveThisTurn, recordTurnUsage, recordAbilityUse, freeUseKey, getAttacksUsedThisTurn, isRangedAttackAbility, hasAttackedUnitThisTurn, UNIVERSAL_MOVE_KEY, UNIVERSAL_REINFORCE_KEY, UNIVERSAL_REINFORCE_COST, UNIVERSAL_TAG_TEAM_KEY, TAG_TEAM_COST, TAG_TEAM_BUDGET, TAG_TEAM_REFUND } from './utils/turnLimits';
 import {
   getTargetTileScorch,
   getRepeatDamageScorch,
@@ -234,7 +234,7 @@ import { isAreaAttack, isSelfCentredArea, resolveAreaAttack } from './utils/area
 import { withAttackStatuses, resolveSlowVenom, clearDamageMarks } from './utils/statusEffects';
 import { applyDestroyBlast } from './utils/destroyPassives';
 import { nextRandom, makeSeed, shuffleWith } from './utils/rng';
-import { GameState, GAME_STATE_VERSION, serializeGameState, parseGameState } from './game/gameState';
+import { GameState, GAME_STATE_VERSION, serializeGameState, parseGameState, TurnUniversals, TagTeamState } from './game/gameState';
 import {
   LogEntry,
   LogKind,
@@ -689,6 +689,12 @@ export default function App() {
     handIndex: number;
     ability: CardAbility;
   } | null>(null);
+  // The once-per-turn universal actions (Draw, Reinforce, Tag-Team) used this turn by any of the player's units
+  // ("Use only once per turn, and only if another friendly unit has not used this ... this turn")
+  const [turnUniversals, setTurnUniversals] = useState<TurnUniversals | null>(null);
+  // A Tag-Team under way: the partner is the unit acting (activeTurnUnitHex) until it finishes, then the commander
+  // gains 1AP and its turn goes on (see startTagTeam / finishTagTeam)
+  const [tagTeam, setTagTeam] = useState<TagTeamState | null>(null);
 
   // Field Notes State
   const [fieldNotesPending, setFieldNotesPending] = useState<{
@@ -841,7 +847,9 @@ export default function App() {
     | { kind: 'ability'; ability: CardAbility }
     | { kind: 'promoted'; promoted: CardAbility; parent: CardAbility }
     | { kind: 'move'; fromHex: string; toHex: string }
-    | { kind: 'draw' };
+    | { kind: 'draw' }
+    | { kind: 'reinforce'; handIdx: number; cardId: string }
+    | { kind: 'tagTeam'; partnerInstanceId: string };
   // Choosing which own ability to ready, as the ready ability is used
   const [readySpellChoice, setReadySpellChoice] = useState<{
     ability: CardAbility;
@@ -982,12 +990,14 @@ export default function App() {
   const [pendingChainInstant, setPendingChainInstant] = useState<CardAbility | null>(null);
   // A free ability to target once the pending free move is made or skipped (e.g. Shifting Strike: move, then attack)
   const abilityAfterFreeMoveRef = useRef<CardAbility | null>(null);
-  // Mid-turn Reinforce granted by an ability (e.g. Foretell). The acting unit keeps its turn.
+  // Mid-turn Reinforce: granted by an ability (e.g. Foretell), or the universal Reinforce action (apCost set: the unit
+  // taking the turn pays it once the card is placed; cancelling costs nothing). The acting unit keeps its turn.
   const [abilityReinforcePending, setAbilityReinforcePending] = useState<{
     card: CardItem;
     unitHex: string;
     afterAp?: number;
     sourceTitle: string;
+    apCost?: number;
   } | null>(null);
   type LootPendingState = {
     player: PlayerId;
@@ -1233,6 +1243,8 @@ export default function App() {
     setIsVictoryOpen(false);
     setLockedAssist(null);
     setPendingAssistDeployment(null);
+    setTurnUniversals(null);
+    setTagTeam(null);
     setPendingMomentumCharge(null);
     setFieldNotesPending(null);
     setScryPending(null);
@@ -2082,7 +2094,8 @@ export default function App() {
   };
 
   // Switch Turn to Other Player (Rule 6) with pause and overlap transition
-  const switchTurn = (isPass = false) => {
+  // endingTagTeamTurn: the turn really ends during a Tag-Team (its commander is gone)
+  const switchTurn = (isPass = false, endingTagTeamTurn = false) => {
     // An Assist is free: running out of the assist unit's own AP (or it being defeated) never ends the real turn.
     // The assist finishes on its own and hands the turn back.
     if (lockedAssist) return;
@@ -2092,7 +2105,18 @@ export default function App() {
       showNotification("Pending Assist deployment: Place unit on back row or click Cancel Assist.");
       return;
     }
-  const unitThatTookTurn = activeTurnUnitHex ? unitsOnBoard[activeTurnUnitHex] : null;
+    // A Tag-Team partner running out of AP (or being done, or gone) never ends the real turn: it hands the turn back to
+    // the commander, who gains 1AP and carries on
+    if (tagTeam && !endingTagTeamTurn) {
+      finishTagTeam();
+      return;
+    }
+    // (the unit that took the turn: during a Tag-Team, its commander, not the partner acting for it)
+    const unitThatTookTurn = tagTeam
+      ? Object.values(unitsOnBoard).find((u) => u.instanceId === tagTeam.commanderInstanceId) || null
+      : activeTurnUnitHex
+      ? unitsOnBoard[activeTurnUnitHex]
+      : null;
     setLastTurnUnitIds((prev) => ({ ...prev, [activePlayer]: unitThatTookTurn ? unitThatTookTurn.instanceId : null }));
     setActiveTurnUnitHex(null);
     setDraggedUnitHex(null);
@@ -2106,6 +2130,7 @@ export default function App() {
     setFieldNotesPending(null);
     setTributeSacrificeHexes([]);
     setAbilityReinforcePending(null);
+    setTagTeam(null);
     setProviderChain(null);
     setPendingFreeMove(null);
     setPendingRabbleMove(null);
@@ -2536,6 +2561,12 @@ export default function App() {
   // Active unit taking a turn (Rule 6.2)
   const activeTurnUnit = activeTurnUnitHex ? unitsOnBoard[activeTurnUnitHex] || null : null;
   const turnUnitHasActed = unitHasActed(activeTurnUnit);
+  // Draw, Reinforce and Tag-Team: once per turn across all the player's units (a Tag-Team partner shares them)
+  const turnUniversalKey = `${activePlayer}:${turnCount}`;
+  const usedThisTurn = (k: 'draw' | 'reinforce' | 'tagTeam'): boolean =>
+    turnUniversals?.key === turnUniversalKey && Boolean(turnUniversals[k]);
+  const markUsedThisTurn = (k: 'draw' | 'reinforce' | 'tagTeam') =>
+    setTurnUniversals((prev) => ({ ...(prev && prev.key === turnUniversalKey ? prev : { key: turnUniversalKey }), [k]: true }));
   // What the big card shows: the unit taking the turn (always, once it has acted), else the card in focus
   const focusIsTurnUnit = Boolean(activeTurnUnit && (!focusCard || turnUnitHasActed));
   const shownFocus: { card: CardItem; owner?: PlayerId; onlyAbilityId?: string } | null = focusIsTurnUnit
@@ -3112,6 +3143,7 @@ export default function App() {
       showNotification("Please resolve your active choice first.");
       return;
     }
+    dropUniversalReinforce();
     if (!activeTurnUnit) return;
     if (isUnitMovementDisabled(activeTurnUnit)) {
       showNotification(getMoveBlockedMessage(activeTurnUnit));
@@ -4006,9 +4038,270 @@ export default function App() {
     showNotification(`${sourceTitle}: You may Reinforce ${card.name} now (${hint}), or click Skip.`);
   };
 
-  // Ends an ability-granted Reinforce and hands control back to the unit taking the turn.
+  // What to click to reinforce a card, by how it is reinforced
+  const reinforceHint = (card: CardItem): string => {
+    const mode = card.reinforce?.mode || 'basic';
+    return mode === 'promote'
+      ? 'click a highlighted friendly unit to promote'
+      : mode === 'fusion'
+      ? 'click your fusion material units'
+      : mode === 'tribute'
+      ? `click ${card.reinforce?.count || 2} basic units on your side to sacrifice`
+      : 'click an empty tile on your back row';
+  };
+
+  // Why the unit taking the turn can't use the universal Reinforce action now, or null if it can
+  const getUniversalReinforceBlock = (u: BattlefieldUnit | null): string | null => {
+    if (gamePhase !== 'playing') return 'not during setup';
+    if (!u) return 'Choose a unit to take the turn first: Reinforcing costs that unit 2 AP.';
+    if (lockedAssist || pendingAssistDeployment || providerChain || readySpellReact) return 'Resolve your current action first.';
+    if (abilityReinforcePending && !abilityReinforcePending.apCost) {
+      return `${abilityReinforcePending.sourceTitle}: Reinforce ${abilityReinforcePending.card.name} or click Skip first.`;
+    }
+    // "Use only once per turn, and only if another friendly unit has not used this action this turn."
+    if ((u.usedTurnCounts?.[UNIVERSAL_REINFORCE_KEY] || 0) > 0 || usedThisTurn('reinforce')) return 'A unit has already used Reinforce this turn (once per turn).';
+    const heatBlock = getMustMoveFirstBlock(u, unitsOnBoard);
+    if (heatBlock) return heatBlock;
+    if (u.currentAp < UNIVERSAL_REINFORCE_COST) return `Reinforcing costs ${UNIVERSAL_REINFORCE_COST} AP, and ${u.card.name} has ${u.currentAp} AP left.`;
+    return null;
+  };
+  const universalReinforceBlock = getUniversalReinforceBlock(activeTurnUnit);
+
+  // Why a card in hand can't be reinforced right now (see canReinforceCardNow)
+  const reinforceRefusal = (card: CardItem, player: PlayerId): string => {
+    const mode = card.reinforce?.mode || 'basic';
+    const isP1 = player === 'player1';
+    if (mode === 'promote') return `${card.name} has no friendly unit it can promote right now.`;
+    if (mode === 'fusion') {
+      const f = checkFusionMaterials(card, unitsOnBoard, player);
+      return f.reason || `Cannot fuse ${card.name}: You must control (${f.requiredMaterials.join(' + ')}) in play on your side.`;
+    }
+    if (mode === 'tribute') {
+      return `Cannot reinforce ${card.name}: it needs ${card.reinforce?.count || 2} friendly Basic units on your side of the board (${isP1 ? 'Rows 1-3' : 'Rows 4-6'}) to sacrifice, and an empty tile on your back row.`;
+    }
+    return `Cannot reinforce ${card.name}: there's no empty tile on your back row (${isP1 ? 'Row 1' : 'Row 6'}) it can go on.`;
+  };
+
+  // The universal Reinforce action ("Choose a card in your hand and reinforce it into play, applying all applicable
+  // reinforce rules. Use only once per turn."; 2 AP, paid by the unit taking the turn once the card is placed): select the card,
+  // then let the normal reinforce flow place it. Clicking another card switches to it; clicking it again cancels.
+  const startUniversalReinforce = (handIdx: number) => {
+    const u = activeTurnUnit;
+    const card = activeHand[handIdx];
+    if (!card) return;
+    const block = getUniversalReinforceBlock(u);
+    if (block || !u || !activeTurnUnitHex) {
+      if (block) showNotification(block);
+      return;
+    }
+    if (abilityReinforcePending?.apCost && selectedHandIndex === handIdx) {
+      cancelUniversalReinforce();
+      return;
+    }
+    if (!canReinforceCardNow(card, activePlayer)) {
+      showNotification(reinforceRefusal(card, activePlayer));
+      return;
+    }
+    // Reinforcing is an action an enemy's readied react may interrupt (e.g. Ready Spell); not when only switching cards
+    if (!abilityReinforcePending && offerReadySpellInterrupt({ kind: 'reinforce', handIdx, cardId: card.id })) return;
+    setActiveAbility(null);
+    setMultiStageState(null);
+    setIsMovingMode(false);
+    setFusionSelectedHexes([]);
+    setTributeSacrificeHexes([]);
+    setSelectedHandIndex(handIdx);
+    setAbilityReinforcePending({
+      card,
+      unitHex: activeTurnUnitHex,
+      afterAp: u.currentAp - UNIVERSAL_REINFORCE_COST,
+      sourceTitle: 'Reinforce',
+      apCost: UNIVERSAL_REINFORCE_COST
+    });
+    showNotification(`Reinforce (${UNIVERSAL_REINFORCE_COST} AP): ${reinforceHint(card)} for ${card.name}, or click Cancel.`);
+  };
+
+  // Backs out of the universal Reinforce action before the card is placed (no AP is spent)
+  const cancelUniversalReinforce = () => {
+    const pending = abilityReinforcePending;
+    finishAbilityReinforce([], false);
+    if (pending) showNotification(`Cancelled reinforcing ${pending.card.name} (no AP spent).`);
+  };
+  // Choosing another action (Move, Draw, an ability, Assist) puts down a card picked up for the universal Reinforce
+  const dropUniversalReinforce = () => {
+    if (abilityReinforcePending?.apCost) finishAbilityReinforce([], false);
+  };
+
+  // ---- Tag-Team (3AP) ----
+  // "Choose another friendly unit. That unit may immediately use up to 2AP worth of actions for free. If that unit has
+  // less than 2AP on its card, use up that number of AP worth of actions instead. Then, this unit gains 1AP. Use only
+  // once per turn, and only if another friendly unit has not used this ability this turn."
+  // The partner becomes the acting unit (activeTurnUnitHex) with a temporary AP budget; no turn starts or ends for it.
+  // When it runs out of AP, is done, or is gone, the turn returns to the commander, who gains 1AP (the commander may sit
+  // at 0AP meanwhile: the turn doesn't end, see switchTurn). If the commander is gone by then, the turn ends.
+  const tagTeamFinishedRef = useRef<string | null>(null);
+
+  // The friendly units this unit could tag in (any other with AP on its card)
+  const getTagTeamPartners = (u: BattlefieldUnit): [string, BattlefieldUnit][] =>
+    Object.entries(unitsOnBoard).filter(
+      ([, p]) => p.owner === u.owner && p.instanceId !== u.instanceId && !p.card.isWall && (p.card.ap || 0) > 0
+    );
+
+  // Why the unit taking the turn can't use Tag-Team now, or null if it can
+  const getTagTeamBlock = (u: BattlefieldUnit | null): string | null => {
+    if (gamePhase !== 'playing') return 'not during setup';
+    if (!u) return 'Choose a unit to take the turn first.';
+    if (tagTeam) return `${u.card.name} is acting for ${tagTeam.commanderName}'s Tag-Team.`;
+    if (lockedAssist || pendingAssistDeployment || providerChain || readySpellReact) return 'Resolve your current action first.';
+    if (abilityReinforcePending && !abilityReinforcePending.apCost) {
+      return `${abilityReinforcePending.sourceTitle}: Reinforce ${abilityReinforcePending.card.name} or click Skip first.`;
+    }
+    if ((u.usedTurnCounts?.[UNIVERSAL_TAG_TEAM_KEY] || 0) > 0 || usedThisTurn('tagTeam')) return 'A unit has already used Tag-Team this turn (once per turn).';
+    const heatBlock = getMustMoveFirstBlock(u, unitsOnBoard);
+    if (heatBlock) return heatBlock;
+    if (u.currentAp < TAG_TEAM_COST) return `Tag-Team costs ${TAG_TEAM_COST} AP, and ${u.card.name} has ${u.currentAp} AP left.`;
+    if (getTagTeamPartners(u).length === 0) return 'There is no other friendly unit with AP on its card to tag in.';
+    return null;
+  };
+
+  // The Tag-Team tile: choose the partner on the board (or Cancel)
+  const handleTagTeamClick = () => {
+    const u = activeTurnUnit;
+    const block = getTagTeamBlock(u);
+    if (block || !u) {
+      if (block) showNotification(block);
+      return;
+    }
+    dropUniversalReinforce();
+    setActiveAbility(null);
+    setMultiStageState(null);
+    setIsMovingMode(false);
+    askCardChoice(
+      {
+        title: 'Tag-Team',
+        message: `Choose another friendly unit. It may use up to ${TAG_TEAM_BUDGET}AP worth of actions now (or the AP on its card, if lower); then ${u.card.name} gains ${TAG_TEAM_REFUND}AP.`,
+        board: 'unit',
+        options: [
+          ...getTagTeamPartners(u).map(([h, p]) => ({ label: `${p.card.name} (${h})`, value: p.instanceId, hex: h })),
+          { label: 'Cancel', value: 'cancel' }
+        ]
+      },
+      (partnerId) => {
+        if (partnerId === 'cancel') return;
+        // Tag-Team is an action an enemy's readied react may interrupt (e.g. Ready Spell)
+        if (offerReadySpellInterrupt({ kind: 'tagTeam', partnerInstanceId: partnerId })) return;
+        startTagTeam(partnerId);
+      }
+    );
+  };
+
+  // The commander pays 3AP; the partner takes over as the acting unit with its budget (its own AP is put back after)
+  const startTagTeam = (partnerId: string) => {
+    const commander = activeTurnUnit;
+    const cHex = activeTurnUnitHex;
+    const block = getTagTeamBlock(commander);
+    if (block || !commander || !cHex) {
+      if (block) showNotification(block);
+      return;
+    }
+    const pHex = Object.keys(unitsOnBoard).find((h) => unitsOnBoard[h].instanceId === partnerId);
+    const partner = pHex ? unitsOnBoard[pHex] : null;
+    if (!pHex || !partner || partner.owner !== commander.owner) {
+      showNotification('Tag-Team: that unit is no longer in play.');
+      return;
+    }
+    const budget = Math.min(TAG_TEAM_BUDGET, partner.card.ap || 0);
+    setUnitsOnBoard((prev) => {
+      const c = prev[cHex];
+      const p = prev[pHex];
+      if (!c || !p) return prev;
+      const counts = c.usedTurnCounts || {};
+      return {
+        ...prev,
+        [cHex]: {
+          ...c,
+          currentAp: Math.max(0, c.currentAp - TAG_TEAM_COST),
+          usedTurnCounts: { ...counts, [UNIVERSAL_TAG_TEAM_KEY]: (counts[UNIVERSAL_TAG_TEAM_KEY] || 0) + 1 }
+        },
+        // (its actions are counted afresh: these are its actions, not its own turn's, and no turn starts for it)
+        [pHex]: {
+          ...p,
+          currentAp: budget,
+          turnStartingAp: budget,
+          usedUniversalDrawThisTurn: false,
+          attacksUsedThisTurn: 0,
+          usedTurnCounts: {},
+          usedOnTargets: {},
+          movedThisTurn: false,
+          movesThisTurn: 0,
+          lockedIn: false
+        }
+      };
+    });
+    markUsedThisTurn('tagTeam');
+    tagTeamFinishedRef.current = null;
+    setTagTeam({
+      commanderInstanceId: commander.instanceId,
+      commanderName: commander.card.name,
+      partnerInstanceId: partner.instanceId,
+      partnerName: partner.card.name,
+      partnerSavedAp: partner.currentAp,
+      partnerSavedStartingAp: partner.turnStartingAp,
+      budget
+    });
+    setActiveTurnUnitHex(pHex);
+    setSelectedHex(pHex);
+    setFocusCard(null);
+    setActiveAbility(null);
+    setMultiStageState(null);
+    setIsMovingMode(false);
+    playCardDrawSound();
+    appendLog('turn', `${commander.card.name} used Tag-Team: ${partner.card.name} acts with ${budget} AP`);
+    showNotification(
+      `Tag-Team: ${partner.card.name} acts now with ${budget} AP. When it's out of AP or you click Done, ${commander.card.name} gains ${TAG_TEAM_REFUND}AP and carries on.`
+    );
+  };
+
+  // Hands the turn back to the commander (it gains 1AP), or ends the turn if the commander is gone
+  const finishTagTeam = () => {
+    const tt = tagTeam;
+    if (!tt) return;
+    const key = `${tt.commanderInstanceId}|${tt.partnerInstanceId}|${turnUniversalKey}`;
+    if (tagTeamFinishedRef.current === key) return;
+    tagTeamFinishedRef.current = key;
+    const cHex = Object.keys(unitsOnBoard).find((h) => unitsOnBoard[h].instanceId === tt.commanderInstanceId);
+    setUnitsOnBoard((prev) => {
+      const next = { ...prev };
+      const ph = Object.keys(next).find((h) => next[h].instanceId === tt.partnerInstanceId);
+      if (ph) next[ph] = { ...next[ph], currentAp: tt.partnerSavedAp, turnStartingAp: tt.partnerSavedStartingAp };
+      const ch = Object.keys(next).find((h) => next[h].instanceId === tt.commanderInstanceId);
+      if (ch) next[ch] = { ...next[ch], currentAp: next[ch].currentAp + TAG_TEAM_REFUND };
+      return next;
+    });
+    setActiveAbility(null);
+    setMultiStageState(null);
+    setIsMovingMode(false);
+    setPendingFreeMove(null);
+    if (!cHex) {
+      showNotification(`Tag-Team: ${tt.partnerName} is done, but ${tt.commanderName} is gone, so the turn ends.`);
+      switchTurn(false, true);
+      return;
+    }
+    const commander = unitsOnBoard[cHex];
+    setTagTeam(null);
+    setActiveTurnUnitHex(cHex);
+    setSelectedHex(cHex);
+    setFocusCard(null);
+    appendLog('turn', `Tag-Team: ${tt.partnerName} is done; ${tt.commanderName} gains ${TAG_TEAM_REFUND}AP`);
+    showNotification(
+      `Tag-Team: ${tt.partnerName} is done. ${tt.commanderName} gains ${TAG_TEAM_REFUND}AP and carries on (${commander.currentAp + TAG_TEAM_REFUND} AP).`
+    );
+  };
+  const tagTeamBlock = getTagTeamBlock(activeTurnUnit);
+
+  // Ends a mid-turn Reinforce and hands control back to the unit taking the turn (placed: false when it was skipped or
+  // cancelled). The universal action's AP is paid here, once the card is placed.
   // If that unit was used up by the reinforce (promoted or fused), its turn ends.
-  const finishAbilityReinforce = (consumedHexes: string[] = []) => {
+  const finishAbilityReinforce = (consumedHexes: string[] = [], placed = true) => {
     const pending = abilityReinforcePending;
     setAbilityReinforcePending(null);
     setSelectedHandIndex(null);
@@ -4022,6 +4315,26 @@ export default function App() {
       return;
     }
     setSelectedHex(pending.unitHex);
+    if (pending.apCost) {
+      if (!placed) return;
+      const cost = pending.apCost;
+      setUnitsOnBoard((prev) => {
+        const u = prev[pending.unitHex];
+        if (!u) return prev;
+        const counts = u.usedTurnCounts || {};
+        return {
+          ...prev,
+          [pending.unitHex]: {
+            ...u,
+            currentAp: Math.max(0, u.currentAp - cost),
+            usedTurnCounts: { ...counts, [UNIVERSAL_REINFORCE_KEY]: (counts[UNIVERSAL_REINFORCE_KEY] || 0) + 1 }
+          }
+        };
+      });
+      markUsedThisTurn('reinforce');
+      if ((pending.afterAp ?? 0) <= 0) endTurnAfterPopups();
+      return;
+    }
     if (pending.afterAp !== undefined && pending.afterAp <= 0) endTurnAfterPopups();
   };
 
@@ -4053,8 +4366,13 @@ export default function App() {
 
   // Reinforce Card from Hand (Basic to Back Row, Promote onto Target Unit, Fusion with Materials)
   const handleDeployCardToHex = (hexId: string, handIdx: number) => {
-    if (activeTurnUnitHex && !abilityReinforcePending) {
-      showNotification("Cannot reinforce while a unit is taking a turn. Finish or pass turn first.");
+    // (during play, reinforcing is always a unit's action: the universal Reinforce, or one granted by an ability)
+    if (gamePhase === 'playing' && !abilityReinforcePending) {
+      showNotification(
+        activeTurnUnitHex
+          ? `Select a card in your hand to Reinforce it (${UNIVERSAL_REINFORCE_COST} AP).`
+          : `Choose a unit to take the turn first: Reinforcing costs that unit ${UNIVERSAL_REINFORCE_COST} AP.`
+      );
       return;
     }
     // An ability-granted Reinforce returns to the acting unit instead of ending the turn
@@ -7970,8 +8288,13 @@ export default function App() {
   // Putting a selected hand card back down without clicking anything on the board: Escape, or a right-click anywhere.
   // (not while a reinforce is something you're locked into, e.g. an ability's Reinforce or an Assist placement)
   useEffect(() => {
-    if (selectedHandIndex === null || abilityReinforcePending || pendingAssistDeployment) return;
+    if (selectedHandIndex === null || (abilityReinforcePending && !abilityReinforcePending.apCost) || pendingAssistDeployment) return;
     const unselect = () => {
+      // (the universal Reinforce action: cancelled, with no AP spent)
+      if (abilityReinforcePending?.apCost) {
+        cancelUniversalReinforce();
+        return;
+      }
       setSelectedHandIndex(null);
       setFusionSelectedHexes([]);
       setTributeSacrificeHexes([]);
@@ -8064,9 +8387,12 @@ export default function App() {
       return;
     }
 
-    // Case 0.3: Ability-granted Reinforce pending (e.g. Foretell) but its card is no longer selected
+    // Case 0.3: Mid-turn Reinforce pending (an ability's, e.g. Foretell, or the universal action) but its card is no
+    // longer selected
     if (abilityReinforcePending && selectedHandIndex === null) {
-      showNotification(`${abilityReinforcePending.sourceTitle}: Reinforce ${abilityReinforcePending.card.name} or click Skip first.`);
+      showNotification(
+        `${abilityReinforcePending.sourceTitle}: Reinforce ${abilityReinforcePending.card.name} or click ${abilityReinforcePending.apCost ? 'Cancel' : 'Skip'} first.`
+      );
       return;
     }
 
@@ -8079,8 +8405,8 @@ export default function App() {
 
     // Case 1: Deploying card from hand (an ability-granted reinforce, e.g. Foretell, still places its card)
     if (selectedHandIndex !== null && activeHand[selectedHandIndex] && (abilityReinforcePending || !isMidAction)) {
-      if (activeTurnUnitHex && !abilityReinforcePending) {
-        showNotification("Cannot reinforce while a unit is taking a turn. Finish or pass turn first.");
+      if (gamePhase === 'playing' && !abilityReinforcePending) {
+        // (during play a card is only ever selected as a Reinforce action, so this is a leftover selection)
         setSelectedHandIndex(null);
         return;
       }
@@ -8090,7 +8416,7 @@ export default function App() {
 
     // Direct click on unoccupied back row tile: a reminder to choose a card first. Only when you could reinforce
     // right now (no unit taking a turn, nothing in progress); otherwise the click goes on to whatever you're doing.
-    if (isBackRow && !unitsOnBoard[hexId] && !activeTurnUnitHex && !isMidAction) {
+    if (isBackRow && !unitsOnBoard[hexId] && !activeTurnUnitHex && !isMidAction && gamePhase === 'setup') {
       if (sealedReinforceHexes.has(hexId)) {
         showNotification(`${hexId} is sealed by an enemy Sealed Gate (range 1): you can't reinforce onto it.`);
         setSelectedHex(hexId);
@@ -11685,6 +12011,12 @@ export default function App() {
         showNotification(`Finish ${lockedAssist.card.name}'s Assist (${lockedAssist.ability.name}) or click Cancel Assist first.`);
         return;
       }
+      // (during a Tag-Team the partner keeps acting until it's done: no other unit can be chosen to take the turn)
+      if (unitOnHex.owner === activePlayer && tagTeam && unitOnHex.instanceId !== tagTeam.partnerInstanceId) {
+        showNotification(`Tag-Team: ${tagTeam.partnerName} is acting for ${tagTeam.commanderName}. Click Done to hand the turn back.`);
+        setSelectedHex(hexId);
+        return;
+      }
       if (unitOnHex.owner === activePlayer) {
         const turnChoice = canChooseUnitForTurn(unitOnHex, unitsOnBoard, activePlayer);
         if (!turnChoice.allowed) {
@@ -12838,7 +13170,13 @@ export default function App() {
       showNotification("Locked in or active choice pending: Resolve your current action first.");
       return;
     }
-    if (!activeTurnUnit || activeTurnUnit.usedUniversalDrawThisTurn) return;
+    if (!activeTurnUnit) return;
+    // "Use only once per turn, and only if another friendly unit has not used this action this turn."
+    if (activeTurnUnit.usedUniversalDrawThisTurn || usedThisTurn('draw')) {
+      showNotification('A unit has already used Draw this turn (once per turn).');
+      return;
+    }
+    dropUniversalReinforce();
     // "...must spend an additional 1AP to use the Universal Draw Action" (e.g. Ear Ringer)
     const drawCost = 1 + (activeTurnUnit.statuses?.includes(DRAW_TAX) ? 1 : 0);
     if (activeTurnUnit.currentAp < drawCost) {
@@ -12875,6 +13213,7 @@ export default function App() {
         usedUniversalDrawThisTurn: true
       }
     }));
+    markUsedThisTurn('draw');
 
     if (hasRapidCatalog) {
       playCardDrawSound();
@@ -13370,10 +13709,11 @@ export default function App() {
       showNotification("Locked in to Assist deployment/action: Select target/placement or click Cancel Assist.");
       return;
     }
-    if (abilityReinforcePending) {
+    if (abilityReinforcePending && !abilityReinforcePending.apCost) {
       showNotification(`${abilityReinforcePending.sourceTitle}: Reinforce ${abilityReinforcePending.card.name} or click Skip first.`);
       return;
     }
+    dropUniversalReinforce();
     // While interrupting with a readied ability (e.g. Ready Spell), only that ability can be used (clicking it again
     // while targeting cancels it, as usual)
     if (readySpellReact?.started && ability.id !== readySpellReact.ability.id) {
@@ -15392,6 +15732,7 @@ export default function App() {
       showNotification("No cards with an Assist or Inspiring ability in your hand.");
       return;
     }
+    dropUniversalReinforce();
     setIsAssistModalOpen(true);
   };
 
@@ -15585,6 +15926,8 @@ export default function App() {
     consecutivePasses,
     lastTurnUnitIds,
     activeTurnUnitHex,
+    turnUniversals,
+    tagTeam,
     hands: { player1: player1Hand, player2: player2Hand },
     decks: { player1: player1Deck, player2: player2Deck },
     graveyards: { player1: player1Graveyard, player2: player2Graveyard },
@@ -15649,6 +15992,8 @@ export default function App() {
     setConsecutivePasses(s.consecutivePasses);
     setLastTurnUnitIds(s.lastTurnUnitIds);
     setActiveTurnUnitHex(s.activeTurnUnitHex);
+    setTurnUniversals(s.turnUniversals ?? null);
+    setTagTeam(s.tagTeam ?? null);
     setPlayer1Hand(s.hands.player1);
     setPlayer2Hand(s.hands.player2);
     setPlayer1Deck(s.decks.player1);
@@ -16521,6 +16866,8 @@ export default function App() {
     if (byId) return byId.name;
     if (raised.includes('universal:move') || (u.movesThisTurn || 0) > prev.moves) return 'Move';
     if (u.usedUniversalDrawThisTurn && !prev.drew) return 'Draw';
+    if ((counts[UNIVERSAL_REINFORCE_KEY] || 0) > (prev.counts[UNIVERSAL_REINFORCE_KEY] || 0)) return 'Reinforce';
+    if ((counts[UNIVERSAL_TAG_TEAM_KEY] || 0) > (prev.counts[UNIVERSAL_TAG_TEAM_KEY] || 0)) return 'Tag-Team';
     return raised.find((k) => !k.includes(':') && !k.includes('__')) || 'an action';
   };
   // Every change to the board and the card zones goes in the log, whatever caused it (moves, knockbacks, deaths,
@@ -16609,6 +16956,10 @@ export default function App() {
       ? `move|${c.fromHex}|${c.toHex}`
       : c.kind === 'draw'
       ? 'draw'
+      : c.kind === 'reinforce'
+      ? `reinforce|${c.cardId}`
+      : c.kind === 'tagTeam'
+      ? `tagTeam|${c.partnerInstanceId}`
       : `promoted|${c.parent.id}|${c.promoted.id}`;
 
   // Called as the active player commits an ability use, after its AP check and before its effect: asks the next enemy
@@ -16620,7 +16971,7 @@ export default function App() {
     const key = commitKey(commit);
     if (readySpellAskedRef.current?.key !== key) readySpellAskedRef.current = { key, asked: [] };
     const asked = readySpellAskedRef.current.asked;
-    // (a move or a draw is only interrupted by a react that triggers on any action, e.g. Ready Spell)
+    // (a move, a draw, a reinforce or a Tag-Team is only interrupted by a react that triggers on any action, e.g. Ready Spell)
     const isAbilityUse = commit.kind === 'hex' || commit.kind === 'ability' || commit.kind === 'promoted';
     const entry = Object.entries(unitsOnBoard).find(
       ([, u]) =>
@@ -16665,6 +17016,12 @@ export default function App() {
     else if (commit.kind === 'ability') handleAbilityClick(commit.ability);
     else if (commit.kind === 'move') handleUnitMove(commit.fromHex, commit.toHex);
     else if (commit.kind === 'draw') handleUniversalDraw();
+    else if (commit.kind === 'reinforce') {
+      // (the same card, wherever it now is in the hand)
+      const idx = activeHand[commit.handIdx]?.id === commit.cardId ? commit.handIdx : activeHand.findIndex((c) => c.id === commit.cardId);
+      if (idx >= 0) startUniversalReinforce(idx);
+      else showNotification('The card to reinforce is no longer in your hand.');
+    } else if (commit.kind === 'tagTeam') startTagTeam(commit.partnerInstanceId);
     else handlePromotedAbilitySelect(commit.promoted, commit.parent);
   };
 
@@ -18261,7 +18618,7 @@ export default function App() {
         if (choices.length > 0 && (mustMove || matchRandom() < 0.5)) handleExecuteRabbleMove(pick(choices));
         else handleDeclineRabbleMove('skip');
       } else if (abilityReinforcePending) {
-        finishAbilityReinforce([]);
+        finishAbilityReinforce([], false);
       } else if (readySpellChoice) {
         // Ready Spell: which of its abilities to ready, at random
         handleReadySpellChoice(pick(readySpellChoice.options).id);
@@ -18547,7 +18904,7 @@ export default function App() {
       return keys;
     }
     // Nothing else: Draw, when it can draw
-    if (!getMustMoveFirstBlock(u, unitsOnBoard) && !isUnitMindless(u, unitsOnBoard) && !u.usedUniversalDrawThisTurn && activeDeck.length > 0 && u.currentAp >= 1) keys.add('draw');
+    if (!getMustMoveFirstBlock(u, unitsOnBoard) && !isUnitMindless(u, unitsOnBoard) && !u.usedUniversalDrawThisTurn && !usedThisTurn('draw') && activeDeck.length > 0 && u.currentAp >= 1) keys.add('draw');
     return keys;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -18566,7 +18923,8 @@ export default function App() {
     activePlayer,
     localPlayer,
     unitsOnBoard,
-    activeDeck.length
+    activeDeck.length,
+    turnUniversals
   ]);
 
   const focusActions: FocusAction[] = (() => {
@@ -18600,23 +18958,55 @@ export default function App() {
     const rapidReplacement = getDrawReplacement(getUnitPassives(u));
     const rapid = Boolean(rapidReplacement);
     const heatBlock = getMustMoveFirstBlock(u, unitsOnBoard);
-    const canDraw = !heatBlock && !isUnitMindless(u, unitsOnBoard) && !u.usedUniversalDrawThisTurn && activeDeck.length > 0;
+    const drewThisTurn = u.usedUniversalDrawThisTurn || usedThisTurn('draw');
+    const canDraw = !heatBlock && !isUnitMindless(u, unitsOnBoard) && !drewThisTurn && activeDeck.length > 0;
     out.push({
       key: 'draw',
       name: rapid ? rapidReplacement!.name : 'Draw',
       cost: '1 AP',
-      text: rapid ? `Look at the top ${rapidReplacement!.count} cards of your deck: put 1 in your hand, the rest on the bottom. Once per turn.` : 'Draw 1 card. Once per turn.',
+      text: rapid
+        ? `Look at the top ${rapidReplacement!.count} cards of your deck: put 1 in your hand, the rest on the bottom. Use only once per turn, and only if another friendly unit has not used this action this turn.`
+        : 'Draw 1 card. Use only once per turn, and only if another friendly unit has not used this action this turn.',
       usable: !locked && canDraw && u.currentAp >= 1,
       why: heatBlock
         ? heatBlock
         : isUnitMindless(u, unitsOnBoard)
         ? getDrawBlock(u, unitsOnBoard)!
-        : u.usedUniversalDrawThisTurn
-          ? 'already drawn this turn'
+        : drewThisTurn
+          ? 'a unit has already drawn this turn'
           : activeDeck.length === 0
             ? 'your deck is empty'
             : 'needs 1 AP',
       onClick: handleUniversalDraw
+    });
+    // Reinforce: choosing a card in hand starts it; paid once the card is placed (while one is under way, Cancel)
+    const reinforcing = Boolean(abilityReinforcePending?.apCost);
+    const reinforceBlock = reinforcing ? null : universalReinforceBlock;
+    const canReinforceAny = activeHand.some((c) => canReinforceCardNow(c, activePlayer));
+    out.push({
+      key: 'reinforce',
+      name: 'Reinforce',
+      cost: `${UNIVERSAL_REINFORCE_COST} AP`,
+      text: reinforcing
+        ? `Reinforcing ${abilityReinforcePending!.card.name}: ${reinforceHint(abilityReinforcePending!.card)}. Click to cancel.`
+        : 'Choose a card in your hand and reinforce it into play, applying all applicable reinforce rules. Use only once per turn, and only if another friendly unit has not used this action this turn.',
+      usable: !locked && (reinforcing || (!reinforceBlock && canReinforceAny)),
+      active: reinforcing,
+      why: reinforceBlock || (activeHand.length === 0 ? 'your hand is empty' : 'no card in your hand can be reinforced now'),
+      onClick: () => {
+        if (reinforcing) cancelUniversalReinforce();
+        else showNotification(`Reinforce (${UNIVERSAL_REINFORCE_COST} AP): click a card in your hand, then where it goes.`);
+      }
+    });
+    // Tag-Team (while one is under way, its banner and Done are in the player's turn panel)
+    out.push({
+      key: 'tagTeam',
+      name: 'Tag-Team',
+      cost: `${TAG_TEAM_COST} AP`,
+      text: `Choose another friendly unit. That unit may immediately use up to ${TAG_TEAM_BUDGET}AP worth of actions for free. If that unit has less than ${TAG_TEAM_BUDGET}AP on its card, use up that number of AP worth of actions instead. Then, this unit gains ${TAG_TEAM_REFUND}AP. Use only once per turn, and only if another friendly unit has not used this ability this turn.`,
+      usable: !locked && !tagTeamBlock,
+      why: tagTeamBlock || undefined,
+      onClick: handleTagTeamClick
     });
     // Assist (while one is under way, its banner and Cancel are in the player's turn panel)
     if (!pendingAssistDeployment && !lockedAssist) {
@@ -19073,7 +19463,7 @@ export default function App() {
               >
                 <a
                   role="menuitem"
-                  href="/assets/rules/rules.pdf"
+                  href="/assets/rules/rules.pdf?v=2026-12-05"
                   target="_blank"
                   rel="noopener"
                   onClick={() => setIsGameMenuOpen(false)}
@@ -19527,12 +19917,24 @@ export default function App() {
       )}
       {abilityReinforcePending && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 px-4 py-2 rounded-xl bg-stone-900/95 border-2 border-amber-400/90 shadow-xl text-xs sm:text-sm text-stone-200 font-sans">
-          <span>
-            <span className="font-bold text-amber-300">{abilityReinforcePending.sourceTitle}</span>: Reinforce{' '}
-            <span className="font-semibold text-emerald-300">{abilityReinforcePending.card.name}</span> now?
-          </span>
+          {abilityReinforcePending.apCost ? (
+            <span>
+              <span className="font-bold text-amber-300">Reinforce ({abilityReinforcePending.apCost} AP)</span>:{' '}
+              <span className="font-semibold text-emerald-300">{abilityReinforcePending.card.name}</span>
+              {' '}({reinforceHint(abilityReinforcePending.card)})
+            </span>
+          ) : (
+            <span>
+              <span className="font-bold text-amber-300">{abilityReinforcePending.sourceTitle}</span>: Reinforce{' '}
+              <span className="font-semibold text-emerald-300">{abilityReinforcePending.card.name}</span> now?
+            </span>
+          )}
           <button
             onClick={() => {
+              if (abilityReinforcePending.apCost) {
+                cancelUniversalReinforce();
+                return;
+              }
               showNotification(`${abilityReinforcePending.sourceTitle}: Skipped reinforcing ${abilityReinforcePending.card.name}; it stays in your hand.`, {
                 privateTo: activePlayer,
                 publicText: `${abilityReinforcePending.sourceTitle}: skipped reinforcing; the card stays in hand.`
@@ -19541,7 +19943,7 @@ export default function App() {
             }}
             className="px-3 py-1 rounded-lg font-bold text-xs uppercase tracking-wide bg-stone-700 hover:bg-stone-600 text-stone-100 cursor-pointer transition-colors"
           >
-            Skip
+            {abilityReinforcePending.apCost ? 'Cancel' : 'Skip'}
           </button>
         </div>
       )}
@@ -20130,6 +20532,12 @@ export default function App() {
                     pendingAssistDeployment={pendingAssistDeployment}
                     lockedAssistCard={lockedAssist?.card}
                     onCancelAssist={handleCancelAssist}
+                    tagTeam={tagTeam}
+                    onFinishTagTeam={
+                      tagTeam && !activeAbility && !multiStageState && !providerChain && !anyPopupOpen && !cardChoicePrompt && !lockedAssist && !pendingAssistDeployment
+                        ? finishTagTeam
+                        : null
+                    }
                     multiStageState={multiStageState}
                     multiStageTargetInfo={multiStageTargetInfo}
                     onFinishMultiStage={handleFinishMultiStage}
@@ -20165,19 +20573,15 @@ export default function App() {
                           showNotification("Locked in to Assist deployment/action: Select target/placement or click Cancel Assist.");
                           return;
                         }
-                        if (abilityReinforcePending) {
+                        if (abilityReinforcePending && !abilityReinforcePending.apCost) {
                           showNotification(`${abilityReinforcePending.sourceTitle}: Reinforce ${abilityReinforcePending.card.name} or click Skip first.`);
                           return;
                         }
-                        if (activeTurnUnitHex) {
-                          if (turnUnitHasActed) {
-                            showNotification(`${activeTurnUnit?.card.name || 'Your unit'} has already acted this turn: finish the turn with it, or pass.`);
-                            return;
-                          }
-                          // (nothing done with that unit yet: switch to placing this card instead, as one switches units)
-                          setIsMovingMode(false);
-                          setMultiStageState(null);
-                          setSelectedHex(null);
+                        // During play, a card is reinforced only as the universal Reinforce action of the unit taking
+                        // the turn (2 AP, paid once the card is placed)
+                        if (gamePhase === 'playing') {
+                          startUniversalReinforce(idx);
+                          return;
                         }
                         const isP1 = activePlayer === 'player1';
                         const isBasic = card.basic !== false && (card.basic || card.reinforce?.mode === 'basic' || !card.reinforce);
@@ -20236,7 +20640,8 @@ export default function App() {
                           ? 'pointer-events-none'
                           : 'pointer-events-auto'
                       } ${
-                        activeTurnUnitHex && !(abilityReinforcePending && isSelectedForDeploy)
+                        // (dimmed when clicking it can't start a Reinforce: no unit taking the turn, too little AP, ...)
+                        (abilityReinforcePending ? !isSelectedForDeploy && !abilityReinforcePending.apCost : gamePhase === 'playing' && (shownHandPlayer !== activePlayer || Boolean(universalReinforceBlock)))
                           ? 'opacity-40 grayscale-30 border-stone-800 cursor-not-allowed'
                           : isSelectedForDeploy
                           ? '-translate-y-8 scale-110 z-40 border-sky-400 ring-4 ring-sky-400/50 shadow-sky-500/30 shadow-2xl'
@@ -20247,8 +20652,10 @@ export default function App() {
                         transformOrigin: 'bottom center'
                       }}
                       title={
-                        activeTurnUnitHex
-                          ? "Reinforce is disallowed while a unit is taking a turn"
+                        gamePhase === 'playing' && universalReinforceBlock && !abilityReinforcePending
+                          ? universalReinforceBlock
+                          : gamePhase === 'playing'
+                          ? `${card.name} (${card.hp} HP / ${card.ap} AP) - Click to Reinforce it (${UNIVERSAL_REINFORCE_COST} AP of the unit taking the turn), then click where it goes`
                           : `${card.name} (${card.hp} HP / ${card.ap} AP) - Click to select, then click back row tile to reinforce`
                       }
                     >

@@ -155,11 +155,27 @@ export function getAttacksUsedThisTurn(
  */
 /** usedTurnCounts key counting this unit's universal Move actions this turn (free moves from abilities don't count). */
 export const UNIVERSAL_MOVE_KEY = 'universal:move';
+/** usedTurnCounts key counting this unit's universal Reinforce actions this turn. */
+export const UNIVERSAL_REINFORCE_KEY = 'universal:reinforce';
+/** The universal Reinforce action's cost, paid by the unit taking the turn. */
+export const UNIVERSAL_REINFORCE_COST = 2;
+/** usedTurnCounts key counting this unit's Tag-Team actions this turn. */
+export const UNIVERSAL_TAG_TEAM_KEY = 'universal:tagTeam';
+/** Tag-Team: its cost, the partner's AP budget (or its card's AP, if lower) and the AP the commander gains after. */
+export const TAG_TEAM_COST = 3;
+export const TAG_TEAM_BUDGET = 2;
+export const TAG_TEAM_REFUND = 1;
 
-/** Actions this unit has taken this turn: abilities, universal moves and the universal draw. */
+/** Actions this unit has taken this turn: abilities and the universal actions (Move, Draw, Reinforce, Tag-Team). */
 export function getActionsUsedThisTurn(unit: BattlefieldUnit | null | undefined): number {
   if (!unit) return 0;
-  return getAbilitiesUsedThisTurn(unit) + (unit.usedTurnCounts?.[UNIVERSAL_MOVE_KEY] || 0) + (unit.usedUniversalDrawThisTurn ? 1 : 0);
+  return (
+    getAbilitiesUsedThisTurn(unit) +
+    (unit.usedTurnCounts?.[UNIVERSAL_MOVE_KEY] || 0) +
+    (unit.usedUniversalDrawThisTurn ? 1 : 0) +
+    (unit.usedTurnCounts?.[UNIVERSAL_REINFORCE_KEY] || 0) +
+    (unit.usedTurnCounts?.[UNIVERSAL_TAG_TEAM_KEY] || 0)
+  );
 }
 
 /** "Use this ability only as this unit's Nth action in a turn" (e.g. Fatal Error!): requires 'thisIsNthActionOfTurn:N'. */

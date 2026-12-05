@@ -238,8 +238,9 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
   // Check if hand card is basic
   const isCardBasic = selectedHandCard ? (selectedHandCard.basic || selectedHandCard.reinforce?.mode === 'basic') : true;
 
-  // Reinforcement phase check: only throughout setup phase or before any unit is chosen to take a turn in playing phase
-  const isReinforcementPhase = gamePhase === 'setup' || (!activeTurnUnitHex && gamePhase === 'playing');
+  // Reinforcement phase check: throughout the setup phase; during play, only while a card is being reinforced (a unit's
+  // Reinforce action: the unit taking the turn is passed in as none meanwhile)
+  const isReinforcementPhase = gamePhase === 'setup' || (!activeTurnUnitHex && gamePhase === 'playing' && Boolean(selectedHandCard));
 
   return (
    <div className="w-full flex items-center justify-center px-2 pb-2 pt-0 relative select-none">

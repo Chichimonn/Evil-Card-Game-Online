@@ -25,6 +25,9 @@ interface PlayerTurnPanelProps {
   pendingAssistDeployment?: { card: CardItem } | null;
   lockedAssistCard?: CardItem | null;
   onCancelAssist?: () => void;
+  // A Tag-Team under way: the partner acting for the commander, and its Done (hands the turn back)
+  tagTeam?: { commanderName: string; partnerName: string; budget: number } | null;
+  onFinishTagTeam?: (() => void) | null;
   multiStageState?: MultiStageState | null;
   multiStageTargetInfo?: MultiStageTargetInfo | null;
   onFinishMultiStage?: () => void;
@@ -47,6 +50,8 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
   pendingAssistDeployment,
   lockedAssistCard,
   onCancelAssist,
+  tagTeam,
+  onFinishTagTeam,
   multiStageState,
   multiStageTargetInfo,
   onFinishMultiStage,
@@ -75,13 +80,19 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
 
         <button
           onClick={onPassTurn}
-          disabled={isAssistLocked}
+          disabled={isAssistLocked || Boolean(tagTeam)}
           className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-mono font-bold text-xs border transition-all shadow-xs shrink-0 ${
-            isAssistLocked
+            isAssistLocked || tagTeam
               ? 'opacity-40 cursor-not-allowed bg-stone-900 border-stone-800 text-stone-500'
               : 'bg-stone-800 hover:bg-stone-700 text-stone-200 border-stone-700 hover:border-amber-400 active:scale-95 cursor-pointer'
           }`}
-          title={isAssistLocked ? "Locked in to Assist ability: Select target on board" : "Pass turn to the other player"}
+          title={
+            isAssistLocked
+              ? "Locked in to Assist ability: Select target on board"
+              : tagTeam
+              ? `Tag-Team under way: click Done to hand the turn back to ${tagTeam.commanderName}`
+              : "Pass turn to the other player"
+          }
         >
           <FastForward className="w-4 h-4 text-amber-400" />
           <span>{passCount > 0 ? `Pass (${passCount}/10)` : 'Pass Turn'}</span>
@@ -161,6 +172,32 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
                     <strong className="text-amber-200">{lockedAssistCard?.name || 'Assist Unit'}</strong>: Select a target on the board for free, or click Cancel.
                   </>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* A Tag-Team under way: the partner acts for the commander; Done hands the turn back */}
+          {tagTeam && (
+            <div className="flex flex-col gap-2 p-3 rounded-xl bg-sky-950/80 border-2 border-sky-500/80 shadow-md animate-in fade-in">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono font-bold text-xs uppercase tracking-wider text-sky-300">Tag-Team</span>
+                <button
+                  onClick={onFinishTagTeam || undefined}
+                  disabled={!onFinishTagTeam}
+                  className={`px-3 py-1 rounded-md text-[11px] font-bold border transition-colors shadow-xs ${
+                    onFinishTagTeam
+                      ? 'bg-sky-700 hover:bg-sky-600 text-sky-50 border-sky-400 cursor-pointer'
+                      : 'opacity-40 cursor-not-allowed bg-stone-900 border-stone-700 text-stone-400'
+                  }`}
+                  title={onFinishTagTeam ? `Hand the turn back to ${tagTeam.commanderName}` : 'Finish the action under way first'}
+                >
+                  Done
+                </button>
+              </div>
+              <div className="text-xs text-stone-200">
+                <strong className="text-sky-200">{tagTeam.partnerName}</strong> acts for{' '}
+                <strong className="text-sky-200">{tagTeam.commanderName}</strong> with up to {tagTeam.budget} AP. Then{' '}
+                {tagTeam.commanderName} gains 1AP and carries on.
               </div>
             </div>
           )}
@@ -322,7 +359,7 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
         </div>
       ) : (
         <span className="text-[11px] font-mono text-stone-400 leading-snug">
-          Choose a friendly unit on the board to take a turn, or Reinforce a card from hand
+          Choose a friendly unit on the board to take the turn (it can Reinforce a card from hand for 2 AP)
         </span>
       )}
     </div>

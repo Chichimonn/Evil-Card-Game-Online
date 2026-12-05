@@ -91,7 +91,7 @@ export const TurnTransitionOverlay: React.FC<TurnTransitionOverlayProps> = ({
               {isPlayer1 ? "Player 1's Turn" : "Player 2's Turn"}
             </span>
             <span className="text-xs font-mono text-stone-400 tracking-wider mt-0.5">
-              {isPlayer1 ? "Reinforce on Row 1 or Activate Units" : "Reinforce on Row 6 or Activate Units"}
+              Choose a Unit to Take the Turn
             </span>
           </div>
         </div>
