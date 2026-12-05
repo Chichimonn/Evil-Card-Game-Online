@@ -43,7 +43,7 @@ import { isModifyRangeAbility, getModifyRangeAmount, getUnitBonusRange } from '.
 import { FacelessKingPassiveChoiceModal } from './components/FacelessKingPassiveChoiceModal';
 import { generateEarthyHexColors } from './utils/earthyColors';
 import { playCardDrawSound } from './utils/audio';
-import { FLAVOUR_TEXT } from './data/flavourText';
+import { FLAVOUR_TEXT, SHOW_FLAVOUR_TEXT } from './data/flavourText';
 import {
   getSurroundingHexes,
   getHexDistance,
@@ -18875,11 +18875,13 @@ export default function App() {
               <StandeePreview card={previewStandee.card} customArtUrl={customArtMap[previewStandee.card.id]} showPedestal={false} />
               {/* The card's flavour text (gallery only; written in src/data/flavourText.ts) */}
               {/* (one width and type size for every card: a longer passage just makes the box taller, downward) */}
-              <p className="mt-2 w-[300px] px-3 py-2 rounded-xl bg-stone-950/85 border border-stone-800 text-center font-serif italic text-sm leading-snug text-stone-300 whitespace-pre-line shadow-xl">
-                {FLAVOUR_TEXT[previewStandee.card.id] || (
-                  <span className="text-stone-500">Flavour text for {previewStandee.card.name} goes here.</span>
-                )}
-              </p>
+              {SHOW_FLAVOUR_TEXT && (
+                <p className="mt-2 w-[300px] px-3 py-2 rounded-xl bg-stone-950/85 border border-stone-800 text-center font-serif italic text-sm leading-snug text-stone-300 whitespace-pre-line shadow-xl">
+                  {FLAVOUR_TEXT[previewStandee.card.id] || (
+                    <span className="text-stone-500">Flavour text for {previewStandee.card.name} goes here.</span>
+                  )}
+                </p>
+              )}
             </div>
           )}
           {/* The title, search and filter bar: fixed right under the page bar (the cards scroll below it). A small tab

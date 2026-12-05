@@ -8,6 +8,9 @@
  * Grouped by set, in the same order as the card data. The name after each entry is only a reminder of which card it is.
  * Cards added later can simply be added here by their id.
  */
+// Off for now, while the flavour text is being rewritten: true shows it in the Card Gallery again.
+export const SHOW_FLAVOUR_TEXT: boolean = false;
+
 export const FLAVOUR_TEXT: Record<string, string> = {
   // ---- Realms of Man ----
   "sentinel_knight": "He took an oath to the Order of the Sentinels to protect others. And it's not why he joined, but they give their guys a cool looking brimmed helmet. Seriously guys, he joined because he cares about others. What is he supposed to do, not join because the helmet is too cool?", // Sentinel Knight
