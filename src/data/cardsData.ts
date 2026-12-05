@@ -22104,7 +22104,7 @@ export const initialCardsData: CardsDataSchema = {
           "rangeText": "1-3",
           "target": "tile",
           "targetText": "tile target",
-          "text": "Place this unit on the target tile. Then, if it is not alone on its tile, deal 16 damage to the other unit on that tile. Then, if that unit is still alive, place it on an empty surrounding tile. If you can't because there is no empty surrounding tile, starting with the other unit, this unit and that one each deal damage to the other equal to their remaining HP, continuing until at least 1 of the units dies.",
+          "text": "Place this unit on the target tile. Then, if it is not alone on its tile, deal 16 damage to the other unit on that tile. Then, if that unit is still alive, place it on an empty surrounding tile of your choice. If you can't because there is no empty surrounding tile, starting with the other unit, this unit and that one each deal damage to the other equal to their remaining HP, continuing until at least 1 of the units dies.",
           "effects": [
             {
               "type": "place",
@@ -22393,6 +22393,19 @@ export const initialCardsData: CardsDataSchema = {
       ],
       "abilities": [
         {
+          "id": "hunker_down",
+          "name": "Hunker Down",
+          "cost": 1,
+          "text": "Armour up to 4.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 4
+            }
+          ]
+        },
+        {
           "id": "heavy_trunk",
           "name": "Heavy Trunk",
           "cost": 1,
@@ -22418,20 +22431,15 @@ export const initialCardsData: CardsDataSchema = {
           "cost": 2,
           "straightLine": true,
           "target": "direction",
-          "range": [
-            1,
-            5
-          ],
-          "rangeText": "5",
-          "targetText": "straight line, hits first unit",
-          "text": "Deals 12 damage to the first unit on the path. Use only once per turn.",
+          "targetText": "Choose a direction. Hits first unit in a straight line",
+          "text": "Deals 10 damage. Use only once per turn.",
           "limits": {
             "oncePerTurn": true
           },
           "effects": [
             {
               "type": "damage",
-              "amount": 12,
+              "amount": 10,
               "hits": 1,
               "area": "firstUnitInStraightLine"
             }
@@ -22865,6 +22873,7 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Mould the Cyclone",
           "tagNote": "Empty Surrounding Tile Target",
           "cost": 3,
+          "tags": ["assist"],
           "target": "emptyTile",
           "targetText": "empty surrounding tile",
           "text": "If you don't control a Cyclone, create a Cyclone token on the target tile (it is a token with 1HP, 0AP, and Passive- True Force of Nature).",
@@ -23418,6 +23427,7 @@ export const initialCardsData: CardsDataSchema = {
           "id": "stuck_in_a_box",
           "name": "Stuck in a Box",
           "cost": 2,
+          "tags": ["inspiring"],
           "range": [
             2,
             2
@@ -23521,6 +23531,7 @@ export const initialCardsData: CardsDataSchema = {
           "id": "call_of_cock_a_doodle_duty",
           "name": "Call of Cock-a-Doodle-Duty",
           "cost": 3,
+          "tags": ["inspiring"],
           "target": "self",
           "text": "Choose a direction. Move this unit and each friendly unit surrounding it 1 tile in that direction. Then deal 9 damage to a surrounding enemy unit. Then, if this ability dealt damage and at least 1 other friendly unit was blocked from moving during it, it hits the same unit again for 4 damage.",
           "effects": [
@@ -23628,6 +23639,7 @@ export const initialCardsData: CardsDataSchema = {
           "id": "commandeer_the_bounty",
           "name": "Commandeer the Bounty",
           "cost": 2,
+          "tags": ["inspiring"],
           "target": "self",
           "requires": "owner.friendlyNonTokenDiedDuringOpponentsLastTurn",
           "text": "Use only if a friendly non-token unit died during your opponent's last turn. Loot 3, but put only 2 cards back.",
@@ -23809,7 +23821,8 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Super Rebound",
           "cost": 1,
           "tags": [
-            "melee"
+            "melee",
+            "inspiring"
           ],
           "text": "Deals 3 damage. Hits again for each time knockback has been applied to a unit this turn.",
           "effects": [
@@ -24019,6 +24032,7 @@ export const initialCardsData: CardsDataSchema = {
           "id": "flex_up",
           "name": "Flex Up",
           "cost": 1,
+          "tags": ["inspiring"],
           "target": "self",
           "text": "Gain 2 armour, up to a maximum of 6 armour. The first time this unit attacks after using this ability in a turn, it deals additional damage on the first hit equal to this unit's armour (at the time of the attack).",
           "effects": [
