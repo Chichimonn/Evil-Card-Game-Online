@@ -302,4 +302,14 @@ export const TYPE_LINES: Record<string, string> = {
   "tamer_of_whirling_winds": "Promote a Nimbus.", // Tamer of Whirling Winds
   "cyclone_commander": "Promote a Nimbus.", // Cyclone Commander
   "galecutter_roc": "Promote a Nimbus.", // Galecutter Roc
+  "armoured_artillerist": "Promote a Knight.", // Armoured Artillerist
+  "kusarigama_reaper": "Promote a Fighter.", // Kusarigama Reaper
+  "barrier_arcanist": "Promote a Mage.", // Barrier Arcanist
+  "masked_trickster": "Promote an Assassin.", // Masked Trickster
+  "redplume_banneret": "Promote a Lancer.", // Redplume Banneret
+  "salty_port_swindler": "Promote a Plunderer.", // Salty-Port Swindler
+  "guardian_wind_drake": "Promote a Drakeling.", // Guardian Wind Drake
+  "kinetic_super_sludge": "Promote an Ooze.", // Kinetic Super-Sludge
+  "crossroads_signkeeper": "Promote a Warden.", // Crossroads Signkeeper
+  "strongarm_foe_wrangler": "Promote a Warden.", // Strongarm Foe-Wrangler
 };

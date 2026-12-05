@@ -189,7 +189,8 @@ export function getProviderChainSpec(
     nonAttackDistinct: false,
     sameTargetForAttacks: sameTarget,
     chooseFirst: Boolean(eff.chooseFirst),
-    upTo: false
+    // ("use up to 2 different 1AP abilities", e.g. Best-Laid Plans: the player may stop after fewer)
+    upTo: Boolean(eff.upTo)
   };
 }
 

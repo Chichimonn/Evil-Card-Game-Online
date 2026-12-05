@@ -5,7 +5,7 @@ import { isAttackAbility } from './providerChain';
 import { getBarredMinCost, getBarredExactCosts, CANNOT_USE_RANGED, getMustMoveFirstBlock } from './turnRestrictions';
 import { getSurroundingHexes } from './hexGridMath';
 import { getUnitPassives } from './unitPassives';
-import { getCurrentTurnNumber, getCurrentUnitsOnBoard } from './boardContext';
+import { getCurrentTurnNumber, getCurrentUnitsOnBoard, friendlyNonTokenDiedDuringOpponentsLastTurn } from './boardContext';
 import { dealsDamageAsPartOfOwnMovement } from './movementMelee';
 
 /**
@@ -110,7 +110,11 @@ export function getAbilitiesUsedThisTurn(unit: BattlefieldUnit | null | undefine
  * counts once per use instead of the provider, so a provider that makes two attacks counts as two.
  * As with abilities, a use is read from its name when recorded and from its id otherwise.
  */
-export function getAttacksUsedThisTurn(unit: BattlefieldUnit | null | undefined): number {
+export function getAttacksUsedThisTurn(
+  unit: BattlefieldUnit | null | undefined,
+  // (only attacks of a kind, e.g. melee ones: "this unit's first melee attack each turn", Chick and Jockey)
+  kind?: (ab: CardAbility) => boolean
+): number {
   if (!unit || !unit.usedTurnCounts) return 0;
   const counts = unit.usedTurnCounts;
   const own = [...(unit.card.abilities || []), ...(unit.grantedAbilities || [])];
@@ -124,7 +128,7 @@ export function getAttacksUsedThisTurn(unit: BattlefieldUnit | null | undefined)
     if (isPromotedAbilityProvider(ab)) {
       // Each free attack it was used for
       promotedAbilities.forEach((q) => {
-        if (!isAttackAbility(q)) return;
+        if (!isAttackAbility(q) || (kind && !kind(q))) return;
         const byName = counts[`${ab.name} (${q.name})`] || 0;
         const byId = Object.entries(counts)
           .filter(([k]) => k === `${baseId}__${q.id}` || new RegExp(`^${baseId}__cost_\\d+__${q.id}$`).test(k))
@@ -137,7 +141,7 @@ export function getAttacksUsedThisTurn(unit: BattlefieldUnit | null | undefined)
       });
       return;
     }
-    if (!isAttackAbility(ab)) return;
+    if (!isAttackAbility(ab) || (kind && !kind(ab))) return;
     const byName = ab.name ? counts[ab.name] || 0 : 0;
     const byId = counts[baseId] || 0;
     total += byName > 0 ? byName : byId;
@@ -317,6 +321,10 @@ export function canUseAbilityThisTurn(
   // "If this unit has dealt damage this turn" (e.g. Combat Roll)
   if (ability.requires === 'self.dealtDamageThisTurn' && !unit.dealtDamageThisTurn) {
     return { allowed: false, reason: `${ability.name} can only be used after ${unit.card.name} has dealt damage this turn.` };
+  }
+  // "Use only if a friendly non-token unit died during your opponent's last turn" (e.g. Commandeer the Bounty)
+  if (ability.requires === 'owner.friendlyNonTokenDiedDuringOpponentsLastTurn' && !friendlyNonTokenDiedDuringOpponentsLastTurn(unit.owner)) {
+    return { allowed: false, reason: `${ability.name} can only be used if a friendly non-token unit died during your opponent's last turn.` };
   }
   if (unit.statuses?.includes(CANNOT_USE_RANGED) && isRangedAttackAbility(ability)) {
     return { allowed: false, reason: `${unit.card.name} can't use ranged attacks this turn.` };

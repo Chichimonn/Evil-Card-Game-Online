@@ -1,5 +1,6 @@
 import { CardItem } from '../types/card';
 import { AirborneUnit, BattlefieldUnit, PlayerId } from '../types/game';
+import { MatchTallies } from '../utils/boardContext';
 import { checkVersionMatch } from '../version';
 
 /** Bump when the shape below changes, so an old save (or an out-of-date opponent) is recognised. */
@@ -51,6 +52,8 @@ export interface GameState {
   hexColors: Record<string, string>;
   // Units off the board for a while, by the tile they come back down on (e.g. Bounce Up High)
   airborneUnits?: Record<string, AirborneUnit>;
+  // Knockbacks and draws this turn, and which turns non-token units died on (see utils/boardContext)
+  tallies?: MatchTallies;
 
   // Result
   // Rule 8.1.1: victory is not checked until at least 1 unit has been killed

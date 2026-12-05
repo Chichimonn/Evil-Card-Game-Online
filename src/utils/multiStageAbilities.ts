@@ -160,8 +160,10 @@ export function getMultiTargetSpec(ability: CardAbility | null | undefined): Mul
         }
       : {};
   const lineTargets = typeof tc === 'object' && tc.firstUnitInEachStraightLine ? { firstUnitPerLine: true } : {};
+  // "Up to 3 targets each adjacent to at least 1 other" (e.g. Wound-Up Swipe), units or tiles
+  const adjacent = typeof tc === 'object' && tc.eachSurroundingAnother ? { eachSurroundingAnother: true } : {};
   if (Array.isArray(range) && range.length > 0) {
-    return { max, minRange: range[0], maxRange: range[1] ?? range[0], ...tileTargets, ...lineTargets };
+    return { max, minRange: range[0], maxRange: range[1] ?? range[0], ...tileTargets, ...lineTargets, ...adjacent };
   }
   const melee = ability.tags?.includes('melee') || (ability as any).target === 'surroundingEnemyUnits';
   return melee ? { max, minRange: 1, maxRange: 1 } : { max, minRange: 1, maxRange: 2 };
@@ -518,6 +520,10 @@ export function getMultiStageTargetInfo(
       }
       const u = unitsOnBoard[hex];
       if (!u || hex === casterHex) return false;
+      // (each next unit next to one already chosen, when they must be adjacent to another)
+      if (mtSpec.eachSurroundingAnother && targets.length > 0 && !targets.includes(hex) && !getSurroundingHexes(hex).some((h) => targets.includes(h))) {
+        return false;
+      }
       return canTargetFriendly ? (friendly ? u.owner === activePlayer : true) : u.owner !== activePlayer;
     });
     const picked = targets.length;

@@ -53,7 +53,8 @@ export interface BattlefieldUnit {
   deathMark?: { casterInstanceId: string; casterOwner: PlayerId; bonusDamage: number } | null;
   // e.g. Perfect Form: buffs for this unit's next attack / next armour ability; cleared at the end of every turn
   // knockbackOnLastHit: e.g. Unstoppable Charge's next attack also inflicts knockback on its last hit
-  nextAttackBonus?: { amount: number; scope: 'allHits' | 'firstHit'; source: string; knockbackOnLastHit?: number } | null;
+  // (perOwnArmour: the bonus is this unit's armour as the attack is made, e.g. Flex Up)
+  nextAttackBonus?: { amount: number; scope: 'allHits' | 'firstHit'; source: string; knockbackOnLastHit?: number; perOwnArmour?: boolean } | null;
   nextArmourAbilityBonus?: { amount: number; source: string } | null;
   killedEnemyThisTurn?: boolean; // e.g. Relentless Rage: this unit killed an enemy unit this turn; cleared at turn end
   // The direction this unit travels in by itself, an index in CUBE_DIRECTIONS (e.g. Cyclone, see utils/chosenDirection), and
@@ -80,6 +81,10 @@ export interface BattlefieldUnit {
   firstHitReduction?: number; // e.g. Predictive Strike: this unit's attacks deal this much less on the first hit; cleared when its owner's turn ends
   knockbackImmuneThisTurn?: boolean; // e.g. Hold the Gate chosen, Brace for Impact: cleared when a turn of its opponent ends
   knockedBackBy?: { instanceId: string; turn: number }; // the unit that last knocked it back, and on which turn (e.g. Crescent Blade)
+  knockedBackOnTurn?: number; // the turn knockback was last applied to it, by anything (e.g. Stored Momentum: "if it has been knocked back this turn")
+  // The units on the tiles around it when it was chosen to take a turn, and which turn (e.g. Walking Compass: "a friendly
+  // unit that started its turn next to this unit")
+  startedTurnNextTo?: { turn: number; ids: string[] };
   // e.g. Soul Lantern: the cards of units this one killed, placed under it instead of their owners' graveyards (out of
   // play; each goes to its owner's graveyard when this unit dies or puts them back, e.g. Lantern Smash)
   soulCards?: { card: CardItem; owner: PlayerId }[];

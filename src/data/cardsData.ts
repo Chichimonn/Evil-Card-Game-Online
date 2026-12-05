@@ -21582,16 +21582,15 @@ export const initialCardsData: CardsDataSchema = {
           "tags": [
             "melee"
           ],
-          "text": "Deals 5 damage. Then, hits again for 3 damage for each time this ability was previously used this turn.",
+          "text": "Deals 5 damage. Then, hits again for 3 damage if this ability was previously used this turn.",
           "effects": [
             {
               "type": "damage",
               "amount": 5,
               "hits": 1,
               "extraHit": {
-                "amount": {
-                  "perPreviousUseThisTurn": 3
-                }
+                "amount": 3,
+                "if": "thisAbilityUsedEarlierThisTurn"
               }
             }
           ]
@@ -22102,7 +22101,7 @@ export const initialCardsData: CardsDataSchema = {
             1,
             3
           ],
-          "rangeText": "3",
+          "rangeText": "1-3",
           "target": "tile",
           "targetText": "tile target",
           "text": "Place this unit on the target tile. Then, if it is not alone on its tile, deal 16 damage to the other unit on that tile. Then, if that unit is still alive, place it on an empty surrounding tile. If you can't because there is no empty surrounding tile, starting with the other unit, this unit and that one each deal damage to the other equal to their remaining HP, continuing until at least 1 of the units dies.",
@@ -23043,6 +23042,1001 @@ export const initialCardsData: CardsDataSchema = {
             3
           ],
           "rangeText": "1-3"
+        }
+      ]
+    },
+    {
+      "id": "armoured_artillerist",
+      "set": "Parallel Challengers",
+      "name": "Armoured Artillerist",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Knight"
+          ]
+        ]
+      },
+      "hp": 24,
+      "ap": 3,
+      "art": "art/armoured_artillerist.png",
+      "passives": [
+        {
+          "id": "metal_jacket",
+          "name": "Metal Jacket",
+          "trigger": "static",
+          "text": "This unit's ranged attacks deal an additional 1 damage to the target on the first hit if this unit is armoured.",
+          "effects": [
+            {
+              "type": "damageBonus",
+              "appliesTo": "ownRangedAttacks",
+              "amount": 1,
+              "scope": "firstHit",
+              "if": "self.hasArmour"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "post_up",
+          "name": "Post Up",
+          "cost": 1,
+          "target": "self",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Armour up to 3, then move this unit 1 tile for free. Use only once per turn.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 3
+            },
+            {
+              "type": "move",
+              "target": "self",
+              "distance": 1,
+              "free": true,
+              "timing": "afterAbility"
+            }
+          ]
+        },
+        {
+          "id": "sidearm",
+          "name": "Sidearm",
+          "cost": 1,
+          "text": "Deals 4 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1
+            }
+          ],
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "1-2",
+          "target": "unit"
+        },
+        {
+          "id": "rigged_shot",
+          "name": "Rigged Shot",
+          "cost": 1,
+          "text": "Use a 1AP ranged attack of the promoted unit as this attack for free, except it also deals 3 damage to each enemy unit surrounding the target if this is the first time this ability has been used this turn.",
+          "effects": [
+            {
+              "type": "useAbility",
+              "source": "promotedCard",
+              "filter": {
+                "cost": 1,
+                "kind": "attack",
+                "ranged": true
+              },
+              "free": true
+            },
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 1,
+              "area": "otherEnemyUnitsSurroundingTarget",
+              "if": "thisAbilityNotUsedEarlierThisTurn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kusarigama_reaper",
+      "set": "Parallel Challengers",
+      "name": "Kusarigama Reaper",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Fighter"
+          ]
+        ]
+      },
+      "hp": 23,
+      "ap": 3,
+      "art": "art/kusarigama_reaper.png",
+      "passives": [
+        {
+          "id": "counterbalanced",
+          "name": "Counterbalanced",
+          "trigger": "self.makesRangedAttackFirstTimeEachTurn",
+          "text": "When this unit makes a ranged attack for the first time each turn, it deals 3 damage to up to 1 surrounding enemy unit.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "target": "chosenEnemyUnitSurroundingSelf",
+              "optional": true
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "wrapping_chain",
+          "name": "Wrapping Chain",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Deals 4 damage. The target cannot move during your opponent's next turn. Use only once per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1
+            },
+            {
+              "type": "cannotMove",
+              "target": "hitUnit",
+              "duration": "controllersNextTurn"
+            }
+          ]
+        },
+        {
+          "id": "chain_flay",
+          "name": "Chain Flay",
+          "cost": 1,
+          "range": [
+            2,
+            3
+          ],
+          "rangeText": "2-3",
+          "target": "unit",
+          "text": "Use a 1AP melee attack of the promoted unit against the target as this attack for free, ignoring range.",
+          "effects": [
+            {
+              "type": "useAbility",
+              "source": "promotedCard",
+              "filter": {
+                "cost": 1,
+                "kind": "attack",
+                "melee": true
+              },
+              "free": true,
+              "rangeOverride": [
+                2,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wound_up_swipe",
+          "name": "Wound-Up Swipe",
+          "cost": 2,
+          "tags": [
+            "inspiring"
+          ],
+          "range": [
+            2,
+            3
+          ],
+          "rangeText": "2-3",
+          "target": "unit",
+          "tagNote": "Up to 3 Targets Each Adjacent to at Least 1 Other",
+          "targetCount": {
+            "max": 3,
+            "distinct": true,
+            "eachSurroundingAnother": true
+          },
+          "text": "Deals 6 damage to each target.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "barrier_arcanist",
+      "set": "Parallel Challengers",
+      "name": "Barrier Arcanist",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Mage"
+          ]
+        ]
+      },
+      "hp": 21,
+      "ap": 3,
+      "art": "art/barrier_arcanist.png",
+      "passives": [
+        {
+          "id": "semipermeability",
+          "name": "Semipermeability",
+          "trigger": "static",
+          "text": "This unit can move over Illusory Walls. If this unit moves over another unit, move it to an empty surrounding tile for free.",
+          "effects": [
+            {
+              "type": "modifyMove",
+              "moveOverTokens": "illusory_wall",
+              "moveUnitMovedOver": "chosenEmptySurroundingTile"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "reflective_beam",
+          "name": "Reflective Beam",
+          "tagNote": "Can Target a Friendly Illusory Wall",
+          "isMultiStage": true,
+          "cost": 1,
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "1-2",
+          "target": "unit",
+          "alsoTargets": "friendlyToken:illusory_wall",
+          "text": "Deals 4 damage. If this attack destroys an Illusory Wall, use this ability again for free as though this unit were on the tile that unit was on (this unit does not move). If this ability was used for free, it hits again for 2 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "reflect": {
+                "onDestroying": "illusory_wall",
+                "freeUseExtraHit": 2
+              }
+            }
+          ]
+        },
+        {
+          "id": "bubble_shield",
+          "name": "Bubble Shield",
+          "cost": 2,
+          "target": "self",
+          "text": "If you control fewer than six Illusory Walls, create an Illusory Wall token on each empty tile at exactly range 2 (they are tokens with 1HP, 0AP, and no abilities).",
+          "effects": [
+            {
+              "type": "createToken",
+              "token": "illusory_wall",
+              "tile": "eachEmptyTileAtRange:2",
+              "if": "friendlyTokensAtMost:illusory_wall:5"
+            }
+          ]
+        },
+        {
+          "id": "refraction_symphony",
+          "name": "Refraction Symphony",
+          "cost": 3,
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3",
+          "target": "unit",
+          "text": "This ability kills all Illusory Walls you control, then deals damage equal to 3 times the number of units killed this way to the target, to a maximum of 18 damage. If damage beyond the maximum would have been dealt this way, armour up to 4.",
+          "effects": [
+            {
+              "type": "killFriendlyTokens",
+              "token": "illusory_wall"
+            },
+            {
+              "type": "damage",
+              "amount": {
+                "formula": "3 * friendlyTokens(illusory_wall)",
+                "max": 18
+              },
+              "hits": 1
+            },
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 4,
+              "if": "damageOverMax"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "masked_trickster",
+      "set": "Parallel Challengers",
+      "name": "Masked Trickster",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Assassin"
+          ]
+        ]
+      },
+      "hp": 23,
+      "ap": 3,
+      "art": "art/masked_trickster.png",
+      "passives": [],
+      "abilities": [
+        {
+          "id": "scatterbrain_strike",
+          "name": "Scatterbrain Strike",
+          "cost": 1,
+          "text": "Use a 1AP attack of the promoted unit as this ability for free. If this unit has at least 1 friendly token unit and 1 friendly non-token unit surrounding it, the attack hits again for 1 damage.",
+          "effects": [
+            {
+              "type": "useAbility",
+              "source": "promotedCard",
+              "filter": {
+                "cost": 1,
+                "kind": "attack"
+              },
+              "free": true,
+              "extraHit": {
+                "amount": 1,
+                "if": "self.surroundedByFriendlyTokenAndNonToken"
+              }
+            }
+          ]
+        },
+        {
+          "id": "stuck_in_a_box",
+          "name": "Stuck in a Box",
+          "cost": 2,
+          "range": [
+            2,
+            2
+          ],
+          "rangeText": "2",
+          "target": "unit",
+          "text": "If you control fewer than 6 Illusory Walls, create an Illusory Wall token on each empty tile surrounding the target.",
+          "effects": [
+            {
+              "type": "createToken",
+              "token": "illusory_wall",
+              "tile": "eachEmptyTileSurroundingTarget",
+              "if": "friendlyTokensAtMost:illusory_wall:5"
+            }
+          ]
+        },
+        {
+          "id": "best_laid_plans",
+          "name": "Best-Laid Plans",
+          "cost": 2,
+          "text": "Move this unit up to 1 tile for free, then use up to 2 different 1AP abilities of the promoted unit as this ability for free.",
+          "effects": [
+            {
+              "type": "useAbility",
+              "source": "promotedCard",
+              "filter": {
+                "cost": 1
+              },
+              "free": true,
+              "times": 2,
+              "distinct": true,
+              "upTo": true,
+              "before": [
+                {
+                  "type": "move",
+                  "target": "self",
+                  "distance": 1,
+                  "free": true,
+                  "optional": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "redplume_banneret",
+      "set": "Parallel Challengers",
+      "name": "Redplume Banneret",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Lancer"
+          ]
+        ]
+      },
+      "hp": 24,
+      "ap": 3,
+      "art": "art/redplume_banneret.png",
+      "passives": [
+        {
+          "id": "chick_and_jockey",
+          "name": "Chick and Jockey",
+          "trigger": "static",
+          "text": "This unit's first melee attack each turn hits again for damage equal to the number of friendly units surrounding this one.",
+          "effects": [
+            {
+              "type": "extraHit",
+              "appliesTo": "ownMeleeAttacks",
+              "amount": {
+                "perFriendlyUnitSurroundingSelf": 1
+              },
+              "if": "self.noMeleeAttackYetThisTurn"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "proud_lance",
+          "name": "Proud Lance",
+          "cost": 1,
+          "text": "Use a 1AP attack of the promoted unit as this ability for free.",
+          "effects": [
+            {
+              "type": "useAbility",
+              "source": "promotedCard",
+              "filter": {
+                "cost": 1,
+                "kind": "attack"
+              },
+              "free": true
+            }
+          ]
+        },
+        {
+          "id": "call_of_cock_a_doodle_duty",
+          "name": "Call of Cock-a-Doodle-Duty",
+          "cost": 3,
+          "target": "self",
+          "text": "Choose a direction. Move this unit and each friendly unit surrounding it 1 tile in that direction. Then deal 9 damage to a surrounding enemy unit. Then, if this ability dealt damage and at least 1 other friendly unit was blocked from moving during it, it hits the same unit again for 4 damage.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "selfAndFriendlyUnitsSurroundingSelf",
+              "distance": 1,
+              "direction": "chosen",
+              "free": true
+            },
+            {
+              "type": "damage",
+              "amount": 9,
+              "hits": 1,
+              "target": "chosenEnemyUnitSurroundingSelf"
+            },
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "target": "sameUnit",
+              "if": "dealtDamageAndOtherFriendlyBlocked"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "salty_port_swindler",
+      "set": "Parallel Challengers",
+      "name": "Salty-Port Swindler",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Plunderer"
+          ]
+        ]
+      },
+      "hp": 24,
+      "ap": 3,
+      "art": "art/salty_port_swindler.png",
+      "passives": [
+        {
+          "id": "egregious_pickpocket",
+          "name": "Egregious Pickpocket",
+          "trigger": "self.dealsDamageWithMeleeAttack",
+          "text": "Every time this unit deals damage with a melee attack, loot 1.",
+          "effects": [
+            {
+              "type": "loot",
+              "amount": 1
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "oldest_trick",
+          "name": "Oldest Trick",
+          "cost": 1,
+          "text": "Use a 1AP ability of the promoted card for free. Then, if an enemy unit moved during that ability, loot 1.",
+          "effects": [
+            {
+              "type": "useAbility",
+              "source": "promotedCard",
+              "filter": {
+                "cost": 1
+              },
+              "free": true,
+              "after": [
+                {
+                  "type": "loot",
+                  "amount": 1,
+                  "if": "enemyUnitMovedDuringIt"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "coinpurse_swing",
+          "name": "Coinpurse Swing",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Deals damage equal to the number of cards you drew this turn before this ability (including loot). Hits twice. Use only once per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": {
+                "formula": "owner.cardsDrawnThisTurn"
+              },
+              "hits": 2
+            }
+          ]
+        },
+        {
+          "id": "commandeer_the_bounty",
+          "name": "Commandeer the Bounty",
+          "cost": 2,
+          "target": "self",
+          "requires": "owner.friendlyNonTokenDiedDuringOpponentsLastTurn",
+          "text": "Use only if a friendly non-token unit died during your opponent's last turn. Loot 3, but put only 2 cards back.",
+          "effects": [
+            {
+              "type": "loot",
+              "amount": 3,
+              "putBack": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "guardian_wind_drake",
+      "set": "Parallel Challengers",
+      "name": "Guardian Wind Drake",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Drakeling"
+          ]
+        ]
+      },
+      "hp": 23,
+      "ap": 3,
+      "art": "art/guardian_wind_drake.png",
+      "passives": [
+        {
+          "id": "protective_bond",
+          "name": "Protective Bond",
+          "trigger": "static",
+          "text": "This unit and all friendly units surrounding it take 1 damage less from enemy attacks on the first hit, to a minimum of 1 damage.",
+          "effects": [
+            {
+              "type": "reduceDamage",
+              "target": "selfAndFriendlyUnitsSurroundingSelf",
+              "amount": 1,
+              "from": "enemyAttack",
+              "per": "attack",
+              "minDamage": 1
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "steel_claws",
+          "name": "Steel Claws",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "limits": {
+            "maxPerTurn": 2
+          },
+          "text": "Deals 4 damage. Hits again for 3 damage. Use up to twice per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "extraHit": {
+                "amount": 3
+              }
+            }
+          ]
+        },
+        {
+          "id": "rallying_roar",
+          "name": "Rallying Roar",
+          "cost": 1,
+          "target": "self",
+          "text": "This unit and friendly units surrounding it gain 1 armour, to a maximum of 4 armour.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "selfAndFriendlyUnitsSurroundingSelf",
+              "amount": 1,
+              "max": 4
+            }
+          ]
+        },
+        {
+          "id": "guardian_swoop",
+          "name": "Guardian Swoop",
+          "cost": 1,
+          "text": "Use a 1AP ability of the promoted unit as this ability for free. Then, if this unit moved during that ability, friendly units surrounding it armour up to 2.",
+          "effects": [
+            {
+              "type": "useAbility",
+              "source": "promotedCard",
+              "filter": {
+                "cost": 1
+              },
+              "free": true,
+              "after": [
+                {
+                  "type": "armour",
+                  "target": "friendlyUnitsSurroundingSelf",
+                  "upTo": 2,
+                  "if": "selfMovedDuringIt"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kinetic_super_sludge",
+      "set": "Parallel Challengers",
+      "name": "Kinetic Super-Sludge",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Ooze"
+          ]
+        ]
+      },
+      "hp": 26,
+      "ap": 3,
+      "art": "art/kinetic_super_sludge.png",
+      "passives": [
+        {
+          "id": "stored_momentum",
+          "name": "Stored Momentum",
+          "trigger": "self.spendsApToMove",
+          "if": "self.knockedBackThisTurn",
+          "text": "When this unit spends AP to move, it may move an additional tile in the same direction for free if it has been knocked back this turn.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "extraTiles": 1,
+              "direction": "same",
+              "optional": true,
+              "free": true
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "mutual_bounce",
+          "name": "Mutual Bounce",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 8 damage. This unit and the target apply knockback 1 to each other.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 8,
+              "hits": 1
+            },
+            {
+              "type": "knockback",
+              "target": "hitUnit",
+              "distance": 1
+            },
+            {
+              "type": "knockback",
+              "target": "self",
+              "awayFrom": "target",
+              "distance": 1
+            }
+          ]
+        },
+        {
+          "id": "super_rebound",
+          "name": "Super Rebound",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 3 damage. Hits again for each time knockback has been applied to a unit this turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": {
+                "base": 1,
+                "perKnockbackThisTurn": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "motion_to_squash",
+          "name": "Motion to Squash",
+          "tagNote": "Tile Target",
+          "cost": 2,
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3",
+          "target": "tile",
+          "targetText": "tile target",
+          "text": "Place this unit on the target tile. Then, if it is not alone on its tile, deal 8 damage to the other unit on that tile. Then, if that unit is still alive, place it on an empty surrounding tile of your choice. If you can't because there is no empty surrounding tile, starting with the other unit, this unit and that one each deal damage to the other equal to their remaining HP, continuing until at least 1 of the units dies.",
+          "effects": [
+            {
+              "type": "place",
+              "target": "self",
+              "tile": "target",
+              "ignoreUnitsInWay": true
+            },
+            {
+              "type": "damage",
+              "amount": 8,
+              "hits": 1,
+              "target": "otherUnitOnSelfTile"
+            },
+            {
+              "type": "place",
+              "target": "otherUnitOnSelfTile",
+              "tile": "chosenEmptyTileSurroundingSelf",
+              "otherwise": "tradeRemainingHpUntilOneDies"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "crossroads_signkeeper",
+      "set": "Parallel Challengers",
+      "name": "Crossroads Signkeeper",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Warden"
+          ]
+        ]
+      },
+      "hp": 26,
+      "ap": 3,
+      "art": "art/crossroads_signkeeper.png",
+      "passives": [
+        {
+          "id": "walking_compass",
+          "name": "Walking Compass",
+          "trigger": "static",
+          "text": "When a friendly unit that started its turn next to this unit deals damage to the enemy unit that last took a turn, it deals an additional 2 damage on the first hit.",
+          "effects": [
+            {
+              "type": "damageBonus",
+              "appliesTo": "attacksOfFriendlyUnitsThatStartedTurnNextToSelf",
+              "amount": 2,
+              "scope": "firstHit",
+              "if": "target.tookLastTurn"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "signpost_bash",
+          "name": "Signpost Bash",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 6 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "focused_slam",
+          "name": "Focused Slam",
+          "cost": 1,
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Use a 1AP melee attack of the promoted unit as this ability for free. If it targets the enemy unit that last took a turn, it hits again for 2 damage. Use only once per turn.",
+          "effects": [
+            {
+              "type": "useAbility",
+              "source": "promotedCard",
+              "filter": {
+                "cost": 1,
+                "kind": "attack",
+                "melee": true
+              },
+              "free": true,
+              "extraHit": {
+                "amount": 2,
+                "if": "target.tookLastTurn"
+              }
+            }
+          ]
+        },
+        {
+          "id": "detailed_directions",
+          "name": "Detailed Directions",
+          "tagNote": "Friendly Target",
+          "cost": 2,
+          "range": [
+            1,
+            1
+          ],
+          "rangeText": "1",
+          "target": "friendlyUnit",
+          "targetText": "friendly target",
+          "text": "Move the target unit up to 3 tiles for free.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "friendlyTarget",
+              "distance": {
+                "max": 3
+              },
+              "free": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "strongarm_foe_wrangler",
+      "set": "Parallel Challengers",
+      "name": "Strongarm Foe-Wrangler",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Warden"
+          ]
+        ]
+      },
+      "hp": 25,
+      "ap": 3,
+      "art": "art/strongarm_foe_wrangler.png",
+      "passives": [
+        {
+          "id": "guiding_hand",
+          "name": "Guiding Hand",
+          "trigger": "self.dealsDamageWithMeleeAttack",
+          "text": "When this unit deals damage with a melee attack, you may choose an empty tile surrounding both this unit and the target. If you do, apply knockback 1 to the target in the direction of that tile.",
+          "effects": [
+            {
+              "type": "knockback",
+              "target": "hitUnit",
+              "distance": 1,
+              "direction": "towardChosenEmptyTileSurroundingSelfAndTarget",
+              "optional": true
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "muscle_palm",
+          "name": "Muscle Palm",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "limits": {
+            "maxPerTurn": 2
+          },
+          "text": "Deals 7 damage. Use up to twice per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 7,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "flex_up",
+          "name": "Flex Up",
+          "cost": 1,
+          "target": "self",
+          "text": "Gain 2 armour, up to a maximum of 6 armour. The first time this unit attacks after using this ability in a turn, it deals additional damage on the first hit equal to this unit's armour (at the time of the attack).",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "amount": 2,
+              "max": 6
+            },
+            {
+              "type": "buffNextAttack",
+              "addDamage": {
+                "amount": "self.armour",
+                "scope": "firstHit"
+              },
+              "duration": "thisTurn"
+            }
+          ]
         }
       ]
     }

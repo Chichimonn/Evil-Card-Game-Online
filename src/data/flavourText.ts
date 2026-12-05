@@ -310,4 +310,14 @@ export const FLAVOUR_TEXT: Record<string, string> = {
   "tamer_of_whirling_winds": "", // Tamer of Whirling Winds
   "cyclone_commander": "", // Cyclone Commander
   "galecutter_roc": "", // Galecutter Roc
+  "armoured_artillerist": "", // Armoured Artillerist
+  "kusarigama_reaper": "", // Kusarigama Reaper
+  "barrier_arcanist": "", // Barrier Arcanist
+  "masked_trickster": "", // Masked Trickster
+  "redplume_banneret": "", // Redplume Banneret
+  "salty_port_swindler": "", // Salty-Port Swindler
+  "guardian_wind_drake": "", // Guardian Wind Drake
+  "kinetic_super_sludge": "", // Kinetic Super-Sludge
+  "crossroads_signkeeper": "", // Crossroads Signkeeper
+  "strongarm_foe_wrangler": "", // Strongarm Foe-Wrangler
 };

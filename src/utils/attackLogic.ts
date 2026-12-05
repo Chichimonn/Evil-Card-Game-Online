@@ -14,8 +14,17 @@ import {
 } from './hexGridMath';
 import { getUnitPassives, hasFeedingFrenzy, isImmuneToOwnAbilityDamage } from './unitPassives';
 import { getQualifyingPromotedAbilities } from './promotedAbilities';
-import { getAttacksUsedThisTurn, getAbilitiesUsedThisTurn, hasAttackedUnitThisTurn } from './turnLimits';
-import { getCurrentTurnNumber, getCurrentUnitsOnBoard, isHexScorchedNow, tookLastTurn, getHandSize } from './boardContext';
+import { getAttacksUsedThisTurn, getAbilitiesUsedThisTurn, hasAttackedUnitThisTurn, isRangedAttackAbility } from './turnLimits';
+import {
+  getCurrentTurnNumber,
+  getCurrentUnitsOnBoard,
+  isHexScorchedNow,
+  tookLastTurn,
+  getHandSize,
+  getKnockbacksThisTurn,
+  getCardsDrawnThisTurn
+} from './boardContext';
+import { isMeleeAttackAbility } from './flowingStance';
 import { getStartingApForTurn } from './noxiousBurst';
 import { dealsDamageAsPartOfOwnMovement } from './movementMelee';
 
@@ -138,6 +147,10 @@ export function extraHitConditionHolds(
   if (cond === 'thisAbilityNotUsedEarlierThisTurn') {
     return !(attacker?.usedTurnCounts?.[ability.baseAbilityId || ability.id] || 0);
   }
+  // "...if this ability was previously used this turn" (e.g. Brutal Khopesh), on any target
+  if (cond === 'thisAbilityUsedEarlierThisTurn') {
+    return Boolean(attacker?.usedTurnCounts?.[ability.baseAbilityId || ability.id]);
+  }
   if (!target) return true;
   // "If this is the second time using this attack against the target this turn" (e.g. Sizzling Pseudopod), read like
   // Defensive Thrash's knockback: this ability was already used on the target this turn (see getUsesOnTargetThisTurn)
@@ -192,6 +205,19 @@ export function evalAttackerCondition(cond: string, attacker: BattlefieldUnit, i
   const hand = cond.match(/^owner\.cardsInHand>=(\d+)$/);
   if (hand) return getHandSize(attacker.owner) >= parseInt(hand[1], 10);
   if (cond === 'self.hasArmour') return attacker.armour > 0;
+  // "If it has been knocked back this turn" (e.g. Stored Momentum)
+  if (cond === 'self.knockedBackThisTurn') return attacker.knockedBackOnTurn === getCurrentTurnNumber();
+  // "If this unit has at least 1 friendly token unit and 1 friendly non-token unit surrounding it" (e.g. Scatterbrain Strike)
+  if (cond === 'self.surroundedByFriendlyTokenAndNonToken') {
+    const board = getCurrentUnitsOnBoard();
+    const at = Object.keys(board).find((h) => board[h].instanceId === attacker.instanceId);
+    const friends = at ? getSurroundingHexes(at).map((h) => board[h]).filter((u) => u && u.owner === attacker.owner) : [];
+    return friends.some((u) => u.card.type === 'token') && friends.some((u) => u.card.type !== 'token');
+  }
+  // "This unit's first melee (or ranged) attack each turn": none of that kind made yet this turn (the attack being made
+  // is not counted yet), e.g. Chick and Jockey, Counterbalanced
+  if (cond === 'self.noMeleeAttackYetThisTurn') return getAttacksUsedThisTurn(attacker, isMeleeAttackAbility) === 0;
+  if (cond === 'self.noRangedAttackYetThisTurn') return getAttacksUsedThisTurn(attacker, isRangedAttackAbility) === 0;
   // "When this unit is on a tile surrounding a Cyclone" (e.g. Storm Empowerment), whoever controls it
   const nextTo = cond.match(/^self\.surroundingToken:(.+)$/);
   if (nextTo) {
@@ -348,10 +374,44 @@ export function evalDamageFormula(formula: string, vars: Record<string, number>)
   return Math.floor(expr());
 }
 
-/** A formula amount { formula, plus? } (e.g. Dissolving Spit: { formula: 'armourRemoved', plus: 2 }). */
+/**
+ * A formula amount { formula, plus?, max? } (e.g. Dissolving Spit: { formula: 'armourRemoved', plus: 2 }; Refraction
+ * Symphony: { formula: '3 * friendlyTokens(illusory_wall)', max: 18 }).
+ */
 function evalFormulaAmount(amount: any, vars: Record<string, number>): number {
-  return evalDamageFormula(amount.formula, vars) + (typeof amount.plus === 'number' ? amount.plus : 0);
+  const v = evalDamageFormula(amount.formula, vars) + (typeof amount.plus === 'number' ? amount.plus : 0);
+  return typeof amount.max === 'number' ? Math.min(amount.max, v) : v;
 }
+
+/**
+ * "...to a maximum of 18 damage. If damage beyond the maximum would have been dealt this way, armour up to 4" (e.g.
+ * Refraction Symphony): whether the ability's capped formula damage would have gone past its max (an armour effect's
+ * if: 'damageOverMax').
+ */
+export function formulaDamageExceedsMax(
+  ability: CardAbility | null | undefined,
+  attacker: BattlefieldUnit | null | undefined,
+  target?: BattlefieldUnit | null
+): boolean {
+  const eff: any = ((ability?.effects || []) as any[]).find(
+    (e) => e.type === 'damage' && typeof e.amount?.formula === 'string' && typeof e.amount?.max === 'number'
+  );
+  if (!eff || !ability) return false;
+  const vars = getFormulaVars(ability, attacker, target);
+  const raw = evalDamageFormula(eff.amount.formula, vars) + (typeof eff.amount.plus === 'number' ? eff.amount.plus : 0);
+  return raw > eff.amount.max;
+}
+
+const friendlyTokenCounts = (attacker: BattlefieldUnit | null | undefined): Record<string, number> => {
+  const out: Record<string, number> = {};
+  if (!attacker) return out;
+  Object.values(getCurrentUnitsOnBoard()).forEach((u) => {
+    if (u.owner !== attacker.owner || u.card.type !== 'token') return;
+    const k = `friendlyTokens(${u.card.id})`;
+    out[k] = (out[k] || 0) + 1;
+  });
+  return out;
+};
 
 /** The names a damage formula can use, for this attack. */
 function getFormulaVars(
@@ -377,6 +437,11 @@ function getFormulaVars(
       ? (attacker.promotedCards?.length || 0) + (attacker.engulfedCard ? 1 : 0) + (attacker.soulCards?.length || 0)
       : 0,
     'target.armour': target?.armour ?? 0,
+    // The cards this unit's controller has drawn this turn so far, loot included (e.g. Coinpurse Swing)
+    'owner.cardsDrawnThisTurn': attacker ? getCardsDrawnThisTurn(attacker.owner) : 0,
+    // The token units of each kind its controller has in play, as friendlyTokens(<token id>) (e.g. Refraction Symphony:
+    // the Illusory Walls it kills, counted before they go)
+    ...friendlyTokenCounts(attacker),
     armourRemoved,
     'lowestPerHitDamage(promotedCard.attacks)': getLowestPerHitDamageFromPromotedCards(attacker?.promotedCards, 0).lowestDmg
   };
@@ -651,30 +716,90 @@ export function applyAttackerBonusPassives(
     }
   }
 
+  // 15f. "When a friendly unit that started its turn next to this unit deals damage to the enemy unit that last took a
+  // turn, it deals an additional 2 damage on the first hit" (e.g. Walking Compass): { type: 'damageBonus', appliesTo:
+  // 'attacksOfFriendlyUnitsThatStartedTurnNextToSelf', amount, scope, if } on a unit anywhere on the board, for an
+  // attacker whose turn this turn started next to it (see startedTurnNextTo)
+  {
+    const started = attacker.startedTurnNextTo;
+    if (started && started.turn === getCurrentTurnNumber() && started.ids.length > 0) {
+      const board = options?.unitsOnBoard || getCurrentUnitsOnBoard();
+      Object.values(board).forEach((u) => {
+        if (u.owner !== attacker.owner || u.instanceId === attacker.instanceId || !started.ids.includes(u.instanceId)) return;
+        getUnitPassives(u).forEach((p) => {
+          ((p.effects || []) as any[]).forEach((e, idx) => {
+            if (e.type !== 'damageBonus' || e.appliesTo !== 'attacksOfFriendlyUnitsThatStartedTurnNextToSelf' || typeof e.amount !== 'number') return;
+            if (!target || target.owner === attacker.owner) return;
+            if (e.if && !targetConditionHolds(e.if, attacker, target, options)) return;
+            const key = `compass_${u.instanceId}_${p.id || p.name}_${idx}`;
+            (e.scope === 'firstHit' ? hits.slice(0, 1) : hits).forEach((hit) => {
+              if (hit.appliedBonuses?.includes(key)) return;
+              hit.damage += e.amount;
+              hit.appliedBonuses = [...(hit.appliedBonuses || []), key];
+              hit.conditionalNote = hit.conditionalNote ? `${hit.conditionalNote}, +${e.amount} ${p.name}` : `+${e.amount} ${p.name}`;
+            });
+          });
+        });
+      });
+    }
+  }
+
   // 15b. A buff waiting for this unit's next attack (e.g. Perfect Form: +2 damage per hit after an armour ability)
+  // ("...equal to this unit's armour (at the time of the attack)", e.g. Flex Up: perOwnArmour)
   const nextBonus = attacker.nextAttackBonus;
-  if (nextBonus && nextBonus.amount > 0) {
+  const nextBonusAmount = nextBonus ? (nextBonus.perOwnArmour ? attacker.armour : nextBonus.amount) : 0;
+  if (nextBonus && nextBonusAmount > 0) {
     const scoped = nextBonus.scope === 'firstHit' ? hits.slice(0, 1) : hits;
     scoped.forEach((h) => {
       if (h.appliedBonuses?.includes('next_attack_bonus')) return;
-      h.damage += nextBonus.amount;
+      h.damage += nextBonusAmount;
       h.appliedBonuses = [...(h.appliedBonuses || []), 'next_attack_bonus'];
       h.conditionalNote = h.conditionalNote
-        ? `${h.conditionalNote}, +${nextBonus.amount} ${nextBonus.source}`
-        : `+${nextBonus.amount} ${nextBonus.source}`;
+        ? `${h.conditionalNote}, +${nextBonusAmount} ${nextBonus.source}`
+        : `+${nextBonusAmount} ${nextBonus.source}`;
     });
   }
 
   // 15. First-hit reduction on the attacker (e.g. Predictive Strike: "the target deals 3 damage less on the first hit if it attacks")
   // 15d. "When this unit attacks a target in melee range, that attack hits again dealing 3 damage" (e.g. Stock):
   // { type: 'extraHit', amount, if: 'target.inMeleeRange' } on a passive adds a hit at the end, once per attack
+  // "This unit's first melee attack each turn hits again for damage equal to the number of friendly units surrounding
+  // this one" (e.g. Chick and Jockey): { type: 'extraHit', appliesTo: 'ownMeleeAttacks', amount: {
+  // perFriendlyUnitSurroundingSelf }, if: 'self.noMeleeAttackYetThisTurn' } (a condition on this unit, or on the target)
   attackerPassives.forEach((p) => {
-    const eff: any = (p.effects || []).find((e: any) => e.type === 'extraHit' && typeof e.amount === 'number' && e.if !== 'attackBreaksTargetArmour');
+    const eff: any = (p.effects || []).find(
+      (e: any) =>
+        e.type === 'extraHit' &&
+        (typeof e.amount === 'number' || typeof e.amount?.perFriendlyUnitSurroundingSelf === 'number') &&
+        e.if !== 'attackBreaksTargetArmour'
+    );
     const key = `extra_hit_${p.id || p.name}`;
     if (!eff || !hits[0] || hits.some((h) => h.appliedBonuses?.includes(key))) return;
-    if (eff.if && !(target && targetConditionHolds(eff.if, attacker, target, options))) return;
-    hits.push({ hitIndex: hits.length + 1, damage: eff.amount, conditionalNote: p.name, appliedBonuses: [key] });
+    if (eff.appliesTo === 'ownMeleeAttacks' && !isMelee) return;
+    if (eff.if) {
+      const holds = String(eff.if).startsWith('target.')
+        ? Boolean(target && targetConditionHolds(eff.if, attacker, target, options))
+        : evalAttackerCondition(eff.if, attacker, isBehind) === true;
+      if (!holds) return;
+    }
+    let amount = typeof eff.amount === 'number' ? eff.amount : 0;
+    if (typeof eff.amount?.perFriendlyUnitSurroundingSelf === 'number' && attackerHex) {
+      const board = options?.unitsOnBoard || getCurrentUnitsOnBoard();
+      const friends = getSurroundingHexes(attackerHex).filter((h) => board[h] && board[h].owner === attacker.owner && board[h].instanceId !== attacker.instanceId);
+      amount = eff.amount.perFriendlyUnitSurroundingSelf * friends.length;
+    }
+    if (amount <= 0) return;
+    hits.push({ hitIndex: hits.length + 1, damage: amount, conditionalNote: p.name, appliedBonuses: [key] });
   });
+
+  // A provider's own extra hit on the attack it borrowed (e.g. Scatterbrain Strike, Focused Slam): see
+  // buildProviderExecutable's providerExtraHit
+  const providerHit: any = (ability as any)?.providerExtraHit;
+  if (providerHit && hits[0] && !hits.some((h) => h.appliedBonuses?.includes('provider_extra_hit'))) {
+    if (extraHitConditionHolds(providerHit.if, ability!, attacker, target, options)) {
+      hits.push({ hitIndex: hits.length + 1, damage: providerHit.amount, conditionalNote: providerHit.name, appliedBonuses: ['provider_extra_hit'] });
+    }
+  }
 
   // 15e. A mark this unit put on the target this turn (e.g. Parasitic Enzyme: "Until the end of the turn, this unit's
   // attacks against the target deal an additional 2 damage per hit")
@@ -1002,13 +1127,8 @@ export function getAbilityHitStructure(
   // { extraHit: { amount, if? } }: the condition is checked (see extraHitConditionHolds), e.g. Monkey Smash's
   // 'thisAbilityNotUsedEarlierThisTurn', Borrowed Blaster's 'selfOnTileBehindTarget'
   const extraHitAttacker = attacker || options?.attacker;
-  // ("Then, hits again for 3 damage for each time this ability was previously used this turn", e.g. Brutal Khopesh:
-  // { extraHit: { amount: { perPreviousUseThisTurn: 3 } } }: no extra hit on its first use)
-  const perPreviousUse = firstEffAny?.extraHit?.amount?.perPreviousUseThisTurn;
-  const previousUses = extraHitAttacker?.usedTurnCounts?.[String(ability.baseAbilityId || ability.id)] || 0;
   const extraHitApplies =
     firstEffAny?.extraHit &&
-    !(typeof perPreviousUse === 'number' && previousUses === 0) &&
     extraHitConditionHolds(firstEffAny.extraHit.if, ability, extraHitAttacker, target, options);
   // { extraHits: [{ amount, if }, ...] }: each one whose condition holds is a further hit, checked separately (e.g. Red
   // Olivine Staff: "Hits again if the target has already been hit by this attack this turn, and separately hits again if
@@ -1053,9 +1173,7 @@ export function getAbilityHitStructure(
     // this target this turn, plus this one (see getUsesOnTargetThisTurn); 1 in a preview with no target
     const perUseOnTarget = firstEffAny.extraHit.amount?.usesOnTargetThisTurn;
     const d2 =
-      typeof perPreviousUse === 'number'
-        ? perPreviousUse * previousUses
-        : typeof perUseOnTarget === 'number'
+      typeof perUseOnTarget === 'number'
         ? perUseOnTarget * (getUsesOnTargetThisTurn(extraHitAttacker, ability, target) + 1)
         : typeof firstEffAny.extraHit.amount?.formula === 'string'
         ? // "Then, hits again for damage equal to the amount of armour on this unit, to a maximum of 3 damage" (e.g. Frozen
@@ -1272,6 +1390,9 @@ export function getAbilityHitStructure(
     typeof (effHits as any).perAP === 'number'
   ) {
     hitCount = (effHits as any).perAP * apSpent;
+  } else if (typeof effHits === 'object' && effHits !== null && typeof (effHits as any).perKnockbackThisTurn === 'number') {
+    // "Hits again for each time knockback has been applied to a unit this turn" (e.g. Super Rebound)
+    hitCount = ((effHits as any).base ?? 1) + (effHits as any).perKnockbackThisTurn * getKnockbacksThisTurn();
   } else if (/hits\s+(\d+)\s+times\s+per\s+AP\s+spent/i.test(text)) {
     const m = text.match(/hits\s+(\d+)\s+times\s+per\s+AP\s+spent/i);
     if (m) hitCount = parseInt(m[1], 10) * apSpent;
@@ -1418,7 +1539,7 @@ export function calculateDamageReduction(
   };
   targetPassives.forEach((p) => {
     ((p.effects || []) as any[])
-      .filter((e) => e.type === 'reduceDamage' && (e.target === 'self' || !e.target))
+      .filter((e) => e.type === 'reduceDamage' && (e.target === 'self' || !e.target || e.target === 'selfAndFriendlyUnitsSurroundingSelf'))
       .forEach((e) => applyReduction(e, p.name));
   });
   // A reduction it was given for a while (e.g. Ethereal Guard: "takes 2 damage less from all attacks until the end of
@@ -1436,7 +1557,12 @@ export function calculateDamageReduction(
       if (!u || u.owner !== target.owner || u.instanceId === target.instanceId) return;
       getUnitPassives(u).forEach((p) => {
         ((p.effects || []) as any[])
-          .filter((e) => e.type === 'reduceDamage' && e.target === 'friendlyUnitsSurroundingSelf')
+          .filter(
+            (e) =>
+              e.type === 'reduceDamage' &&
+              // (e.g. Protective Bond: "This unit and all friendly units surrounding it take 1 damage less")
+              (e.target === 'friendlyUnitsSurroundingSelf' || e.target === 'selfAndFriendlyUnitsSurroundingSelf')
+          )
           .forEach((e) => applyReduction(e, p.name));
       });
     });

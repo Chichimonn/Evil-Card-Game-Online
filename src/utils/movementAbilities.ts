@@ -97,6 +97,8 @@ export function getExtraSameDirectionMove(
   const firstPaidMove = !(unitBefore.usedTurnCounts?.['universal:move'] || 0);
   for (const p of getUnitPassives(unitBefore)) {
     if (!sameDir(p)) continue;
+    // (e.g. Stored Momentum: "...if it has been knocked back this turn": if 'self.knockedBackThisTurn')
+    if (p.if === 'self.knockedBackThisTurn' && unitBefore.knockedBackOnTurn !== getCurrentTurnNumber()) continue;
     if ((p.trigger === 'self.firstActionIsMove' && !actionsBefore) || (p.trigger === 'self.spendsApToMove' && paid)) {
       const armour: any = (p.effects || []).find((e: any) => e.type === 'armour' && typeof e.upTo === 'number');
       return { nextHex, name: p.name, armourUpTo: armour ? armour.upTo : 0 };
@@ -301,6 +303,21 @@ export function applyMoveOntoUnit(
  * that tile. Then, if it is empty, armour up to 4 and move this unit to the tile" (e.g. Trampling Path):
  * { type: 'tramplingMove', knockback, armourUpTo }.
  */
+/**
+ * "This unit can move over Illusory Walls. If this unit moves over another unit, move it to an empty surrounding tile for
+ * free" (e.g. Semipermeability): { type: 'modifyMove', moveOverTokens: <token id>, moveUnitMovedOver:
+ * 'chosenEmptySurroundingTile' }. A move onto such a token moves it to an empty tile around its own (chosen on the
+ * board), and this unit takes its tile.
+ */
+export function getMoveOverTokenPassive(unit: BattlefieldUnit | null | undefined): { name: string; token: string } | null {
+  if (!unit) return null;
+  for (const p of getUnitPassives(unit)) {
+    const e: any = (p.effects || []).find((x: any) => x.type === 'modifyMove' && typeof x.moveOverTokens === 'string');
+    if (e) return { name: p.name, token: e.moveOverTokens };
+  }
+  return null;
+}
+
 export function getTramplingMove(unit: BattlefieldUnit | null | undefined): { name: string; knockback: number; armourUpTo: number } | null {
   if (!unit) return null;
   for (const p of getUnitPassives(unit)) {

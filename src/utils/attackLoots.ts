@@ -28,6 +28,7 @@ export interface AttackLootPassive {
  * The attacker's loot passives this attack sets off, read from their trigger and loot effect (once-per-turn limits are
  * checked by the caller):
  *   'self.dealsDamageWithAttack'                 it dealt damage (e.g. Short Fuse, Spoils)
+ *   'self.dealsDamageWithMeleeAttack'            a melee attack dealt damage (e.g. Egregious Pickpocket)
  *   'self.dealsDamageToEnemyWithAttack'          it dealt damage to an enemy unit (e.g. Twin Fury)
  *   'self.dealsOrTakesDamageToArmour'            it dealt damage to armour, or took damage to its own (e.g. Iron Clout)
  *   'self.rangedAttackDamagesEnemyOrItsArmour'   a ranged attack damaged an enemy or its armour (e.g. Magnetized Plunder)
@@ -37,6 +38,7 @@ export function getAttackerLootPassives(attacker: BattlefieldUnit, outcome: Atta
   getUnitPassives(attacker).forEach((p) => {
     const fires =
       (p.trigger === 'self.dealsDamageWithAttack' && outcome.dealtDamage) ||
+      (p.trigger === 'self.dealsDamageWithMeleeAttack' && outcome.dealtDamage && !outcome.ranged) ||
       (p.trigger === 'self.dealsDamageToEnemyWithAttack' && outcome.damagedEnemy) ||
       (p.trigger === 'self.dealsOrTakesDamageToArmour' && (outcome.dealtToArmour || Boolean(outcome.tookArmourDamage))) ||
       (p.trigger === 'self.rangedAttackDamagesEnemyOrItsArmour' && outcome.ranged && (outcome.damagedEnemy || outcome.dealtToArmour));

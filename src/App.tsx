@@ -118,7 +118,7 @@ import {
 } from './utils/providerChain';
 import { applyTurnStartPassives } from './utils/turnStartPassives';
 import { getChosenDirectionMove, getDirectionChoices, needsDirectionChosen } from './utils/chosenDirection';
-import { canUseAbilityThisTurn, isOncePerTurn, canTriggerPassiveThisTurn, recordTurnUsage, recordAbilityUse, freeUseKey, getAttacksUsedThisTurn, hasAttackedUnitThisTurn, UNIVERSAL_MOVE_KEY } from './utils/turnLimits';
+import { canUseAbilityThisTurn, isOncePerTurn, canTriggerPassiveThisTurn, recordTurnUsage, recordAbilityUse, freeUseKey, getAttacksUsedThisTurn, isRangedAttackAbility, hasAttackedUnitThisTurn, UNIVERSAL_MOVE_KEY } from './utils/turnLimits';
 import {
   getTargetTileScorch,
   getRepeatDamageScorch,
@@ -189,6 +189,7 @@ import {
   getLandingTilesAround,
   applyMoveOntoUnit,
   getTramplingMove,
+  getMoveOverTokenPassive,
   getFirstMoveBonus,
   applyStraightLineMoveBuff
 } from './utils/movementAbilities';
@@ -305,7 +306,14 @@ import {
   NOXIOUS_BURST
 } from './utils/noxiousBurst';
 import { getPathSpec, extendPath, validatePath, getSelfStraightLineMove, getChargeLineMove, getChargeLineChoices } from './utils/paths';
-import { setBoardContext } from './utils/boardContext';
+import {
+  setBoardContext,
+  getMatchTallies,
+  setMatchTallies,
+  recordKnockbackApplied,
+  recordCardsDrawn,
+  recordNonTokenDeath
+} from './utils/boardContext';
 import {
   dealPassiveDamage,
   PassiveDamage,
@@ -332,7 +340,7 @@ import {
   getMovedThroughUnitArmour,
   getDrawReplacement
 } from './utils/triggeredPassives';
-import { evalAttackerCondition, markDamageCapUsed, attackBypassesAllArmour, evalDamageFormula } from './utils/attackLogic';
+import { evalAttackerCondition, markDamageCapUsed, attackBypassesAllArmour, evalDamageFormula, formulaDamageExceedsMax } from './utils/attackLogic';
 import { getAttackerLootPassives, getArmourDamagedLootPassives, getProviderLoot } from './utils/attackLoots';
 import { getAuraAbilityBlock, getAbilitiesUsedThisTurn, getSelfLockOf } from './utils/turnLimits';
 import {
@@ -1275,6 +1283,7 @@ export default function App() {
     setP1HasCycled(false);
     setP2HasCycled(false);
     setTurnCount(1);
+    setMatchTallies(null);
     showNotification(`${firstPlayer === 'player1' ? 'Player 1' : 'Player 2'} won the coin flip and chose to go first! Pregame Reinforcement Phase begins (Rule 5).`);
   };
 
@@ -1610,6 +1619,8 @@ export default function App() {
   const drawBatchRef = useRef<Record<PlayerId, { base: number; count: number } | null>>({ player1: null, player2: null });
   const noteCardDrawn = (player: PlayerId) => {
     if (gamePhase !== 'playing') return;
+    // (counted for "the cards you drew this turn", e.g. Coinpurse Swing)
+    if (deckSizesRef.current[player] > (drawBatchRef.current[player]?.count || 0)) recordCardsDrawn(player, 1, turnCount);
     const batch = drawBatchRef.current[player];
     if (batch) {
       if (deckSizesRef.current[player] > batch.count) batch.count += 1;
@@ -1947,11 +1958,21 @@ export default function App() {
 
   // "When this unit applies knockback to an enemy unit" (e.g. Heavy Air, Fanning the Flames), and who knocked it back
   // this turn (e.g. Crescent Blade). Call with the board after the knockback; attacker is the unit that applied it.
+  // Knockback was applied to a unit (even if something stopped it moving): counted for the turn (e.g. Super Rebound) and
+  // marked on the unit (e.g. Stored Momentum: "if it has been knocked back this turn"). A unit immune to it wasn't.
+  const noteKnockback = (board: Record<string, BattlefieldUnit>, knockedInstanceId: string): Record<string, BattlefieldUnit> => {
+    const hex = Object.keys(board).find((h) => board[h].instanceId === knockedInstanceId);
+    if (!hex || isImmuneToKnockback(board[hex])) return board;
+    recordKnockbackApplied(turnCount);
+    return { ...board, [hex]: { ...board[hex], knockedBackOnTurn: turnCount } };
+  };
+
   const applyKnockbackRiders = (
-    board: Record<string, BattlefieldUnit>,
+    board0: Record<string, BattlefieldUnit>,
     attacker: BattlefieldUnit | null | undefined,
     knockedInstanceId: string
   ): Record<string, BattlefieldUnit> => {
+    const board = noteKnockback(board0, knockedInstanceId);
     if (!attacker) return board;
     const hex = Object.keys(board).find((h) => board[h].instanceId === knockedInstanceId);
     if (!hex || board[hex].owner === attacker.owner) return board;
@@ -2426,7 +2447,7 @@ export default function App() {
           const rotation = (sidestep.effects as any[]).find((e) => e.type === 'sidestepDamage').rotation;
           const rot = rotateUnitsAround(next, hex, [move.by], rotation, (u) => isImmuneToKnockback(u));
           if (rot.moved.length > 0) {
-            next = rot.board;
+            next = noteKnockback(rot.board, blocker.instanceId);
             showNotification(`💨 ${sidestep.name}: ${blocker.card.name} was knocked to ${rot.moved[0].to} instead of taking ${move.damage} damage from ${unit.card.name}.`);
             return;
           }
@@ -2721,6 +2742,11 @@ export default function App() {
       // (a unit carrying another that leaves play, a carriesUnitOnTile passive, puts it down where it was)
       if (!now[id] && p.unit.carriedUnit) dropped.push(p);
       if (now[id] || leftPlayAliveRef.current.has(id)) return;
+      // (a unit off the board for a while, e.g. Bounce Up High, or carried by another, is still in play)
+      const offBoard =
+        Object.values(airborneUnitsRef.current).some((a) => a.unit.instanceId === id) ||
+        Object.values(unitsOnBoard).some((u) => u.carriedUnit?.unit.instanceId === id);
+      if (p.unit.card.type !== 'token' && !offBoard) recordNonTokenDeath(p.unit.owner, turnCount, activePlayer);
       if (getDeathBlast(p.unit, p.hex, unitsOnBoard).length > 0) blasts.push(p);
       if (p.unit.engulfedCard && p.unit.engulfedOwner) released.push(p);
       if (p.unit.card.type !== 'token' && getReassembleDamage(p.unit) !== null) reassembling.push(p.unit);
@@ -3064,6 +3090,15 @@ export default function App() {
         if (getLandingTilesAround(h, activeTurnUnitHex, unitsOnBoard).length > 0) moveHexes.push(h);
       });
     }
+    // Moving over a token (e.g. Semipermeability: Illusory Walls), when it can be moved off to an empty tile
+    const overToken = getMoveOverTokenPassive(unit);
+    if (overToken) {
+      getSurroundingHexes(activeTurnUnitHex).forEach((h) => {
+        const o = unitsOnBoard[h];
+        if (!o || o.card.id !== overToken.token || moveHexes.includes(h) || cannotBeMovedByOthers(o)) return;
+        if (getSurroundingHexes(h).some((s) => !unitsOnBoard[s] && s !== activeTurnUnitHex)) moveHexes.push(h);
+      });
+    }
     // Attaching (e.g. a fairy's Harmony passive): a surrounding friendly unit's tile, to attach to that unit
     getSurroundingHexes(activeTurnUnitHex).forEach((h) => {
       if (!moveHexes.includes(h) && canAttachOnto(unit, unitsOnBoard[h])) moveHexes.push(h);
@@ -3161,6 +3196,153 @@ export default function App() {
     committedAt?: number;
     borrowed?: CardAbility;
   } | null>(null);
+
+  // What a provider does once the ability it used has resolved, from its useAbility's after list (e.g. Oldest Trick:
+  // "Then, if an enemy unit moved during that ability, loot 1"; Guardian Swoop: "Then, if this unit moved during that
+  // ability, friendly units surrounding it armour up to 2"):
+  //   { type: 'loot', amount, if: 'enemyUnitMovedDuringIt' }
+  //   { type: 'armour', target: 'friendlyUnitsSurroundingSelf', upTo, if: 'selfMovedDuringIt' }
+  // Where every unit stood is noted as the provider is used; once nothing is being targeted or chosen any more and the
+  // provider's use has been recorded, the board is compared (a cancelled use does nothing).
+  // "Choose a direction. Move this unit and each friendly unit surrounding it 1 tile in that direction. Then deal 9 damage
+  // to a surrounding enemy unit. Then, if this ability dealt damage and at least 1 other friendly unit was blocked from
+  // moving during it, it hits the same unit again for 4 damage" (e.g. Call of Cock-a-Doodle-Duty). The move is made as
+  // the direction is chosen (handleAbilityClick); its strikes come here, on the board as it then is:
+  //   { type: 'move', target: 'selfAndFriendlyUnitsSurroundingSelf', distance: 1, direction: 'chosen', free: true }
+  //   { type: 'damage', amount, target: 'chosenEnemyUnitSurroundingSelf' }
+  //   { type: 'damage', amount, target: 'sameUnit', if: 'dealtDamageAndOtherFriendlyBlocked' }
+  const groupMoveStrikeRef = useRef<{
+    stage: 'strike' | 'again';
+    unitId: string;
+    ability: CardAbility;
+    blockedOthers: boolean;
+    targetId?: string;
+    cost: number;
+    newAp: number;
+  } | null>(null);
+  useEffect(() => {
+    const p = groupMoveStrikeRef.current;
+    if (!p) return;
+    if (activeAbility || multiStageState || providerChain || pendingFreeMove || anyPopupOpen || popupQueue.length > 0 || cardChoicePrompt || readySpellReact) return;
+    groupMoveStrikeRef.current = null;
+    const end = () => {
+      if (p.cost > 0 && p.newAp <= 0) switchTurn(false);
+    };
+    if (!activeTurnUnit || !activeTurnUnitHex || activeTurnUnit.instanceId !== p.unitId) {
+      end();
+      return;
+    }
+    const effs = (p.ability.effects || []) as any[];
+    const strike = effs.find((e) => e.type === 'damage' && e.target === 'chosenEnemyUnitSurroundingSelf');
+    const again = effs.find((e) => e.type === 'damage' && e.target === 'sameUnit');
+    if (p.stage === 'again') {
+      const h = Object.keys(unitsOnBoard).find((k) => unitsOnBoard[k].instanceId === p.targetId);
+      if (h && again) {
+        const name = unitsOnBoard[h].card.name;
+        const res = applyAttackDamageToHex(h, again.amount, p.ability, { targeted: true });
+        showNotification(`${p.ability.name}: a friendly unit was blocked, so it hit ${name} again for ${res.damageDealt}${res.isDefeated ? ' (Defeated!)' : ''}.`);
+      }
+      end();
+      return;
+    }
+    const enemies = getSurroundingHexes(activeTurnUnitHex).filter((h) => unitsOnBoard[h] && unitsOnBoard[h].owner !== activeTurnUnit.owner);
+    if (!strike || enemies.length === 0) {
+      showNotification(`${p.ability.name}: no enemy unit surrounds ${activeTurnUnit.card.name} to strike.`);
+      end();
+      return;
+    }
+    askCardChoice(
+      {
+        title: p.ability.name,
+        message: `Choose a surrounding enemy unit to deal ${strike.amount} damage to.`,
+        player: activeTurnUnit.owner,
+        board: 'tile',
+        options: enemies.map((h) => ({ label: `${unitsOnBoard[h].card.name} (${h})`, value: h, hex: h }))
+      },
+      (h) => {
+        const victim = unitsOnBoard[h];
+        if (!victim) {
+          end();
+          return;
+        }
+        const res = applyAttackDamageToHex(h, strike.amount, p.ability, { targeted: true });
+        showNotification(`${activeTurnUnit.card.name}'s ${p.ability.name} dealt ${res.damageDealt} damage to ${victim.card.name}${res.isDefeated ? ' (Defeated!)' : ''}.`);
+        if (again && res.damageDealt > 0 && p.blockedOthers && !res.isDefeated) {
+          groupMoveStrikeRef.current = { ...p, stage: 'again', targetId: victim.instanceId };
+          return;
+        }
+        end();
+      }
+    );
+  });
+  const providerAfterRef = useRef<{
+    unitId: string;
+    parent: CardAbility;
+    usesBefore: number;
+    startHexes: Record<string, string>;
+  } | null>(null);
+  const noteProviderAfter = (unit: BattlefieldUnit, parent: CardAbility) => {
+    const use: any = (parent.effects || []).find((e: any) => e.type === 'useAbility');
+    if (!Array.isArray(use?.after) || use.after.length === 0) {
+      providerAfterRef.current = null;
+      return;
+    }
+    const startHexes: Record<string, string> = {};
+    Object.entries(unitsOnBoard).forEach(([h, u]) => (startHexes[u.instanceId] = h));
+    providerAfterRef.current = {
+      unitId: unit.instanceId,
+      parent,
+      usesBefore: unit.usedTurnCounts?.[parent.id] || 0,
+      startHexes
+    };
+  };
+  useEffect(() => {
+    const pending = providerAfterRef.current;
+    if (!pending) return;
+    if (activeAbility || multiStageState || providerChain || pendingChainInstant) return;
+    if (pendingFreeMove || pendingRabbleMove || pendingMomentumCharge || anyPopupOpen || popupQueue.length > 0 || cardChoicePrompt || readySpellReact) return;
+    providerAfterRef.current = null;
+    const board = unitsOnBoardRef.current;
+    const hex = Object.keys(board).find((h) => board[h].instanceId === pending.unitId);
+    const unit = hex ? board[hex] : null;
+    // (used, rather than cancelled: its use count went up)
+    if (!unit || !hex || (unit.usedTurnCounts?.[pending.parent.id] || 0) <= pending.usesBefore) return;
+    const use: any = (pending.parent.effects || []).find((e: any) => e.type === 'useAbility');
+    const nowHexes: Record<string, string> = {};
+    Object.entries(board).forEach(([h, u]) => (nowHexes[u.instanceId] = h));
+    const moved = (id: string) => Boolean(pending.startHexes[id] && nowHexes[id] && pending.startHexes[id] !== nowHexes[id]);
+    const enemyMoved = Object.values(board).some((u) => u.owner !== unit.owner && moved(u.instanceId));
+    const selfMoved = moved(unit.instanceId);
+    ((use?.after || []) as any[]).forEach((e) => {
+      if (e.if === 'enemyUnitMovedDuringIt' && !enemyMoved) return;
+      if (e.if === 'selfMovedDuringIt' && !selfMoved) return;
+      if (e.type === 'loot' && typeof e.amount === 'number') {
+        triggerLoot(unit.owner, e.amount, pending.parent.name, unit.card.name, { unitHex: hex });
+      } else if (e.type === 'armour' && e.target === 'friendlyUnitsSurroundingSelf' && typeof e.upTo === 'number') {
+        const names: string[] = [];
+        setUnitsOnBoard((prev) => {
+          const at = Object.keys(prev).find((h) => prev[h].instanceId === unit.instanceId);
+          if (!at) return prev;
+          let next = prev;
+          getSurroundingHexes(at).forEach((h) => {
+            const u = next[h];
+            if (!u || u.owner !== unit.owner || isImmuneToNonDamageEffects(u) || u.armour >= e.upTo) return;
+            next = { ...next, [h]: { ...u, armour: e.upTo } };
+          });
+          return next;
+        });
+        getSurroundingHexes(hex).forEach((h) => {
+          const u = board[h];
+          if (u && u.owner === unit.owner && u.armour < e.upTo) names.push(u.card.name);
+        });
+        showNotification(
+          names.length > 0
+            ? `${pending.parent.name}: ${unit.card.name} moved, so ${names.join(', ')} armoured up to ${e.upTo}.`
+            : `${pending.parent.name}: ${unit.card.name} moved, but no surrounding friendly unit needed armour.`
+        );
+      }
+    });
+  });
   useEffect(() => {
     const run = abilityRunRef.current;
     if (!run) return;
@@ -4454,10 +4636,11 @@ export default function App() {
 
   // Once per multi-step attack, as it finishes: the attacker's "when this unit attacks" rules (Steal Plate) and its
   // next-action buffs (Perfect Form). Returns what happened during the attack.
-  const applyMultiStepAttackerHooks = (unit: BattlefieldUnit) => {
+  const applyMultiStepAttackerHooks = (unit: BattlefieldUnit, ability?: CardAbility | null) => {
     const info = multiStepAttackRef.current;
     multiStepAttackRef.current = null;
     if (!info?.attacked || info.attackerDefeated) return info;
+    afterRangedAttackMade(unit, ability);
     const onAttack = getOnAttackSelfArmour(unit, info.anyTargetArmoured);
     if (onAttack.upTo > 0) {
       setUnitsOnBoard((prev) => {
@@ -4872,6 +5055,7 @@ export default function App() {
             next[dest.finalHex] = { ...u, hexId: dest.finalHex };
             showNotification(`${tgt.card.name}'s ${bounce.name} knocked ${u.card.name} back to ${dest.finalHex}.`);
           }
+          next = noteKnockback(next, attackerId);
         }
         return next;
       });
@@ -5172,7 +5356,7 @@ export default function App() {
     setMultiStageState(null);
 
     // Once-per-attack rules for multi-step attacks (Steal Plate, Perfect Form), then turn end
-    const attackInfo = applyMultiStepAttackerHooks(activeTurnUnit);
+    const attackInfo = applyMultiStepAttackerHooks(activeTurnUnit, multiStageState.ability);
     if (attackInfo?.attackerDefeated) {
       setActiveTurnUnitHex(null);
       setSelectedHex(null);
@@ -5220,6 +5404,19 @@ export default function App() {
     if (targets.length === 0) {
       showNotification('Select at least one target first.');
       return;
+    }
+    // Units each adjacent to at least 1 other chosen one (e.g. Wound-Up Swipe), once there are 2 or more
+    {
+      const adjSpec = getMultiTargetSpec(ability);
+      if (
+        adjSpec?.eachSurroundingAnother &&
+        !adjSpec.tiles &&
+        targets.length > 1 &&
+        targets.some((t) => !targets.some((o) => o !== t && getHexDistance(o, t) === 1))
+      ) {
+        showNotification(`${ability.name}: each target must be adjacent to at least one other target.`);
+        return;
+      }
     }
     // Tile targets (e.g. Colossal Hedgehog: "Deals 3 damage to units on all target tiles. Hits 3 times." on 3 tiles each
     // surrounding another): every unit on a chosen tile takes the hits
@@ -6059,7 +6256,7 @@ export default function App() {
     }
 
     // Once-per-attack rules if it hit anything (Steal Plate, Perfect Form)
-    applyMultiStepAttackerHooks(activeTurnUnit);
+    applyMultiStepAttackerHooks(activeTurnUnit, ability);
 
     // (a loot from the passive comes after the move, e.g. Pirate's Curse; the turn waits for it)
     if (overRes && overRes.loot > 0) {
@@ -8152,6 +8349,73 @@ export default function App() {
         return;
       }
 
+      // Subcase 3.0055: "Move the target unit up to 3 tiles for free" (e.g. Detailed Directions, friendly target):
+      // { type: 'move', target: 'friendlyTarget', distance: { max: 3 }, free: true }. Its tiles are chosen one at a time
+      // on the board, each an empty tile next to where it is now; it may stop early.
+      const moveTargetEff: any = activeAbility.effects?.find((e: any) => e.type === 'move' && e.target === 'friendlyTarget');
+      if (moveTargetEff && unitsOnBoard[hexId] && unitsOnBoard[hexId].owner === activePlayer && hexId !== activeTurnUnitHex) {
+        const mover = unitsOnBoard[hexId];
+        const ability = activeAbility;
+        const caster = activeTurnUnit;
+        const casterHex = activeTurnUnitHex;
+        const maxTiles: number =
+          typeof moveTargetEff.distance === 'number' ? moveTargetEff.distance : moveTargetEff.distance?.max ?? 1;
+        const newAp = Math.max(0, caster.currentAp - cost);
+        const nextCounts = recordAbilityUse(caster.usedTurnCounts || {}, ability);
+        setUnitsOnBoard((prev) =>
+          prev[casterHex] ? { ...prev, [casterHex]: { ...prev[casterHex], currentAp: newAp, usedTurnCounts: nextCounts } } : prev
+        );
+        setActiveAbility(null);
+        playCardDrawSound();
+        const done = (moved: number) => {
+          showNotification(
+            `${caster.card.name} used ${ability.name}: ${mover.card.name} ${moved > 0 ? `moved ${moved} tile${moved === 1 ? '' : 's'}` : 'stayed where it was'}. (${cost} AP spent, ${newAp} AP remaining).`
+          );
+          if (cost > 0 && newAp <= 0) switchTurn(false);
+        };
+        if (isUnitMovementDisabled(mover)) {
+          showNotification(`${ability.name}: ${mover.card.name} can't move right now.`);
+          done(0);
+          return;
+        }
+        const stepFrom = (at: string, left: number, moved: number) => {
+          const board = unitsOnBoardRef.current;
+          const choices = getSurroundingHexes(at).filter((h) => !board[h] || board[h].instanceId === mover.instanceId);
+          if (left <= 0 || choices.length === 0 || !Object.values(board).some((u) => u.instanceId === mover.instanceId)) {
+            done(moved);
+            return;
+          }
+          askCardChoice(
+            {
+              title: ability.name,
+              message: `Move ${mover.card.name} 1 tile (${left} left), or stop.`,
+              player: activePlayer,
+              board: 'tile',
+              options: [...choices.map((h) => ({ label: h, value: h, hex: h })), { label: 'Stop here', value: '' }]
+            },
+            (to) => {
+              if (!to) {
+                done(moved);
+                return;
+              }
+              setUnitsOnBoard((prev) => {
+                const from = Object.keys(prev).find((h) => prev[h].instanceId === mover.instanceId);
+                if (!from || prev[to]) return prev;
+                const next = { ...prev };
+                const u = next[from];
+                delete next[from];
+                next[to] = { ...u, hexId: to };
+                return applyMoveTriggers(next, mover.instanceId, [to], from);
+              });
+              appendLog('move', `${mover.card.name} moved to ${to} (${ability.name})`);
+              setTimeout(() => stepFrom(to, left - 1, moved + 1), 0);
+            }
+          );
+        };
+        stepFrom(hexId, maxTiles, 0);
+        return;
+      }
+
       // Subcase 3.006: "Place the target on an empty tile surrounding this unit" (e.g. Drag and Drop, melee, can target
       // friendly): { type: 'place', unit: 'target' (any unit) | 'friendlyTarget', tile: 'chosenEmptySurroundingSelf' }.
       // The unit is clicked, then the tile, on the board (see dropCarry).
@@ -8483,6 +8747,42 @@ export default function App() {
               ? `You already have a ${tokenDef.name} token in play! Only 1 can be in play at a time.`
               : `You already have ${owned} ${tokenDef.name} tokens in play (this needs ${maxAlreadyInPlay} or fewer).`
           );
+          return;
+        }
+
+        // "Create an Illusory Wall token on each empty tile surrounding the target" (e.g. Stuck in a Box):
+        // { tile: 'eachEmptyTileSurroundingTarget' }
+        if (createTokenEff.tile === 'eachEmptyTileSurroundingTarget') {
+          const spots = getSurroundingHexes(hexId).filter((h) => !unitsOnBoard[h]);
+          const newAp = Math.max(0, activeTurnUnit.currentAp - cost);
+          const newCounts = recordAbilityUse(activeTurnUnit.usedTurnCounts || {}, activeAbility);
+          const made: BattlefieldUnit[] = spots.map((h) => ({
+            instanceId: newInstanceId(`token_${tokenId}`),
+            card: { ...tokenDef, type: 'token' },
+            owner: activePlayer,
+            hexId: h,
+            damageCounters: 0,
+            armour: 0,
+            currentAp: 0,
+            promotedCards: []
+          }));
+          const casterHexNow = activeTurnUnitHex;
+          setUnitsOnBoard((prev) => {
+            const next = { ...prev };
+            made.forEach((t) => {
+              if (!next[t.hexId!]) next[t.hexId!] = t;
+            });
+            if (next[casterHexNow]) next[casterHexNow] = { ...next[casterHexNow], currentAp: newAp, usedTurnCounts: newCounts };
+            return next;
+          });
+          playCardDrawSound();
+          setActiveAbility(null);
+          showNotification(
+            `${activeTurnUnit.card.name} used ${activeAbility.name}: ${made.length > 0 ? `created ${made.length} ${tokenDef.name} token${made.length === 1 ? '' : 's'} around ${unitsOnBoard[hexId]?.card.name || hexId}` : `there was no empty tile around ${unitsOnBoard[hexId]?.card.name || hexId}`} (${cost === 0 ? 'Free' : `${cost} AP spent`}, ${newAp} AP remaining).`
+          );
+          askEnteringDirections(made, () => {
+            if (cost > 0 && newAp <= 0) switchTurn(false);
+          });
           return;
         }
 
@@ -9722,6 +10022,9 @@ export default function App() {
                   usedTurnCounts: nextCounts
                 };
               }
+              const reflectKnocked =
+                knockbackTiles > 0 && isMeleeOrRange1 && !attackerDefeated && !targetUnit.cannotInflictKnockbackNextOwnTurn;
+              if (reflectKnocked) Object.assign(nextBoard, noteKnockback(nextBoard, activeTurnUnit.instanceId));
 
               const damageEvents: DamageEvent[] = [];
               if (attackerDamageDealt > 0) {
@@ -9894,6 +10197,9 @@ export default function App() {
               usedTurnCounts: nextCounts
             };
           }
+          if (knockbackTiles > 0 && isMeleeOrRange1 && !attackerDefeated && !targetUnit.cannotInflictKnockbackNextOwnTurn) {
+            Object.assign(nextBoard, noteKnockback(nextBoard, activeTurnUnit.instanceId));
+          }
 
           let finalReflectBoard = nextBoard;
           if (attackerDamageDealt > 0) {
@@ -9929,7 +10235,15 @@ export default function App() {
           (e: any) =>
             e.type === 'damage' && (e.area === 'targetAndEnemyUnitsSurroundingTarget' || e.area === 'otherEnemyUnitsSurroundingTarget')
         );
-        const cleaveDamage: number = typeof cleaveEff?.amount === 'number' ? cleaveEff.amount : 0;
+        // ("...if this is the first time this ability has been used this turn", e.g. Rigged Shot: the provider's first use,
+        // { if: 'thisAbilityNotUsedEarlierThisTurn' } on its rider)
+        const cleaveUsesBefore = (() => {
+          const key = String(activeAbility.parentAbilityId || activeAbility.baseAbilityId || activeAbility.id);
+          const n = activeTurnUnit.usedTurnCounts?.[key] || 0;
+          return activeAbility.parentAbilityId && activeAbility.prepaidByParent ? Math.max(0, n - 1) : n;
+        })();
+        const cleaveHolds = !cleaveEff?.if || (cleaveEff.if === 'thisAbilityNotUsedEarlierThisTurn' && cleaveUsesBefore === 0);
+        const cleaveDamage: number = cleaveHolds && typeof cleaveEff?.amount === 'number' ? cleaveEff.amount : 0;
         // "If the target is not on a tile surrounding this unit, you may place it on an empty tile surrounding this unit"
         // (e.g. Tentacle Drag): a place effect { unit: 'hitUnit', tile: 'chosenEmptySurroundingSelf' }
         const placesHitUnitAroundSelf = ((activeAbility.effects || []) as any[]).some(
@@ -10388,6 +10702,13 @@ export default function App() {
             multiHitRecords.some((r) => r.damage > 0 && Boolean(r.notes?.includes('Shield of Blessings')));
           if (noBlessingArmour && !blessingBonusDealt) {
             finalCasterArmour += noBlessingArmour.amount;
+          }
+          // "If damage beyond the maximum would have been dealt this way, armour up to 4" (Refraction Symphony)
+          const overMaxArmour: any = activeAbility.effects?.find(
+            (e: any) => e.type === 'armour' && e.if === 'damageOverMax' && typeof e.upTo === 'number'
+          );
+          if (overMaxArmour && formulaDamageExceedsMax(activeAbility, activeTurnUnit, targetUnit)) {
+            finalCasterArmour = Math.max(finalCasterArmour, overMaxArmour.upTo);
           }
           // Armour from attacking (e.g. Steal Plate: up to 1, or up to 3 if the target was armoured before the attack)
           if (onAttackArmour.upTo > 0) {
@@ -10849,6 +11170,41 @@ export default function App() {
           let next = prev;
           const hexOf = (id: string) => Object.keys(next).find((h) => next[h].instanceId === id);
           if (knockbackDestination && !isDefeated) next = applyKnockbackRiders(next, riderAttacker, riderTargetId);
+          // "This unit and the target apply knockback 1 to each other" (e.g. Mutual Bounce): the target pushes this unit
+          // straight away from the tile it was on: { type: 'knockback', target: 'self', awayFrom: 'target', distance }
+          const bounceEff: any = riderAbility.effects?.find(
+            (e: any) => e.type === 'knockback' && e.target === 'self' && e.awayFrom === 'target' && typeof e.distance === 'number'
+          );
+          if (bounceEff && !isDefeated && !isFeedingFrenzy) {
+            const selfHex = hexOf(riderAttacker.instanceId);
+            if (selfHex && !isImmuneToKnockback(next[selfHex])) {
+              const others = { ...next };
+              delete others[selfHex];
+              const dest = getKnockbackDestination(hexId, selfHex, bounceEff.distance, others);
+              next = noteKnockback(next, riderAttacker.instanceId);
+              if (dest.tilesMoved > 0 && !next[dest.finalHex]) {
+                const moved = next[selfHex];
+                next = { ...next };
+                delete next[selfHex];
+                next[dest.finalHex] = { ...moved, hexId: dest.finalHex };
+                riderNotes.push(`${riderAttacker.card.name} bounced back to ${dest.finalHex}`);
+              }
+            }
+          }
+          // "This ability kills all Illusory Walls you control, then deals damage equal to 3 times the number of units
+          // killed this way" (e.g. Refraction Symphony): { type: 'killFriendlyTokens', token }. The damage counted them
+          // (friendlyTokens(<id>)); now they go.
+          const killTokensEff: any = riderAbility.effects?.find((e: any) => e.type === 'killFriendlyTokens' && typeof e.token === 'string');
+          if (killTokensEff) {
+            const doomed = Object.keys(next).filter(
+              (h) => next[h].owner === riderAttacker.owner && next[h].card.id === killTokensEff.token && next[h].instanceId !== riderAttacker.instanceId
+            );
+            if (doomed.length > 0) {
+              next = { ...next };
+              doomed.forEach((h) => delete next[h]);
+              riderNotes.push(`killed ${doomed.length} ${doomed.length === 1 ? 'token' : 'tokens'}`);
+            }
+          }
           // "Whenever this unit hits an enemy unit with a melee attack, it deals N damage to all other enemy units
           // surrounding the target" (e.g. Conductive Strikes; Arcing Ambush from behind)
           if (landedMeleeHit) {
@@ -10945,6 +11301,7 @@ export default function App() {
                 next[dest.finalHex] = { ...u, hexId: dest.finalHex };
                 riderNotes.push(`${targetUnit.card.name}'s ${bounce.name} knocked ${u.card.name} back to ${dest.finalHex}`);
               }
+              next = noteKnockback(next, riderAttacker.instanceId);
             }
           }
           // "...place that unit under it. That unit is no longer in play, and it now also counts as the promoted unit"
@@ -10970,6 +11327,7 @@ export default function App() {
           if (riderNotes.length > 0) showNotification(`${riderAbility.name}: ${riderNotes.join(' • ')}.`);
           return next;
         });
+        if (landedMeleeHit && multiHitRecords.some((h) => h.damage > 0) && !isDefeated) offerGuidingHand(riderAttacker, riderTargetId);
         // "Once per turn, when this unit pulls an enemy unit, Loot N" (e.g. Salvage), when the rider pull above moves it
         if (
           pullEff &&
@@ -11375,6 +11733,10 @@ export default function App() {
               ...unitAfterPassive,
               currentAp: refreshedAp,
               turnStartingAp: refreshedAp,
+              startedTurnNextTo: {
+                turn: turnCount,
+                ids: getSurroundingHexes(hexId).flatMap((h) => (prev[h] ? [prev[h].instanceId] : []))
+              },
               usedUniversalDrawThisTurn: false,
               attacksUsedThisTurn: 0,
               usedTurnCounts: {},
@@ -11589,12 +11951,14 @@ export default function App() {
       return;
     }
     const moveThrough = getMoveThroughPassive(currentUnit, turnCount);
+    const overToken = getMoveOverTokenPassive(currentUnit);
+    const movesOverToken = Boolean(overToken && unitsOnBoard[toHexId] && unitsOnBoard[toHexId].card.id === overToken.token);
     // A move is an action an enemy's readied react may interrupt (e.g. Ready Spell). Only for the unit already taking
     // the turn: a drag that starts a turn chooses the unit first.
     if (
       !isFreeMove &&
       activeTurnUnitHex === fromHexId &&
-      (!unitsOnBoard[toHexId] || moveThrough || canAttachOnto(currentUnit, unitsOnBoard[toHexId])) &&
+      (!unitsOnBoard[toHexId] || moveThrough || movesOverToken || canAttachOnto(currentUnit, unitsOnBoard[toHexId])) &&
       offerReadySpellInterrupt({ kind: 'move', fromHex: fromHexId, toHex: toHexId })
     ) {
       return;
@@ -11677,10 +12041,11 @@ export default function App() {
     // tiles around that unit are clicked on the board to push it to (not the one this unit comes from); this unit then
     // takes its tile. A unit that can't be pushed (immune, or nowhere to go) is moved over as any ghost does: this unit
     // lands on an empty tile around it (below).
-    if (unitsOnBoard[toHexId] && moveThrough?.knocksBackMovedOver) {
+    // (likewise a move over a token, e.g. Semipermeability: that unit is moved, not knocked back, to the chosen tile)
+    if (unitsOnBoard[toHexId] && (moveThrough?.knocksBackMovedOver || movesOverToken)) {
       const occupant = unitsOnBoard[toHexId];
       const pushChoices =
-        isImmuneToKnockback(occupant) || cannotBeMovedByOthers(occupant)
+        (!movesOverToken && isImmuneToKnockback(occupant)) || cannotBeMovedByOthers(occupant)
           ? []
           : getSurroundingHexes(toHexId).filter((h) => !unitsOnBoard[h] && h !== fromHexId);
       if (pushChoices.length > 0) {
@@ -11689,12 +12054,12 @@ export default function App() {
         const pushedId = occupant.instanceId;
         const pushAp = mover.currentAp - moveCost;
         const pushDir = getHexMovementDirection(fromHexId, toHexId);
-        const passiveName = moveThrough.name;
+        const passiveName = movesOverToken ? overToken!.name : moveThrough!.name;
         setIsMovingMode(false);
         askCardChoice(
           {
             title: passiveName,
-            message: `${mover.card.name} moves over ${occupant.card.name}: choose the tile to knock it back to.`,
+            message: `${mover.card.name} moves over ${occupant.card.name}: choose the tile to ${movesOverToken ? 'move' : 'knock'} it ${movesOverToken ? 'to' : 'back to'}.`,
             player: mover.owner,
             board: 'tile',
             options: pushChoices.map((h) => ({ label: h, value: h, hex: h }))
@@ -11716,7 +12081,7 @@ export default function App() {
               delete next[fromHexId];
               delete next[toHexId];
               next[dest] = { ...other, hexId: dest };
-              next = applyKnockbackRiders(next, me, pushedId);
+              if (!movesOverToken) next = applyKnockbackRiders(next, me, pushedId);
               const moved: BattlefieldUnit = {
                 ...me,
                 hexId: toHexId,
@@ -11741,7 +12106,7 @@ export default function App() {
             setActiveAbility(null);
             if (isFreeMove) setPendingFreeMove(null);
             playCardDrawSound();
-            appendLog('move', `${occupant.card.name} knocked back to ${dest} (${passiveName}); ${mover.card.name} moved to ${toHexId}`);
+            appendLog('move', `${occupant.card.name} ${movesOverToken ? 'moved' : 'knocked back'} to ${dest} (${passiveName}); ${mover.card.name} moved to ${toHexId}`);
             if (moverDies) {
               setActiveTurnUnitHex(null);
               setSelectedHex(null);
@@ -11752,7 +12117,7 @@ export default function App() {
             setActiveTurnUnitHex(toHexId);
             setSelectedHex(toHexId);
             showNotification(
-              `🎭 ${mover.card.name}'s ${passiveName}: knocked ${occupant.card.name} back to ${dest} and moved to ${toHexId}${scorch > 0 ? ` (took ${scorch} scorched tile damage)` : ''}.`
+              `🎭 ${mover.card.name}'s ${passiveName}: ${movesOverToken ? 'moved' : 'knocked'} ${occupant.card.name}${movesOverToken ? '' : ' back'} to ${dest} and moved to ${toHexId}${scorch > 0 ? ` (took ${scorch} scorched tile damage)` : ''}.`
             );
             if (pushAp <= 0) switchTurn(false);
           }
@@ -12234,7 +12599,11 @@ export default function App() {
     abilityAfterFreeMoveRef.current = null;
     if (!activeTurnUnit) return;
     setActiveAbility(ability);
-    showNotification(`Now targeting ${ability.name} for free: click an enemy in range (blue tiles).`);
+    showNotification(
+      isPromotedAbilityProvider(ability)
+        ? `${ability.name}: now choose the abilities from among the promoted cards.`
+        : `Now targeting ${ability.name} for free: click an enemy in range (blue tiles).`
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingFreeMove]);
 
@@ -12534,7 +12903,9 @@ export default function App() {
         player: activePlayer,
         sourceTitle: drawReplacement!.name,
         unitName: activeTurnUnit.card.name,
-        afterAp: newAp
+        afterAp: newAp,
+        // (it replaces the draw: the card taken is drawn)
+        drawsCard: true
       });
       showNotification(`${activeTurnUnit.card.name} activated ${drawReplacement!.name}! Choose 1 of the top ${drawReplacement!.count} cards for your hand.`);
       return;
@@ -13483,6 +13854,51 @@ export default function App() {
         setActiveAbility(null);
         return;
       }
+      // "Move this unit up to 1 tile for free, then use up to 2 different 1AP abilities of the promoted unit" (e.g.
+      // Best-Laid Plans): a multi-use provider with a free move in its useAbility's before list. It is paid now, the move
+      // is made (or skipped), then the abilities are chosen and used as a chain.
+      const chainUse: any = ability.effects?.find((e: any) => e.type === 'useAbility');
+      const chainBeforeMove: any = (chainUse?.before || []).find((e: any) => e.type === 'move' && e.target === 'self' && e.free);
+      const startSpec =
+        chainBeforeMove && !freeUse && !providerChain
+          ? getProviderChainSpec(ability, (activeTurnUnit.usedTurnCounts?.[ability.id] || 0) > 0, activeTurnUnit.promotedCards?.length || 0)
+          : null;
+      if (startSpec) {
+        if (getQualifyingPromotedAbilities(ability, activeTurnUnit.promotedCards, activeTurnUnit).length === 0) {
+          showNotification(`${ability.name}: there is no qualifying ability on the promoted cards.`);
+          return;
+        }
+        const newAp = activeTurnUnit.currentAp - cost;
+        const newCounts = recordAbilityUse(activeTurnUnit.usedTurnCounts || {}, ability);
+        const casterHexNow = activeTurnUnitHex!;
+        setUnitsOnBoard((prev) => {
+          const cur = prev[casterHexNow] || activeTurnUnit;
+          return { ...prev, [casterHexNow]: { ...cur, currentAp: newAp, usedTurnCounts: newCounts } };
+        });
+        setProviderChain({
+          parent: ability,
+          unitInstanceId: activeTurnUnit.instanceId,
+          spec: startSpec,
+          used: [],
+          queue: [],
+          phase: 'using',
+          promotedCards: activeTurnUnit.promotedCards || []
+        });
+        playCardDrawSound();
+        const canStep = !isUnitMovementDisabled(activeTurnUnit) && getSurroundingHexes(casterHexNow).some((h) => !unitsOnBoard[h]);
+        if (!canStep) {
+          setActiveAbility(ability);
+          showNotification(`${ability.name}: ${cost} AP spent. This unit can't move, so choose the abilities to use now.`);
+          return;
+        }
+        // (the abilities are chosen once the move is made or skipped: see abilityAfterFreeMoveRef)
+        abilityAfterFreeMoveRef.current = ability;
+        setActiveAbility(null);
+        setPendingFreeMove({ unitInstanceId: activeTurnUnit.instanceId, sourceName: ability.name, ...(chainBeforeMove.optional ? {} : { mustMove: true }) });
+        setIsMovingMode(true);
+        showNotification(`${ability.name}: ${cost} AP spent (${newAp} AP remaining). You may move 1 tile for free first (or Skip), then choose the abilities.`);
+        return;
+      }
       setActiveAbility(ability);
       showNotification(`${ability.name} selected (${cost} AP). Choose a qualifying ability from among the promoted cards below to use for free.`);
       return;
@@ -13720,6 +14136,155 @@ export default function App() {
       return;
     }
 
+    // "If you control fewer than six Illusory Walls, create an Illusory Wall token on each empty tile at exactly range 2"
+    // (e.g. Bubble Shield): { type: 'createToken', token, tile: 'eachEmptyTileAtRange:N', if: 'friendlyTokensAtMost:X:N' }
+    const ringTokenEff: any = ability.effects?.find(
+      (e: any) => e.type === 'createToken' && typeof e.tile === 'string' && /^eachEmptyTileAtRange:\d+$/.test(e.tile)
+    );
+    if (ringTokenEff && activeTurnUnitHex) {
+      const tokenDef = (cardsData.tokens || []).find((t) => t.id === ringTokenEff.token);
+      if (!tokenDef) {
+        showNotification(`${ability.name}: unknown token "${ringTokenEff.token}".`);
+        return;
+      }
+      const owned = Object.values(unitsOnBoard).filter((u) => u.owner === activePlayer && u.card.id === tokenDef.id).length;
+      const atMost = typeof ringTokenEff.if === 'string' ? ringTokenEff.if.match(/^friendlyTokensAtMost:[^:]+:(\d+)$/) : null;
+      if (atMost && owned > parseInt(atMost[1], 10)) {
+        showNotification(`${ability.name}: you already control ${owned} ${tokenDef.name} tokens (it needs fewer than ${parseInt(atMost[1], 10) + 1}).`);
+        return;
+      }
+      const r = parseInt(ringTokenEff.tile.split(':')[1], 10);
+      const casterHexNow = activeTurnUnitHex;
+      const spots = getHexesInRange(casterHexNow, r, r).filter((h) => !unitsOnBoard[h]);
+      const tokens: BattlefieldUnit[] = spots.map((h) => ({
+        instanceId: newInstanceId(`token_${tokenDef.id}`),
+        card: { ...tokenDef, type: 'token' },
+        owner: activePlayer,
+        hexId: h,
+        damageCounters: 0,
+        armour: 0,
+        currentAp: 0,
+        promotedCards: []
+      }));
+      const newAp = activeTurnUnit.currentAp - cost;
+      const newCounts = recordAbilityUse(activeTurnUnit.usedTurnCounts || {}, ability);
+      setUnitsOnBoard((prev) => {
+        const next = { ...prev };
+        tokens.forEach((t) => {
+          if (!next[t.hexId!]) next[t.hexId!] = t;
+        });
+        if (next[casterHexNow]) next[casterHexNow] = { ...next[casterHexNow], currentAp: newAp, usedTurnCounts: newCounts };
+        return next;
+      });
+      playCardDrawSound();
+      showNotification(
+        `${activeTurnUnit.card.name} used ${ability.name}: ${tokens.length > 0 ? `created ${tokens.length} ${tokenDef.name} token${tokens.length === 1 ? '' : 's'} on ${spots.join(', ')}` : 'there was no empty tile at that range'} (${cost} AP spent, ${newAp} AP remaining).`
+      );
+      if (cost > 0 && newAp <= 0) switchTurn(false);
+      return;
+    }
+
+    // "Choose a direction. Move this unit and each friendly unit surrounding it 1 tile in that direction..." (e.g. Call
+    // of Cock-a-Doodle-Duty): the direction is a surrounding tile clicked on the board. The units furthest along that
+    // direction move first, so those behind can follow; a unit whose next tile is taken (or off the board) is blocked.
+    // Its strikes follow in groupMoveStrikeRef's effect.
+    const groupMoveEff: any = ability.effects?.find(
+      (e: any) => e.type === 'move' && e.target === 'selfAndFriendlyUnitsSurroundingSelf' && e.direction === 'chosen'
+    );
+    if (groupMoveEff && activeTurnUnitHex) {
+      const casterHexNow = activeTurnUnitHex;
+      const caster = activeTurnUnit;
+      const dirs = getSurroundingHexes(casterHexNow);
+      askCardChoice(
+        {
+          title: ability.name,
+          message: `Choose a direction: click a tile next to ${caster.card.name}. It and each friendly unit surrounding it move 1 tile that way.`,
+          player: activePlayer,
+          board: 'tile',
+          options: dirs.map((h) => ({ label: `Toward ${h}`, value: h, hex: h }))
+        },
+        (dirHex) => {
+          const pc = parseHexId(casterHexNow);
+          const pd = parseHexId(dirHex);
+          if (!pc || !pd) return;
+          const c0 = offsetToCube(pc.col, pc.rowIdx);
+          const c1 = offsetToCube(pd.col, pd.rowIdx);
+          const dq = c1.q - c0.q;
+          const dr = c1.r - c0.r;
+          const stepOf = (h: string): string | null => {
+            const p0 = parseHexId(h);
+            if (!p0) return null;
+            const c = offsetToCube(p0.col, p0.rowIdx);
+            const o = cubeToOffset(c.q + dq, c.r + dr);
+            return o.col >= 0 && o.col < 8 && o.rowNum >= 1 && o.rowNum <= 6 ? toHexId(o.col, o.rowNum) : null;
+          };
+          const along = (h: string) => {
+            const p0 = parseHexId(h)!;
+            const c = offsetToCube(p0.col, p0.rowIdx);
+            return c.q * dq + c.r * dr + -(c.q + c.r) * -(dq + dr);
+          };
+          const movers = [casterHexNow, ...getSurroundingHexes(casterHexNow).filter((h) => unitsOnBoard[h] && unitsOnBoard[h].owner === activePlayer)]
+            .sort((a, b) => along(b) - along(a));
+          let next = { ...unitsOnBoard };
+          let blockedOthers = 0;
+          let newSelfHex = casterHexNow;
+          const movedNames: string[] = [];
+          const moves: { id: string; from: string; to: string }[] = [];
+          movers.forEach((from) => {
+            const u = next[from];
+            if (!u) return;
+            const isSelf = from === casterHexNow;
+            if (isUnitMovementDisabled(u) || (!isSelf && cannotBeMovedByOthers(u))) return;
+            const to = stepOf(from);
+            if (!to || next[to]) {
+              if (!isSelf) blockedOthers += 1;
+              return;
+            }
+            delete next[from];
+            next[to] = { ...u, hexId: to };
+            moves.push({ id: u.instanceId, from, to });
+            movedNames.push(u.card.name);
+            if (isSelf) newSelfHex = to;
+          });
+          const newAp = Math.max(0, caster.currentAp - cost);
+          const newCounts = recordAbilityUse(caster.usedTurnCounts || {}, ability);
+          next[newSelfHex] = { ...next[newSelfHex], currentAp: newAp, usedTurnCounts: newCounts };
+          moves.forEach((m) => {
+            next = applyMoveTriggers(next, m.id, [m.to], m.from);
+          });
+          setUnitsOnBoard(next);
+          if (newSelfHex !== casterHexNow) {
+            setActiveTurnUnitHex(newSelfHex);
+            setSelectedHex(newSelfHex);
+          }
+          playCardDrawSound();
+          showNotification(
+            `${caster.card.name} used ${ability.name}: ${movedNames.length > 0 ? `${movedNames.join(', ')} moved 1 tile` : 'no unit could move'}${blockedOthers > 0 ? ` (${blockedOthers} friendly unit${blockedOthers === 1 ? ' was' : 's were'} blocked)` : ''}. (${cost} AP spent, ${newAp} AP remaining).`
+          );
+          groupMoveStrikeRef.current = { stage: 'strike', unitId: caster.instanceId, ability, blockedOthers: blockedOthers > 0, cost, newAp };
+        }
+      );
+      return;
+    }
+
+    // "Loot 3, but put only 2 cards back" (e.g. Commandeer the Bounty): { type: 'loot', amount, putBack? }
+    const selfLootEff: any = ability.effects?.find((e: any) => e.type === 'loot' && typeof e.amount === 'number' && !e.if);
+    if (selfLootEff && activeTurnUnitHex && !(ability.effects || []).some((e: any) => e.type !== 'loot')) {
+      const newAp = activeTurnUnit.currentAp - cost;
+      const newCounts = recordAbilityUse(activeTurnUnit.usedTurnCounts || {}, ability);
+      const casterHexNow = activeTurnUnitHex;
+      setUnitsOnBoard((prev) =>
+        prev[casterHexNow] ? { ...prev, [casterHexNow]: { ...prev[casterHexNow], currentAp: newAp, usedTurnCounts: newCounts } } : prev
+      );
+      playCardDrawSound();
+      triggerLoot(activePlayer, selfLootEff.amount, ability.name, activeTurnUnit.card.name, {
+        unitHex: casterHexNow,
+        afterAp: cost > 0 ? newAp : undefined,
+        ...(typeof selfLootEff.putBack === 'number' ? { putBack: selfLootEff.putBack } : {})
+      });
+      return;
+    }
+
     // Non-attack self buff ability: spends AP immediately and applies effect
     let armourGain = 0;
     const match = ability.text.match(/armour\s+up\s+to\s+(\d+)/i) || ability.text.match(/gain[s]?\s+(\d+)\s+armour/i);
@@ -13753,7 +14318,7 @@ export default function App() {
     // Self armour read from data when the ability has it: { upTo } armours up to N; { upTo, otherwiseGain } gains
     // otherwiseGain instead when already at N or more (e.g. Ready Deflection); { amount } gains N. Otherwise the text.
     const selfArmourEff: any = ability.effects?.find(
-      (e: any) => e.type === 'armour' && (e.target === 'self' || !e.target) && !e.if
+      (e: any) => e.type === 'armour' && (e.target === 'self' || !e.target || e.target === 'selfAndFriendlyUnitsSurroundingSelf') && !e.if
     );
     const armourAfter = (current: number): number => {
       // "Armour up to the number of ..., to a maximum of N" (e.g. Galvanize Steel, Borrowed Power)
@@ -13873,15 +14438,37 @@ export default function App() {
         }
       };
       // "This unit and all friendly units surrounding it armour up to 5" (e.g. Protective Binding)
+      // ("This unit and friendly units surrounding it gain 1 armour, to a maximum of 4 armour", e.g. Rallying Roar:
+      // { amount, max })
       const friendsArmour: any = ability.effects?.find(
-        (e: any) => e.type === 'armour' && e.target === 'friendlyUnitsSurroundingSelf' && typeof e.upTo === 'number'
+        (e: any) =>
+          e.type === 'armour' &&
+          (e.target === 'friendlyUnitsSurroundingSelf' || e.target === 'selfAndFriendlyUnitsSurroundingSelf') &&
+          (typeof e.upTo === 'number' || typeof e.amount === 'number')
       );
       if (friendsArmour) {
         getSurroundingHexes(casterHexForBuff).forEach((h) => {
           const u = next[h];
-          if (!u || u.owner !== activePlayer || isImmuneToNonDamageEffects(u) || u.armour >= friendsArmour.upTo) return;
-          next = { ...next, [h]: { ...u, armour: friendsArmour.upTo } };
+          if (!u || u.owner !== activePlayer || isImmuneToNonDamageEffects(u)) return;
+          const after =
+            typeof friendsArmour.upTo === 'number'
+              ? Math.max(u.armour, friendsArmour.upTo)
+              : Math.max(u.armour, Math.min(friendsArmour.max ?? Infinity, u.armour + friendsArmour.amount));
+          if (after > u.armour) next = { ...next, [h]: { ...u, armour: after } };
         });
+      }
+      // "The first time this unit attacks after using this ability in a turn, it deals additional damage on the first hit
+      // equal to this unit's armour (at the time of the attack)" (e.g. Flex Up): { type: 'buffNextAttack', addDamage: {
+      // amount: 'self.armour', scope } }
+      const armourBuff: any = ability.effects?.find((e: any) => e.type === 'buffNextAttack' && e.addDamage?.amount === 'self.armour');
+      if (armourBuff && next[casterHexForBuff]) {
+        next = {
+          ...next,
+          [casterHexForBuff]: {
+            ...next[casterHexForBuff],
+            nextAttackBonus: { amount: 0, scope: armourBuff.addDamage.scope === 'allHits' ? 'allHits' : 'firstHit', source: ability.name, perOwnArmour: true }
+          }
+        };
       }
       if (selfHeal) {
         const healHexes =
@@ -13957,8 +14544,23 @@ export default function App() {
     // (e.g. Self-Contained Formation: the armour gained now offers a free promoted ability first; the turn ends after it)
     const freeUseFirst = !endsTurn && isArmourFreeUsePending(activeTurnUnit, armourAfter(activeTurnUnit.armour));
 
+    // "Armour up to 3, then move this unit 1 tile for free" (e.g. Post Up): { type: 'move', target: 'self', distance: 1,
+    // free, timing: 'afterAbility' }. The turn waits for the move (it ends after it, with no AP left).
+    const afterMoveEff: any = ability.effects?.find(
+      (e: any) => e.type === 'move' && e.target === 'self' && e.free && e.timing === 'afterAbility'
+    );
+    const movesAfter =
+      Boolean(afterMoveEff) &&
+      !endsTurn &&
+      !isUnitMovementDisabled(activeTurnUnit) &&
+      getSurroundingHexes(casterHexForBuff).some((h) => !unitsOnBoard[h]);
+    if (movesAfter) {
+      setPendingFreeMove({ unitInstanceId: activeTurnUnit.instanceId, sourceName: ability.name, ...(afterMoveEff.optional ? {} : { mustMove: true }) });
+      setIsMovingMode(true);
+    }
+
     // Automatically end turn when actions cannot be taken or ability ends turn
-    if (!ledgerScry && !freeUseFirst && (endsTurn || (cost > 0 && newAp <= 0))) {
+    if (!ledgerScry && !freeUseFirst && !movesAfter && (endsTurn || (cost > 0 && newAp <= 0))) {
       switchTurn(false);
     }
   };
@@ -14264,6 +14866,7 @@ export default function App() {
   useEffect(() => {
     if (!providerChain || activeAbility || pendingChainInstant) return;
     if (
+      pendingFreeMove ||
       lootPending ||
       researchPending ||
       scryPending ||
@@ -14287,6 +14890,7 @@ export default function App() {
     providerChain,
     activeAbility,
     pendingChainInstant,
+    pendingFreeMove,
     lootPending,
     researchPending,
     scryPending,
@@ -14370,6 +14974,7 @@ export default function App() {
   // Tonfa Technique): { trigger: 'self.usesAttack', effects: [{ type: 'armour', amount, if: 'firstUseOfThisAttackThisTurn' }] }.
   // `unit` is the attacker as it was before this attack (its use of `ability` not counted yet).
   const afterAttackUsed = (unit: BattlefieldUnit, ability?: CardAbility | null) => {
+    if (ability) afterRangedAttackMade(unit, ability);
     if (ability) {
       const key = String(ability.baseAbilityId || ability.id);
       const firstUse = !(unit.usedTurnCounts?.[key] || unit.usedTurnCounts?.[ability.name]);
@@ -14409,6 +15014,107 @@ export default function App() {
       return { ...prev, [hex]: u };
     });
     if (grant) showNotification(`${unit.card.name}'s ${grant.name}: its next armour ability this turn grants +${grant.amount} armour.`);
+  };
+
+  // "When this unit makes a ranged attack for the first time each turn, it deals 3 damage to up to 1 surrounding enemy
+  // unit" (e.g. Counterbalanced): { trigger: 'self.makesRangedAttackFirstTimeEachTurn', effects: [{ type: 'damage',
+  // amount, target: 'chosenEnemyUnitSurroundingSelf', optional }] }. Marked on the unit (passiveTurnMarks) as it fires;
+  // the enemy is chosen once the attack has settled.
+  const afterRangedAttackMade = (unit: BattlefieldUnit, ability: CardAbility | null | undefined) => {
+    if (!isRangedAttackAbility(ability)) return;
+    const board = unitsOnBoardRef.current;
+    const live = Object.values(board).find((u) => u.instanceId === unit.instanceId) || unit;
+    getUnitPassives(live).forEach((p) => {
+      if (p.trigger !== 'self.makesRangedAttackFirstTimeEachTurn') return;
+      const dmg: any = (p.effects || []).find((e: any) => e.type === 'damage' && e.target === 'chosenEnemyUnitSurroundingSelf');
+      if (!dmg || typeof dmg.amount !== 'number') return;
+      const markKey = `passive:${p.id || p.name}`;
+      if (live.passiveTurnMarks?.[markKey] === turnCount) return;
+      const markTurn = turnCount;
+      setUnitsOnBoard((prev) => {
+        const h = Object.keys(prev).find((k) => prev[k].instanceId === unit.instanceId);
+        return h ? { ...prev, [h]: { ...prev[h], passiveTurnMarks: { ...(prev[h].passiveTurnMarks || {}), [markKey]: markTurn } } } : prev;
+      });
+      setTimeout(() => {
+        const now = unitsOnBoardRef.current;
+        const at = Object.keys(now).find((h) => now[h].instanceId === unit.instanceId);
+        if (!at) return;
+        const enemies = getSurroundingHexes(at).filter((h) => now[h] && now[h].owner !== unit.owner);
+        if (enemies.length === 0) {
+          showNotification(`${unit.card.name}'s ${p.name}: no enemy unit surrounds it.`);
+          return;
+        }
+        askCardChoice(
+          {
+            title: p.name,
+            message: `${unit.card.name} made its first ranged attack this turn: choose up to 1 surrounding enemy unit to deal ${dmg.amount} damage to.`,
+            player: unit.owner,
+            board: 'tile',
+            options: [
+              ...enemies.map((h) => ({ label: `${now[h].card.name} (${h})`, value: h, hex: h })),
+              { label: 'No one', value: '' }
+            ]
+          },
+          (hex) => {
+            if (!hex) return;
+            const victimId = now[hex]?.instanceId;
+            setUnitsOnBoard((prev) => {
+              const vh = Object.keys(prev).find((h) => prev[h].instanceId === victimId);
+              return vh ? resolvePassiveDamage(prev, [{ hex: vh, amount: dmg.amount, source: `${unit.card.name}'s ${p.name}` }]) : prev;
+            });
+          }
+        );
+      }, 0);
+    });
+  };
+
+  // "When this unit deals damage with a melee attack, you may choose an empty tile surrounding both this unit and the
+  // target. If you do, apply knockback 1 to the target in the direction of that tile" (e.g. Guiding Hand):
+  // { trigger: 'self.dealsDamageWithMeleeAttack', effects: [{ type: 'knockback', target: 'hitUnit', distance: 1,
+  // direction: 'towardChosenEmptyTileSurroundingSelfAndTarget', optional: true }] }. Asked once the attack has settled.
+  const offerGuidingHand = (attacker: BattlefieldUnit, targetId: string) => {
+    const p = getUnitPassives(attacker).find(
+      (q) =>
+        q.trigger === 'self.dealsDamageWithMeleeAttack' &&
+        (q.effects || []).some((e: any) => e.type === 'knockback' && e.direction === 'towardChosenEmptyTileSurroundingSelfAndTarget')
+    );
+    if (!p) return;
+    setTimeout(() => {
+      const now = unitsOnBoardRef.current;
+      const aHex = Object.keys(now).find((h) => now[h].instanceId === attacker.instanceId);
+      const tHex = Object.keys(now).find((h) => now[h].instanceId === targetId);
+      if (!aHex || !tHex) return;
+      const target = now[tHex];
+      if (isImmuneToKnockback(target) || cannotBeMovedByOthers(target)) return;
+      const tiles = getSurroundingHexes(aHex).filter((h) => !now[h] && getHexDistance(h, tHex) === 1);
+      if (tiles.length === 0) return;
+      askCardChoice(
+        {
+          title: p.name,
+          message: `You may choose an empty tile surrounding both ${attacker.card.name} and ${target.card.name}: ${target.card.name} is knocked back 1 tile onto it.`,
+          player: attacker.owner,
+          board: 'tile',
+          options: [...tiles.map((h) => ({ label: h, value: h, hex: h })), { label: "Don't", value: '' }]
+        },
+        (tile) => {
+          if (!tile) return;
+          setUnitsOnBoard((prev) => {
+            const from = Object.keys(prev).find((h) => prev[h].instanceId === targetId);
+            if (!from) return prev;
+            let next = { ...prev };
+            if (!next[tile]) {
+              const u = next[from];
+              delete next[from];
+              next[tile] = { ...u, hexId: tile };
+            }
+            const atk = Object.values(next).find((u) => u.instanceId === attacker.instanceId) || attacker;
+            next = applyKnockbackRiders(next, atk, targetId);
+            return applyMoveTriggers(next, targetId, [tile], from);
+          });
+          showNotification(`${attacker.card.name}'s ${p.name}: ${target.card.name} was knocked back to ${tile}.`);
+        }
+      );
+    }, 0);
   };
 
   // Applies what a provider does before its free ability (draw, self armour). Returns a note for the message.
@@ -14512,6 +15218,7 @@ export default function App() {
     // "Except loot 1 first" (e.g. Avast): a loot in the useAbility's before list
     const beforeLoot: any = (providerUse?.before || []).find((e: any) => e.type === 'loot' && typeof e.amount === 'number');
     const prepaysAttack = (getProviderPreEffects(parentAbility).length > 0 || Boolean(beforeMove)) && isAttack;
+    noteProviderAfter(activeTurnUnit, parentAbility);
 
     const executableAbility = buildProviderExecutable(parentAbility, promotedAbility, {
       cost: prepaysAttack ? 0 : parentCost,
@@ -14884,6 +15591,7 @@ export default function App() {
     unitsOnBoard,
     scorchedTiles,
     airborneUnits,
+    tallies: getMatchTallies(),
     hexColors,
     unitKilled,
     winner,
@@ -14950,6 +15658,7 @@ export default function App() {
     setUnitsOnBoard(s.unitsOnBoard);
     setScorchedTiles(s.scorchedTiles);
     setAirborneUnits(s.airborneUnits || {});
+    setMatchTallies(s.tallies);
     setHexColors(s.hexColors);
     setWinner(s.winner);
     setUnitKilled(Boolean(s.unitKilled));
@@ -16927,6 +17636,7 @@ export default function App() {
 
     playCardDrawSound();
     if (drawsCard && unitHex) healOnDraw(unitsOnBoard[unitHex], 1);
+    if (drawsCard && gamePhase === 'playing') recordCardsDrawn(player, 1, turnCount);
 
     showNotification(
       `${unitName} used ${sourceTitle}: Added ${chosenCard.name} to hand, put ${otherCard ? otherCard.name : 'other card'} ${restPlacement} of deck.`,
@@ -17019,6 +17729,8 @@ export default function App() {
       unitHex?: string;
       afterAp?: number;
       postLootCallback?: () => void;
+      // "Loot 3, but put only 2 cards back" (e.g. Commandeer the Bounty)
+      putBack?: number;
     },
     overrideHand?: CardItem[],
     overrideDeck?: CardItem[]
@@ -17042,10 +17754,11 @@ export default function App() {
     }
 
     playCardDrawSound();
+    if (gamePhase === 'playing') recordCardsDrawn(player, drawn.length, turnCount);
     // Looting draws cards (e.g. Tapestry of Fate heals per card drawn)
     healOnDraw(opts?.unitHex ? unitsOnBoard[opts.unitHex] : null, drawn.length);
 
-    const targetToReturn = Math.min(amount, newHandWithDrawn.length);
+    const targetToReturn = Math.min(typeof opts?.putBack === 'number' ? opts.putBack : amount, newHandWithDrawn.length);
 
     if (targetToReturn === 0) {
       showNotification(`${unitName} triggered ${sourceTitle} (Loot ${amount}), but has no cards in hand to return to deck.`);
@@ -17093,6 +17806,7 @@ export default function App() {
       unitHex?: string;
       afterAp?: number;
       postLootCallback?: () => void;
+      putBack?: number;
     }
   ) => {
     // "When this unit loots, if it has damaged more than 1 enemy this turn, it may loot twice as many cards" (e.g.
@@ -17177,6 +17891,14 @@ export default function App() {
         out.push({ amount: e.amount, title: ability!.name, player: attacker.owner });
       }
     });
+    // "Every time this unit deals damage with a melee attack, loot 1" (e.g. Egregious Pickpocket; the single-target,
+    // multi-step and area attacks loot it through getAttackerLootPassives instead)
+    if (outcome.dealtDamage && isMeleeAttackAbility(ability)) {
+      getUnitPassives(attacker).forEach((p) => {
+        const amount = p.trigger === 'self.dealsDamageWithMeleeAttack' ? lootOf(p.effects) : 0;
+        if (amount > 0 && takeOncePerTurnLoot(attacker, p)) out.push({ amount, title: p.name, player: attacker.owner });
+      });
+    }
     if (outcome.dealtDamage) {
       getSurroundingHexes(attackerHex).forEach((h) => {
         const ally = board[h];
@@ -17417,6 +18139,7 @@ export default function App() {
         setInitialFirstPlayer(ENDLESS_PLAYER);
         setActivePlayer(ENDLESS_PLAYER);
         setTurnCount(1);
+        setMatchTallies(null);
         // (the turns count from 1 again: the turn handoff's check that turns only go forward starts over with them)
         lastHandoffTurnRef.current = null;
         setBoardYaw(0);

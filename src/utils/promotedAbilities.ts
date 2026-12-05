@@ -178,6 +178,7 @@ export function buildProviderExecutable(
       ? useEff.asAP
       : getApSpent(parent)
     : undefined;
+  const effects = [...(promoted.effects || []), ...riders];
   return {
     ...promoted,
     ...(apSpentAs !== undefined ? { apSpentAs } : {}),
@@ -191,11 +192,17 @@ export function buildProviderExecutable(
     tags: Array.from(new Set(tags)),
     range,
     rangeText,
-    effects: [...(promoted.effects || []), ...riders],
+    effects,
     // The provider's own rules for the borrowed ability, from its useAbility: "treat it as though it were made from
     // behind" (e.g. Blink Strike), "may target an empty tile" (e.g. Echoing Incantation), "you may choose up to 2
     // additional targets ... 1 damage less per hit for each target beyond the first" (e.g. Anchor Smash)
     ...(useEff?.treatAsFromBehind ? { treatAsFromBehind: true } : {}),
+    // "...the attack hits again for 1 damage" / "If it targets the enemy unit that last took a turn, it hits again for 2
+    // damage" (e.g. Scatterbrain Strike, Focused Slam): the useAbility's extraHit { amount, if }, a further hit after
+    // all of the borrowed attack's own (see applyAttackerBonusPassives)
+    ...(useEff?.extraHit && typeof useEff.extraHit.amount === 'number'
+      ? { providerExtraHit: { ...useEff.extraHit, name: parent.name } }
+      : {}),
     ...(useEff?.allowEmptyTileTarget ? { allowEmptyTileTarget: true } : {}),
     ...(useEff?.addTargets && typeof useEff.addTargets.max === 'number'
       ? { addTargets: { max: useEff.addTargets.max, perExtraTarget: useEff.addDamage?.amount?.perExtraTarget ?? 0 } }
