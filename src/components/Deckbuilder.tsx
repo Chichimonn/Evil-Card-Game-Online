@@ -108,8 +108,15 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
   const [isClassBarOpen, setIsClassBarOpen] = useState(true);
   // How many filters are narrowing the catalog: a type chosen, and each class on (for the hide tab's warning)
   const filtersOn = (categoryFilter !== 'all' ? 1 : 0) + classFilter.length;
+  // One class at a time (choosing another turns the last one off), unless several are allowed
+  const [allowManyClasses, setAllowManyClasses] = useState(false);
   const toggleClass = (id: string) =>
-    setClassFilter((on) => (on.includes(id) ? on.filter((c) => c !== id) : [...on, id]));
+    setClassFilter((on) => (on.includes(id) ? on.filter((c) => c !== id) : allowManyClasses ? [...on, id] : [id]));
+  // (back to one at a time with several on: the last one chosen stays)
+  const toggleAllowManyClasses = () => {
+    if (allowManyClasses) setClassFilter((on) => on.slice(-1));
+    setAllowManyClasses(!allowManyClasses);
+  };
   // A short notice at the top (ok: blue with a tick; otherwise red, e.g. why a deck can't be saved)
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -179,7 +186,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
   }, [deckEntries]);
  
   // Catalog filtered cards sorted by class (read from card names)
-  // Every type with enough basic units (see getDeckClasses); the toggles are ordered in classOptions, Unclassed last
+  // Every type with enough basic units (see getDeckClasses); the toggles are ordered in classOptions, Unclassed then Fairy last
   const deckClasses = useMemo(() => getDeckClasses(cards), [cards]);
 
   // The deck's most played types (shown beside the counts of each kind), most first, then by name:
@@ -223,7 +230,9 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
       .sort((a, b) => b.basics - a.basics || b.upgrades - a.upgrades || a.label.localeCompare(b.label));
     const unclassedCount = deckable.filter((card) => cardMatchesClass(card, UNCLASSED, deckClasses)).length;
     if (unclassedCount > 0) options.push({ id: UNCLASSED, label: 'Unclassed', count: unclassedCount, basics: 0, upgrades: 0 });
-    return options;
+    // Fairies always last
+    const isFairy = (o: { id: string }) => o.id.toLowerCase() === 'fairy';
+    return [...options.filter((o) => !isFairy(o)), ...options.filter(isFairy)];
   }, [cards, deckClasses]);
 
   // The catalog, and how many cards the search alone hides from it (ones every other filter lets through)
@@ -954,7 +963,8 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
           </div>
  
           {/* Class toggles: every class, by name; on shows the cards of that class or that require it (any class on
-              counts), and with none on every card shows. The small tab under the middle of the row hides it. */}
+              counts), and with none on every card shows. One at a time, unless the switch under them allows several. The
+              small tab under the middle of the row hides it. */}
           {isClassBarOpen && (
           <div className="flex flex-col gap-3">
           {/* Category Filter Chips (No tokens), in the order the cards are listed */}
@@ -997,6 +1007,24 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                 );
               })}
             </div>
+            {/* (a switch on its own line, so it doesn't read as another class) */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={allowManyClasses}
+              onClick={toggleAllowManyClasses}
+              title={allowManyClasses ? 'Choose one class at a time' : 'Choose several classes at once'}
+              className="self-start flex items-center gap-2 text-[11px] text-stone-400 hover:text-stone-200 transition-colors cursor-pointer"
+            >
+              <span className={`relative w-7 h-4 rounded-full transition-colors ${allowManyClasses ? 'bg-sky-600' : 'bg-stone-700'}`}>
+                <span
+                  className={`absolute top-0.5 left-0.5 w-3 h-3 rounded-full bg-stone-100 transition-transform ${
+                    allowManyClasses ? 'translate-x-3' : ''
+                  }`}
+                />
+              </span>
+              Allow multiple selections
+            </button>
           </div>
           )}
           {/* The tab says in red when the catalog isn't showing every card: a search hiding cards (whether this box is open

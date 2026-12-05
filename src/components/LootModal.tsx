@@ -50,6 +50,12 @@ export const LootModal: React.FC<LootModalProps> = ({
 
   const targetCount = Math.min(count, hand.length);
 
+  // Where in the hand this loot's cards are. They were added to its end together, so it's their last run in the hand: by
+  // position, not by card, or other copies already in the hand would be marked as drawn too.
+  let drawnStart = hand.length - drawnCards.length;
+  while (drawnStart >= 0 && !drawnCards.every((dc, i) => hand[drawnStart + i].id === dc.id)) drawnStart--;
+  const isDrawnIndex = (idx: number) => drawnStart >= 0 && idx >= drawnStart && idx < drawnStart + drawnCards.length;
+
   const toggleCardIndex = (index: number) => {
     setSelectedIndices((prev) => {
       if (prev.includes(index)) {
@@ -118,7 +124,9 @@ export const LootModal: React.FC<LootModalProps> = ({
 
         {/* Card Selector Body with Preview Panel */}
         <div className="p-6 flex flex-col md:flex-row gap-5 max-h-[62vh] overflow-hidden">
-          <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-4">
+          {/* (the slider's room is always kept, and the padding holds a hovered card's growth: otherwise hovering could
+              bring the slider up, which shrank the cards, which took it away again, over and over) */}
+          <div className="flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] p-2 custom-scrollbar flex flex-col gap-4">
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-stone-300">
                 Selected for Bottom of Deck:{' '}
@@ -141,7 +149,7 @@ export const LootModal: React.FC<LootModalProps> = ({
               {hand.map((card, idx) => {
                 const isSelected = selectedIndices.includes(idx);
                 const orderLabel = getSelectionOrderLabel(idx);
-                const isJustDrawn = drawnCards.some((dc) => dc.id === card.id);
+                const isJustDrawn = isDrawnIndex(idx);
 
                 return (
                   <div
