@@ -999,6 +999,9 @@ export default function App() {
     sourceTitle: string;
     apCost?: number;
   } | null>(null);
+  // The universal Reinforce tile was clicked: the hand cards that can be reinforced, and the tiles they could go to,
+  // light up until a card is chosen and placed, or the player cancels (local screen only)
+  const [reinforcePicking, setReinforcePicking] = useState(false);
   type LootPendingState = {
     player: PlayerId;
     count: number;
@@ -3891,11 +3894,18 @@ export default function App() {
   // The hand cards that can be played now, during the pregame setup phase only (they swell gently, like the turn's
   // options on the big card): a basic unit with an empty back-row tile to go on, or a Promote, Fusion or Tribute unit
   // whose requirements are in play (by the same checks placing it makes, sealed tiles included). By index in the hand.
-  const setupPlayableHandIndexes: Set<number> = useMemo(() => {
+  // During play the same cards light up while the universal Reinforce action is choosing a card (reinforcePicking, and
+  // while the chosen card waits to be placed, so another can be switched to), and reinforcePreviewHexes are the tiles
+  // they could go to: an empty back-row tile (Basic, Tribute), a unit to promote, fusion materials.
+  const universalReinforceOn = gamePhase === 'playing' && (reinforcePicking || Boolean(abilityReinforcePending?.apCost));
+  const { setupPlayableHandIndexes, reinforcePreviewHexes } = useMemo(() => {
     const out = new Set<number>();
-    if (gamePhase !== 'setup' || shownHandPlayer !== activePlayer) return out;
-    if (localPlayer !== null && localPlayer !== activePlayer) return out;
-    if (lockedAssist || pendingAssistDeployment || abilityReinforcePending) return out;
+    const tiles = new Set<string>();
+    const none = { setupPlayableHandIndexes: out, reinforcePreviewHexes: [] as string[] };
+    if ((gamePhase !== 'setup' && !universalReinforceOn) || shownHandPlayer !== activePlayer) return none;
+    if (localPlayer !== null && localPlayer !== activePlayer) return none;
+    if (lockedAssist || pendingAssistDeployment || (abilityReinforcePending && !abilityReinforcePending.apCost)) return none;
+    if (gamePhase === 'setup' && abilityReinforcePending) return none;
     const isP1 = activePlayer === 'player1';
     const backRow = isP1 ? 1 : 6;
     const emptyBackRow = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
@@ -3913,25 +3923,33 @@ export default function App() {
       .map(([, u]) => u);
     shownHand.forEach((card, idx) => {
       const mode = card.reinforce?.mode;
-      let playable = false;
+      let cardTiles: string[] = [];
       if (mode === 'promote') {
-        playable = getValidPromoteTargets(card, unitsOnBoard, activePlayer).some((h) => !sealedReinforceHexes.has(h));
+        cardTiles = getValidPromoteTargets(card, unitsOnBoard, activePlayer).filter((h) => !sealedReinforceHexes.has(h));
       } else if (mode === 'fusion') {
         const f = checkFusionMaterials(card, unitsOnBoard, activePlayer);
-        playable = f.canFuse && f.materialHexes.some((h) => !sealedReinforceHexes.has(h));
+        cardTiles = f.canFuse ? f.materialHexes.filter((h) => !sealedReinforceHexes.has(h)) : [];
       } else if (mode === 'tribute') {
-        playable =
+        const ok =
           emptyBackRow.length > 0 &&
           friendlyBasics.length >= (card.reinforce?.count || 2) &&
           countUnmetTributeSlots(card, friendlyBasics) === 0;
+        cardTiles = ok ? emptyBackRow : [];
       } else {
         const isBasic = card.basic || mode === 'basic' || !card.reinforce;
-        playable = Boolean(isBasic) && emptyBackRow.length > 0;
+        cardTiles = isBasic ? emptyBackRow : [];
       }
-      if (playable) out.add(idx);
+      if (cardTiles.length > 0) {
+        out.add(idx);
+        cardTiles.forEach((h) => tiles.add(h));
+      }
     });
-    return out;
-  }, [gamePhase, shownHandPlayer, activePlayer, localPlayer, lockedAssist, pendingAssistDeployment, abilityReinforcePending, unitsOnBoard, sealedReinforceHexes, shownHand]);
+    // (the board shows the tiles only before a card is chosen; once one is, its own tiles are shown as usual)
+    return {
+      setupPlayableHandIndexes: out,
+      reinforcePreviewHexes: gamePhase === 'playing' && reinforcePicking && !abilityReinforcePending ? Array.from(tiles) : []
+    };
+  }, [gamePhase, universalReinforceOn, reinforcePicking, shownHandPlayer, activePlayer, localPlayer, lockedAssist, pendingAssistDeployment, abilityReinforcePending, unitsOnBoard, sealedReinforceHexes, shownHand]);
 
   // A pulsing hand card's swell keeps the timing it started with (in step with the turn banner), so re-rendering the
   // hand never makes it jump; each card is keyed by its place and id
@@ -4094,8 +4112,9 @@ export default function App() {
       if (block) showNotification(block);
       return;
     }
+    // (clicking the chosen card again puts it back: the hand and tiles light up again to choose another)
     if (abilityReinforcePending?.apCost && selectedHandIndex === handIdx) {
-      cancelUniversalReinforce();
+      backToReinforcePicking();
       return;
     }
     if (!canReinforceCardNow(card, activePlayer)) {
@@ -4110,6 +4129,7 @@ export default function App() {
     setFusionSelectedHexes([]);
     setTributeSacrificeHexes([]);
     setSelectedHandIndex(handIdx);
+    setReinforcePicking(true);
     setAbilityReinforcePending({
       card,
       unitHex: activeTurnUnitHex,
@@ -4120,16 +4140,51 @@ export default function App() {
     showNotification(`Reinforce (${UNIVERSAL_REINFORCE_COST} AP): ${reinforceHint(card)} for ${card.name}, or click Cancel.`);
   };
 
+  // The Reinforce tile: light up the hand cards that can be reinforced and the tiles they could go to, to choose one
+  const beginReinforcePicking = () => {
+    const block = getUniversalReinforceBlock(activeTurnUnit);
+    if (block) {
+      showNotification(block);
+      return;
+    }
+    setActiveAbility(null);
+    setMultiStageState(null);
+    setIsMovingMode(false);
+    setReinforcePicking(true);
+    showNotification(`Reinforce (${UNIVERSAL_REINFORCE_COST} AP): choose a highlighted card in your hand, then where it goes. Esc or right-click to cancel.`);
+  };
+  // Puts the chosen card back without leaving the Reinforce action (no AP spent)
+  const backToReinforcePicking = () => {
+    setAbilityReinforcePending(null);
+    setSelectedHandIndex(null);
+    setDraggedHandIndex(null);
+    setFusionSelectedHexes([]);
+    setTributeSacrificeHexes([]);
+    setReinforcePicking(true);
+    showNotification('Reinforce: choose a highlighted card in your hand.');
+  };
+
   // Backs out of the universal Reinforce action before the card is placed (no AP is spent)
   const cancelUniversalReinforce = () => {
     const pending = abilityReinforcePending;
-    finishAbilityReinforce([], false);
-    if (pending) showNotification(`Cancelled reinforcing ${pending.card.name} (no AP spent).`);
+    setReinforcePicking(false);
+    if (pending?.apCost) finishAbilityReinforce([], false);
+    showNotification(pending ? `Cancelled reinforcing ${pending.card.name} (no AP spent).` : 'Reinforce cancelled.');
   };
   // Choosing another action (Move, Draw, an ability, Assist) puts down a card picked up for the universal Reinforce
   const dropUniversalReinforce = () => {
+    setReinforcePicking(false);
     if (abilityReinforcePending?.apCost) finishAbilityReinforce([], false);
   };
+  // Leaving the Reinforce choice when it can't go on: another unit acting, the turn over, AP gone, or another action
+  // started some other way
+  useEffect(() => {
+    if (!reinforcePicking || abilityReinforcePending) return;
+    if (universalReinforceBlock || activeAbility || multiStageState || isMovingMode) setReinforcePicking(false);
+  }, [reinforcePicking, abilityReinforcePending, universalReinforceBlock, activeAbility, multiStageState, isMovingMode]);
+  useEffect(() => {
+    setReinforcePicking(false);
+  }, [activeTurnUnit?.instanceId, activePlayer, turnCount]);
 
   // ---- Tag-Team (3AP) ----
   // "Choose another friendly unit. That unit may immediately use up to 2AP worth of actions for free. If that unit has
@@ -4304,6 +4359,7 @@ export default function App() {
   const finishAbilityReinforce = (consumedHexes: string[] = [], placed = true) => {
     const pending = abilityReinforcePending;
     setAbilityReinforcePending(null);
+    setReinforcePicking(false);
     setSelectedHandIndex(null);
     setDraggedHandIndex(null);
     setFusionSelectedHexes([]);
@@ -8288,10 +8344,11 @@ export default function App() {
   // Putting a selected hand card back down without clicking anything on the board: Escape, or a right-click anywhere.
   // (not while a reinforce is something you're locked into, e.g. an ability's Reinforce or an Assist placement)
   useEffect(() => {
-    if (selectedHandIndex === null || (abilityReinforcePending && !abilityReinforcePending.apCost) || pendingAssistDeployment) return;
+    const choosingReinforceCard = reinforcePicking && !abilityReinforcePending;
+    if ((selectedHandIndex === null && !choosingReinforceCard) || (abilityReinforcePending && !abilityReinforcePending.apCost) || pendingAssistDeployment) return;
     const unselect = () => {
       // (the universal Reinforce action: cancelled, with no AP spent)
-      if (abilityReinforcePending?.apCost) {
+      if (abilityReinforcePending?.apCost || choosingReinforceCard) {
         cancelUniversalReinforce();
         return;
       }
@@ -8314,7 +8371,7 @@ export default function App() {
       window.removeEventListener('contextmenu', onContext);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedHandIndex, abilityReinforcePending, pendingAssistDeployment]);
+  }, [selectedHandIndex, abilityReinforcePending, pendingAssistDeployment, reinforcePicking]);
 
   const handleHexClick = (hexId: string) => {
     // A choice of a tile or unit on the board (e.g. Reassemble's tile, Spirits' Protection's tile): click it
@@ -8327,6 +8384,14 @@ export default function App() {
     if (attackKnockbackPrompt) {
       showNotification(`Choose whether ${attackKnockbackPrompt.abilityName} applies knockback first.`);
       return;
+    }
+    // The Reinforce action is choosing a card: a lit tile asks for the card first; any other tile leaves the action
+    if (reinforcePicking && !abilityReinforcePending) {
+      if (reinforcePreviewHexes.includes(hexId)) {
+        showNotification('Reinforce: choose a highlighted card in your hand first, then click where it goes.');
+        return;
+      }
+      setReinforcePicking(false);
     }
     // Waiting on the defending player's knockback immunity choice (the replayed attack click passes through)
     if (knockbackChoicePending && !knockbackDecisionRef.current) {
@@ -11113,7 +11178,8 @@ export default function App() {
               activeTurnUnitHex,
               activeAbility,
               { dealtDamage: totalDmgDealt > 0, killedEnemy: isDefeated && targetUnit.owner !== activeTurnUnit.owner },
-              unitsOnBoard
+              unitsOnBoard,
+              true
             );
           }
 
@@ -13568,7 +13634,7 @@ export default function App() {
         (ev) => ev.damagedUnitOwner && ev.damagedUnitOwner !== activeTurnUnit.owner && (ev.damageAmount ?? 1) > 0
       );
       const areaKilledEnemy = res.defeated.some((u) => u.owner !== activeTurnUnit.owner);
-      getAttackLoots(activeTurnUnit, casterHex, ability, { dealtDamage: areaDealtDamage, killedEnemy: areaKilledEnemy }, finalUnits).forEach(
+      getAttackLoots(activeTurnUnit, casterHex, ability, { dealtDamage: areaDealtDamage, killedEnemy: areaKilledEnemy }, finalUnits, true).forEach(
         (l) => triggerLoot(l.player, l.amount, l.title, activeTurnUnit.card.name)
       );
     }
@@ -18228,7 +18294,10 @@ export default function App() {
     attackerHex: string,
     ability: CardAbility | null | undefined,
     outcome: { dealtDamage: boolean; killedEnemy: boolean },
-    board: Record<string, BattlefieldUnit>
+    board: Record<string, BattlefieldUnit>,
+    // The caller already looted the attacker's own damage passives through getAttackerLootPassives (single-target and
+    // area attacks): don't loot Egregious Pickpocket a second time here
+    attackerPassivesLooted = false
   ): { amount: number; title: string; player: PlayerId }[] => {
     const out: { amount: number; title: string; player: PlayerId }[] = [];
     const lootOf = (effects: any[] | undefined) => {
@@ -18250,7 +18319,7 @@ export default function App() {
     });
     // "Every time this unit deals damage with a melee attack, loot 1" (e.g. Egregious Pickpocket; the single-target,
     // multi-step and area attacks loot it through getAttackerLootPassives instead)
-    if (outcome.dealtDamage && isMeleeAttackAbility(ability)) {
+    if (outcome.dealtDamage && !attackerPassivesLooted && isMeleeAttackAbility(ability)) {
       getUnitPassives(attacker).forEach((p) => {
         const amount = p.trigger === 'self.dealsDamageWithMeleeAttack' ? lootOf(p.effects) : 0;
         if (amount > 0 && takeOncePerTurnLoot(attacker, p)) out.push({ amount, title: p.name, player: attacker.owner });
@@ -18980,7 +19049,7 @@ export default function App() {
       onClick: handleUniversalDraw
     });
     // Reinforce: choosing a card in hand starts it; paid once the card is placed (while one is under way, Cancel)
-    const reinforcing = Boolean(abilityReinforcePending?.apCost);
+    const reinforcing = Boolean(abilityReinforcePending?.apCost) || (reinforcePicking && !abilityReinforcePending);
     const reinforceBlock = reinforcing ? null : universalReinforceBlock;
     const canReinforceAny = activeHand.some((c) => canReinforceCardNow(c, activePlayer));
     out.push({
@@ -18988,14 +19057,16 @@ export default function App() {
       name: 'Reinforce',
       cost: `${UNIVERSAL_REINFORCE_COST} AP`,
       text: reinforcing
-        ? `Reinforcing ${abilityReinforcePending!.card.name}: ${reinforceHint(abilityReinforcePending!.card)}. Click to cancel.`
+        ? abilityReinforcePending
+          ? `Reinforcing ${abilityReinforcePending.card.name}: ${reinforceHint(abilityReinforcePending.card)}. Click to cancel.`
+          : 'Choose a highlighted card in your hand, then where it goes. Click to cancel.'
         : 'Choose a card in your hand and reinforce it into play, applying all applicable reinforce rules. Use only once per turn, and only if another friendly unit has not used this action this turn.',
       usable: !locked && (reinforcing || (!reinforceBlock && canReinforceAny)),
       active: reinforcing,
       why: reinforceBlock || (activeHand.length === 0 ? 'your hand is empty' : 'no card in your hand can be reinforced now'),
       onClick: () => {
         if (reinforcing) cancelUniversalReinforce();
-        else showNotification(`Reinforce (${UNIVERSAL_REINFORCE_COST} AP): click a card in your hand, then where it goes.`);
+        else beginReinforcePicking();
       }
     });
     // Tag-Team (while one is under way, its banner and Done are in the player's turn panel)
@@ -19915,6 +19986,19 @@ export default function App() {
           )}
         </div>
       )}
+      {gamePhase === 'playing' && reinforcePicking && !abilityReinforcePending && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 px-4 py-2 rounded-xl bg-stone-900/95 border-2 border-emerald-400/90 shadow-xl text-xs sm:text-sm text-stone-200 font-sans">
+          <span>
+            <span className="font-bold text-amber-300">Reinforce ({UNIVERSAL_REINFORCE_COST} AP)</span>: choose a highlighted card in your hand, then where it goes
+          </span>
+          <button
+            onClick={cancelUniversalReinforce}
+            className="px-3 py-1 rounded-lg font-bold text-xs uppercase tracking-wide bg-stone-700 hover:bg-stone-600 text-stone-100 cursor-pointer transition-colors"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
       {abilityReinforcePending && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 px-4 py-2 rounded-xl bg-stone-900/95 border-2 border-amber-400/90 shadow-xl text-xs sm:text-sm text-stone-200 font-sans">
           {abilityReinforcePending.apCost ? (
@@ -20373,6 +20457,7 @@ export default function App() {
                     selectedHandCard={selectedHandIndex !== null ? activeHand[selectedHandIndex] : null}
                     activePlayer={activePlayer}
                     validPromoteHexes={validPromoteHexes}
+                    reinforcePreviewHexes={reinforcePreviewHexes}
                     validFusionHexes={validFusionHexes}
                     fusionSelectedHexes={fusionSelectedHexes}
                     validTributeHexes={validTributeHexes}
@@ -20559,7 +20644,9 @@ export default function App() {
                   // (online, while waiting, this is this screen's own hand: clicks on it are blocked until its turn)
                   const isSelectedForDeploy = selectedHandIndex === idx && shownHandPlayer === activePlayer;
                   // (setup phase: playable now, so it swells gently; not once picked up)
+                  // (and during play, while the Reinforce action is choosing a card: the ones it can reinforce)
                   const isSetupPlayable = setupPlayableHandIndexes.has(idx) && !isSelectedForDeploy;
+                  const isReinforceUnplayable = universalReinforceOn && !setupPlayableHandIndexes.has(idx) && !isSelectedForDeploy;
 
                   return (
                     <div
@@ -20643,8 +20730,12 @@ export default function App() {
                         // (dimmed when clicking it can't start a Reinforce: no unit taking the turn, too little AP, ...)
                         (abilityReinforcePending ? !isSelectedForDeploy && !abilityReinforcePending.apCost : gamePhase === 'playing' && (shownHandPlayer !== activePlayer || Boolean(universalReinforceBlock)))
                           ? 'opacity-40 grayscale-30 border-stone-800 cursor-not-allowed'
+                          : isReinforceUnplayable
+                          ? 'opacity-40 grayscale-30 border-stone-800 cursor-not-allowed'
                           : isSelectedForDeploy
                           ? '-translate-y-8 scale-110 z-40 border-sky-400 ring-4 ring-sky-400/50 shadow-sky-500/30 shadow-2xl'
+                          : universalReinforceOn && isSetupPlayable
+                          ? 'hover:-translate-y-6 hover:scale-105 hover:z-30 border-emerald-400 ring-2 ring-emerald-400/60 z-10'
                           : 'hover:-translate-y-6 hover:scale-105 hover:z-30 border-stone-800 hover:border-sky-400 z-10'
                       }`}
                       style={{

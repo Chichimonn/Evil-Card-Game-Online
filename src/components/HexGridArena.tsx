@@ -23,6 +23,8 @@ interface HexGridArenaProps {
   abilityRangeHexes?: string[];
   isStraightLineAbility?: boolean;
   validPromoteHexes?: string[];
+  // While the Reinforce action is choosing a card: every tile a card in hand could go to (lit, pulsing)
+  reinforcePreviewHexes?: string[];
   validFusionHexes?: string[];
   fusionSelectedHexes?: string[];
   validTributeHexes?: string[];
@@ -63,6 +65,7 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
   abilityRangeHexes = [],
   isStraightLineAbility = false,
   validPromoteHexes = [],
+  reinforcePreviewHexes = [],
   validFusionHexes = [],
   fusionSelectedHexes = [],
   validTributeHexes = [],
@@ -329,6 +332,7 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
             // A unit off the board comes back down here (e.g. Bounce Up High): a red warning tile
             const isAirborneDrop = Boolean(airborneTiles[cell.id]);
             const isPromoteTarget = !activeTurnUnitHex && validPromoteHexes.includes(cell.id);
+            const isReinforcePreview = reinforcePreviewHexes.includes(cell.id);
             const isFusionTarget = !activeTurnUnitHex && validFusionHexes.includes(cell.id);
             const isFusionSelected = !activeTurnUnitHex && fusionSelectedHexes.includes(cell.id);
             const isTributeTarget = !activeTurnUnitHex && validTributeHexes.includes(cell.id);
@@ -374,10 +378,10 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
             let strokeWidth = 1.25;
 
             // Distinguish Player Back Rows with subtle color outlines
-            if (cell.isRow1 && !isAttackTarget && !isMoveTarget && !isDeployTarget && !isPromoteTarget && !isFusionTarget && !isTributeTarget && !isAbilityRange && !isReinforceTile && !isAssistDeploy) {
+            if (cell.isRow1 && !isAttackTarget && !isMoveTarget && !isDeployTarget && !isPromoteTarget && !isFusionTarget && !isTributeTarget && !isAbilityRange && !isReinforceTile && !isAssistDeploy && !isReinforcePreview) {
               strokeColor = '#0284c7'; // Player 1 Row 1 cyan outline
               strokeWidth = 1.8;
-            } else if (cell.isRow6 && !isAttackTarget && !isMoveTarget && !isDeployTarget && !isPromoteTarget && !isFusionTarget && !isTributeTarget && !isAbilityRange && !isReinforceTile && !isAssistDeploy) {
+            } else if (cell.isRow6 && !isAttackTarget && !isMoveTarget && !isDeployTarget && !isPromoteTarget && !isFusionTarget && !isTributeTarget && !isAbilityRange && !isReinforceTile && !isAssistDeploy && !isReinforcePreview) {
               strokeColor = '#e11d48'; // Player 2 Row 6 crimson outline
               strokeWidth = 1.8;
             }
@@ -385,6 +389,9 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
             if (isMoveOption) {
               strokeColor = '#10b981'; // Green: a tile the unit can be moved or placed on
               strokeWidth = 4.5;
+            } else if (isReinforcePreview) {
+              strokeColor = '#10b981'; // Green: a card in hand could be reinforced here
+              strokeWidth = 4;
             } else if (isMomentumCharge) {
               strokeColor = '#f59e0b'; // Vibrant amber for Momentum Charge tile
               strokeWidth = 4.5;
@@ -453,7 +460,7 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
                   strokeWidth={strokeWidth}
                   strokeLinejoin="round"
                   className={`transition-colors duration-200 ${
-                    isMoveOption
+                    isMoveOption || isReinforcePreview
                       ? 'fill-emerald-950/80 brightness-140 animate-pulse'
                       : isMomentumCharge
                       ? 'fill-amber-950/90 brightness-150 animate-pulse'
