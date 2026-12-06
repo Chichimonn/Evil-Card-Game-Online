@@ -560,7 +560,7 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Powder Charge",
           "tagNote": "Tile Target",
           "cost": 2,
-          "range": [1, 2],
+          "range": [2, 2],
           "target": "tile",
           "text": "Deals 7 damage to units on the target tile and 3 damage to each unit surrounding it.",
           "effects": [
@@ -2352,8 +2352,8 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "swashbuckle_plunderer", "set": "Realms of Man",
-      "name": "Swashbuckle Plunderer",
+      "id": "ocean_plunderer", "set": "Realms of Man",
+      "name": "Ocean Plunderer",
       "type": "unit",
       "basic": true,
       "reinforce": {
@@ -2361,7 +2361,7 @@ export const initialCardsData: CardsDataSchema = {
       },
       "hp": 16,
       "ap": 2,
-      "art": "art/swashbuckle_plunderer.png",
+      "art": "art/ocean_plunderer.png",
       "passives": [
         {
           "id": "spoils",
@@ -2402,7 +2402,7 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Flintlock Repeater",
           "cost": 2,
           "range": [1, 2],
-          "rangeText": "2",
+          "rangeText": "1-2",
           "target": "unit",
           "text": "Deals 5 damage. Hits three times. Armour blocks this attack without depleting (damage in excess of the armour is still dealt).",
           "effects": [
@@ -2459,7 +2459,7 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Axe Toss",
           "cost": 1,
           "range": [1, 2],
-          "rangeText": "2",
+          "rangeText": "1-2",
           "target": "unit",
           "text": "Deals 4 damage.",
           "effects": [
@@ -3677,7 +3677,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "target": "emptyTile",
           "range": [1, 2],
-          "rangeText": "2"
+          "rangeText": "1-2"
         }
       ]
     },
@@ -3849,7 +3849,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "target": "unit",
           "range": [1, 2],
-          "rangeText": "2"
+          "rangeText": "1-2"
         }
       ]
     },
@@ -4348,10 +4348,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null,
           "target": "emptyTile",
-          "range": [
-            1,
-            2
-          ],
+          "range": [2, 2],
           "rangeText": "2"
         }
       ]
@@ -4605,7 +4602,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "target": "unit",
           "range": [1, 2],
-          "rangeText": "2"
+          "rangeText": "1-2"
         },
         {
           "id": "swooping_pounce",
@@ -5545,7 +5542,7 @@ export const initialCardsData: CardsDataSchema = {
             1,
             2
           ],
-          "rangeText": "2"
+          "rangeText": "1-2"
         }
       ]
     },
@@ -5604,7 +5601,7 @@ export const initialCardsData: CardsDataSchema = {
             }
           ],
           "target": "unit",
-          "range": [1, 2],
+          "range": [2, 2],
           "rangeText": "2"
         },
         {
@@ -6314,7 +6311,7 @@ export const initialCardsData: CardsDataSchema = {
           "target": "tile",
           "targetText": "tile target",
           "range": [1, 2],
-          "rangeText": "2"
+          "rangeText": "1-2"
         }
       ]
     },
@@ -6380,14 +6377,14 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "script": null,
           "range": [1, 2],
-          "rangeText": "2"
+          "rangeText": "1-2"
         },
         {
           "id": "human_cannonball",
           "name": "Human Cannonball",
           "tagNote": "Tile Target",
           "cost": 2,
-          "text": "Deals 8 damage to units on the target tile and 4 damage to units on all surrounding tiles. This unit gains 3 armour, but it cannot move until the end of your opponent's next turn.",
+          "text": "Deals 8 damage to units on the target tile and 4 damage to units on all surrounding tiles. Then, place this unit on the target tile if it is empty. This unit gains 3 armour, but it cannot move until the end of your opponent's next turn.",
           "effects": [
             {
               "type": "damage",
@@ -6400,6 +6397,12 @@ export const initialCardsData: CardsDataSchema = {
               "amount": 4,
               "hits": 1,
               "area": "surroundingTargetTile"
+            },
+            {
+              "type": "place",
+              "target": "self",
+              "tile": "targetIfEmpty",
+              "timing": "afterDamage"
             },
             {
               "type": "armour",
@@ -6419,7 +6422,7 @@ export const initialCardsData: CardsDataSchema = {
           "target": "tile",
           "targetText": "targets tile",
           "range": [1, 2],
-          "rangeText": "2"
+          "rangeText": "1-2"
         }
       ]
     },
@@ -8896,11 +8899,8 @@ export const initialCardsData: CardsDataSchema = {
           "tags": [
             "inspiring"
           ],
-          "range": [
-            1,
-            2
-          ],
-          "rangeText": "2",
+          "range": [1, 2],
+          "rangeText": "1-2",
           "target": "emptyTile",
           "targetText": "empty tile target",
           "limits": {
@@ -10722,10 +10722,7 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Arcing Breath",
           "cost": 1,
           "text": "Deals 4 damage. If the target took the last turn, your opponent cannot choose it to take their next turn unless it is their last non-token unit.",
-          "range": [
-            1,
-            2
-          ],
+          "range": [2, 2],
           "rangeText": "2",
           "target": "unit",
           "effects": [
@@ -11556,11 +11553,8 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Biting Gale",
           "cost": 2,
           "text": "Deals 6 damage. If the target takes the next turn, it starts the turn with 1 less AP.",
-          "range": [
-            1,
-            3
-          ],
-          "rangeText": "3",
+          "range": [1, 3],
+          "rangeText": "1-3",
           "target": "unit",
           "effects": [
             {
@@ -11960,11 +11954,8 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Solar Reach",
           "cost": 2,
           "text": "Deals 8 damage. Armour up to 4.",
-          "range": [
-            1,
-            2
-          ],
-          "rangeText": "2",
+          "range": [1, 2],
+          "rangeText": "1-2",
           "target": "unit",
           "effects": [
             {
@@ -12073,11 +12064,8 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Tornado Sphere",
           "cost": 3,
           "text": "Your opponent cannot choose the target to take their next turn unless it is their last non-token unit.",
-          "range": [
-            1,
-            2
-          ],
-          "rangeText": "2",
+          "range": [1, 2],
+          "rangeText": "1-2",
           "target": "unit",
           "effects": [
             {
@@ -12136,10 +12124,7 @@ export const initialCardsData: CardsDataSchema = {
           "tagNote": "Tile Target",
           "cost": 1,
           "text": "Deals 4 damage to all units on or surrounding the target tile.",
-          "range": [
-            1,
-            2
-          ],
+          "range": [2, 2],
           "rangeText": "2",
           "target": "tile",
           "targetText": "targets tile",
@@ -12524,10 +12509,7 @@ export const initialCardsData: CardsDataSchema = {
           "tagNote": "Tile Target",
           "cost": 2,
           "text": "Deals 5 damage to all units on or surrounding the target tile. Then, armour up to 3.",
-          "range": [
-            1,
-            2
-          ],
+          "range": [2, 2],
           "rangeText": "2",
           "target": "tile",
           "targetText": "targets tile",
@@ -13558,11 +13540,8 @@ export const initialCardsData: CardsDataSchema = {
           "tagNote": "Targets Empty Tile Behind an Enemy Unit",
           "cost": 1,
           "text": "Place this unit on the target tile. Use only as the second action in a turn.",
-          "range": [
-            1,
-            9
-          ],
-          "rangeText": "9",
+          "range": [1, 9],
+          "rangeText": "1-9",
           "target": "unit",
           "targetText": "targets empty tile behind an enemy unit",
           "effects": [
@@ -15378,11 +15357,8 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Stage Hook",
           "cost": 1,
           "text": "Move the target unit 1 tile closer to this one if able.",
-          "range": [
-            1,
-            2
-          ],
-          "rangeText": "2",
+          "range": [1, 2],
+          "rangeText": "1-2",
           "target": "unit",
           "effects": [
             {
@@ -17972,9 +17948,9 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "sloshing_ooze",
+      "id": "ocean_wave_ooze",
       "set": "Bridging the Gap",
-      "name": "Sloshing Ooze",
+      "name": "Ocean Wave Ooze",
       "type": "unit",
       "basic": true,
       "reinforce": {
@@ -17982,7 +17958,7 @@ export const initialCardsData: CardsDataSchema = {
       },
       "hp": 18,
       "ap": 2,
-      "art": "art/sloshing_ooze.png",
+      "art": "art/ocean_wave_ooze.png",
       "passives": [
         {
           "id": "sloshing_step",
@@ -18116,10 +18092,7 @@ export const initialCardsData: CardsDataSchema = {
           "id": "deadly_arc",
           "name": "Deadly Arc",
           "cost": 2,
-          "range": [
-            1,
-            2
-          ],
+          "range": [2, 2],
           "target": "unit",
           "text": "Deals 10 damage. If the target took the last turn, your opponent cannot choose it to take their next turn unless it is their last non-token unit (they must choose a different non-token unit if able).",
           "effects": [
@@ -18848,7 +18821,7 @@ export const initialCardsData: CardsDataSchema = {
             1,
             2
           ],
-          "rangeText": "2",
+          "rangeText": "1-2",
           "target": "tile",
           "targetText": "targets tile"
         }
@@ -21955,7 +21928,7 @@ export const initialCardsData: CardsDataSchema = {
             1,
             2
           ],
-          "rangeText": "2",
+          "rangeText": "1-2",
           "target": "tile",
           "targetText": "up to 3 tile targets, straight lines",
           "targetCount": {
@@ -24074,7 +24047,9 @@ export const RENAMED_CARD_IDS: Record<string, string> = {
   ironclad_peacekeeper: 'hardened_peacekeeper', // Ironclad Peacekeeper became Hardened Peacekeeper
   grandfather_mystic: 'grandfather_oracle', // Grandfather Mystic became Grandfather Oracle
   bosun_plunderer: 'knight_of_the_open_book', // Bosun Plunderer became Knight of the Open Book (Parallel Challengers)
-  warden_of_the_gate: 'keeper_of_the_gate' // Warden of the Gate became Keeper of the Gate
+  warden_of_the_gate: 'keeper_of_the_gate', // Warden of the Gate became Keeper of the Gate
+  swashbuckle_plunderer: 'ocean_plunderer', // Swashbuckle Plunderer became Ocean Plunderer
+  sloshing_ooze: 'ocean_wave_ooze' // Sloshing Ooze became Ocean Wave Ooze
 };
 
 export const resolveCardId = (id: string): string => RENAMED_CARD_IDS[id] || id;

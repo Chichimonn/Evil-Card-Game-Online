@@ -41,7 +41,7 @@ export const TYPE_LINES: Record<string, string> = {
   "poisonblade_assassin": "Basic Unit.", // Poisonblade Assassin
   "blood_sage": "Basic Unit.", // Blood Sage
   "fateweaver_sage": "Basic Unit.", // Fateweaver Sage
-  "swashbuckle_plunderer": "Basic Unit.", // Swashbuckle Plunderer
+  "ocean_plunderer": "Basic Unit.", // Ocean Plunderer
   "twinaxe_plunderer": "Basic Unit.", // Twinaxe Plunderer
   "daring_cavalier": "Promote a Knight.", // Daring Cavalier
   "orders_chosen": "Promote a Knight.", // Order's Chosen
@@ -241,7 +241,7 @@ export const TYPE_LINES: Record<string, string> = {
   "nimbus_lancer": "Basic Unit.", // Nimbus Lancer
   "shield_lancer": "Basic Unit.", // Shield Lancer
   "phalanx_lancer": "Basic Unit.", // Phalanx Lancer
-  "sloshing_ooze": "Basic Unit.", // Sloshing Ooze
+  "ocean_wave_ooze": "Basic Unit.", // Ocean Wave Ooze
   "lightning_mage": "Basic Unit.", // Lightning Mage
   "solar_plunderer": "Basic Unit.", // Solar Plunderer
   "lunar_vigilante": "Basic Unit.", // Lunar Vigilante

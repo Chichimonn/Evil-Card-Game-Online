@@ -460,7 +460,25 @@ export default function App() {
   const [hoveredCard, setHoveredCard] = useState<CardItem | null>(null);
   // The board unit being hovered, with its owner (an enemy's preview is outlined in red)
   // (onlyAbilityId: a unit off the board, shown with only the ability it's doing not greyed out, e.g. Bounce Up High)
-  const [hoveredBoardUnit, setHoveredBoardUnit] = useState<{ card: CardItem; owner: PlayerId; onlyAbilityId?: string } | null>(null);
+  // The enemy unit shown on the big card while another unit takes the turn (see focusPeek). It stays a moment after the
+  // cursor leaves it, and for as long as the cursor is on the card, so the card's abilities can be hovered for their range.
+  const [peekUnit, setPeekUnit] = useState<{ card: CardItem; owner: PlayerId; onlyAbilityId?: string; hex?: string } | null>(null);
+  const peekClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const peekHeldRef = useRef(false);
+  const [peekHoveredAbility, setPeekHoveredAbility] = useState<CardAbility | null>(null);
+  const cancelPeekClear = () => {
+    if (peekClearTimerRef.current) clearTimeout(peekClearTimerRef.current);
+    peekClearTimerRef.current = null;
+  };
+  const clearPeekSoon = () => {
+    cancelPeekClear();
+    peekClearTimerRef.current = setTimeout(() => {
+      peekClearTimerRef.current = null;
+      if (peekHeldRef.current) return;
+      setPeekUnit(null);
+      setPeekHoveredAbility(null);
+    }, 600);
+  };
   const hoveredStandeeCard = hoveredCard;
   const setHoveredStandeeCard = setHoveredCard;
   // The other way round: hovering a full card (in the hand or the gallery) shows its standee in the preview area
@@ -2577,8 +2595,8 @@ export default function App() {
     : focusCard;
   // While a unit is taking the turn, an enemy unit hovered on the board shows on the big card for as long as it's
   // hovered (a preview only: no actions); the turn unit comes back as soon as the cursor moves off it
-  const focusPeek =
-    activeTurnUnit && hoveredBoardUnit && hoveredBoardUnit.owner !== activeTurnUnit.owner ? hoveredBoardUnit : null;
+  // (it stays up a moment after the cursor leaves the unit, and while the cursor is on the card: see peekUnit)
+  const focusPeek = activeTurnUnit && peekUnit && peekUnit.owner !== activeTurnUnit.owner ? peekUnit : null;
   // (a new player's turn starts with nothing in focus: in hot seat, the last player's hand card isn't left showing)
   useEffect(() => {
     setFocusCard(null);
@@ -3433,12 +3451,12 @@ export default function App() {
       tiles.delete(sourceHex);
       return [...tiles];
     }
-    // Reckless Leap: show a line of 2 tiles in each straight line direction
-    if (getStraightLeapDistance(ability) !== null) {
-      const lines = getAllStraightLinesFromHex(sourceHex);
-      const leap: any = ((ability.effects || []) as any[]).find((e: any) => e.type === 'move');
-      const leapTiles: number = typeof leap?.distance === 'number' ? leap.distance : leap?.distance?.max ?? 1;
-      return lines.map((line) => line.slice(0, leapTiles)).flat();
+    // Reckless Leap: the tile exactly N away in each straight line direction ("Move this unit 2 tiles")
+    const leapRangeTiles = getStraightLeapDistance(ability);
+    if (leapRangeTiles !== null) {
+      return getAllStraightLinesFromHex(sourceHex)
+        .filter((line) => line.length >= leapRangeTiles)
+        .map((line) => line[leapRangeTiles - 1]);
     }
 
     // Straight-line abilities show range indicators in the 6 straight lines of hexes in each direction
@@ -3591,17 +3609,25 @@ export default function App() {
   // The menu can go away under the mouse (e.g. the turn ends), so a new acting unit starts with no preview
   useEffect(() => {
     setHoveredActionAbility(null);
+    // (the card can go away under the cursor too, with no mouse-leave to let it go)
+    peekHeldRef.current = false;
+    setPeekUnit(null);
+    setPeekHoveredAbility(null);
   }, [activeTurnUnitHex]);
+  // (an ability hovered on an enemy unit's card, while it's shown during another unit's turn: its range around that unit)
+  const peekRangeHex = focusPeek && peekHoveredAbility ? focusPeek.hex : undefined;
+  const previewAbility = peekRangeHex ? peekHoveredAbility : hoveredActionAbility;
+  const previewFromHex = peekRangeHex || activeTurnUnitHex;
   const previewRangeHexes = useMemo(() => {
-    if (activeAbility || !hoveredActionAbility || !activeTurnUnitHex) return [];
+    if (activeAbility || !previewAbility || !previewFromHex) return [];
     const hasRange =
-      (Array.isArray(hoveredActionAbility.range) && hoveredActionAbility.range.length > 0) ||
-      isStraightLineAbility(hoveredActionAbility) ||
-      isChargeFlightAbility(hoveredActionAbility) ||
-      Boolean(getPathSpec(hoveredActionAbility));
+      (Array.isArray(previewAbility.range) && previewAbility.range.length > 0) ||
+      isStraightLineAbility(previewAbility) ||
+      isChargeFlightAbility(previewAbility) ||
+      Boolean(getPathSpec(previewAbility));
     if (!hasRange) return [];
-    return getAbilityRangeHexesFrom(hoveredActionAbility, activeTurnUnitHex, unitsOnBoard[activeTurnUnitHex] || null);
-  }, [activeAbility, hoveredActionAbility, activeTurnUnitHex, unitsOnBoard]);
+    return getAbilityRangeHexesFrom(previewAbility, previewFromHex, unitsOnBoard[previewFromHex] || null);
+  }, [activeAbility, previewAbility, previewFromHex, unitsOnBoard]);
 
   // The tiles an ability could be aimed at from sourceHex, given its range tiles (before the "can't be targeted" checks:
   // see filterTargetableHexes). Asked of the ability in use (rawValidAttackHexes) and of abilities not yet chosen (which
@@ -3621,20 +3647,14 @@ export default function App() {
       activeAbility.tags?.includes('react') ||
       Boolean((activeAbility as any).isReactEffect);
 
-    // Reckless Leap: empty tiles within a line of 2 tiles in each straight line direction
-    if (getStraightLeapDistance(activeAbility) !== null) {
-      const lines = getAllStraightLinesFromHex(sourceHex);
-      const legalHexes: string[] = [];
-      lines.forEach((line) => {
-        const leapEff: any = ((activeAbility.effects || []) as any[]).find((e: any) => e.type === 'move');
-        const twoTiles = line.slice(0, typeof leapEff?.distance === 'number' ? leapEff.distance : leapEff?.distance?.max ?? 1);
-        twoTiles.forEach((hexId) => {
-          if (!unitsOnBoard[hexId]) {
-            legalHexes.push(hexId);
-          }
-        });
-      });
-      return legalHexes;
+    // Reckless Leap: the tile exactly N away in each straight line direction, when it's empty (it leaps over what's
+    // between)
+    const leapTiles = getStraightLeapDistance(activeAbility);
+    if (leapTiles !== null) {
+      return getAllStraightLinesFromHex(sourceHex)
+        .filter((line) => line.length >= leapTiles)
+        .map((line) => line[leapTiles - 1])
+        .filter((hexId) => !unitsOnBoard[hexId]);
     }
 
     // 1. Straight-line abilities: First unit on each of the 6 lines (or empty hexes if allowEmpty)
@@ -6723,6 +6743,15 @@ export default function App() {
     showNotification('Targeting completed.');
   };
 
+  // (a straight path clicked complete is used in the next render, once its path is set: see the path click)
+  const autoFinishPathRef = useRef(false);
+  useEffect(() => {
+    if (!autoFinishPathRef.current) return;
+    autoFinishPathRef.current = false;
+    if (multiStageState && getPathSpec(multiStageState.ability)) handleFinishMultiStage();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [multiStageState]);
+
   const handleCancelMultiStage = () => {
     // A reflected attack's free use (e.g. Reflective Beam after destroying an Illusory Wall): skipping it still uses the
     // ability and spends its AP
@@ -7290,6 +7319,15 @@ export default function App() {
       const newPath = extendPath(multiStageState.casterHex, multiStageState.targets, hexId, pathSpecForStep);
       const nextState: MultiStageState = { ...multiStageState, stage: newPath.length + 1, targets: newPath };
       setMultiStageState(nextState);
+      // A straight line is used as soon as it's clicked (no Confirm: the click is the choice of direction and length)
+      if (
+        pathSpecForStep.straight &&
+        !pathSpecForStep.loop &&
+        validatePath(multiStageState.casterHex, newPath, pathSpecForStep).valid
+      ) {
+        autoFinishPathRef.current = true;
+        return;
+      }
       const nextInfo = getMultiStageTargetInfo(nextState, unitsOnBoard, activePlayer);
       showNotification(nextInfo.promptMessage);
       return;
@@ -8537,7 +8575,7 @@ export default function App() {
         return;
       }
       if (getStraightLeapDistance(activeAbility) !== null) {
-        showNotification(`You must click a highlighted empty tile within ${getStraightLeapDistance(activeAbility)} tiles in a straight line for ${activeAbility.name}.`);
+        showNotification(`You must click a highlighted empty tile exactly ${getStraightLeapDistance(activeAbility)} tiles away in a straight line for ${activeAbility.name}.`);
       } else if (isStraightLineAbility(activeAbility)) {
         showNotification(
           activeAbility.effects?.some((e) => e.type === 'damage' && (e as any).area === 'allUnitsInLine')
@@ -9292,19 +9330,18 @@ export default function App() {
         }
 
         const allLines = getAllStraightLinesFromHex(activeTurnUnitHex);
+        // (exactly N tiles: the line to the tile N away)
+        const leapDistance = getStraightLeapDistance(activeAbility)!;
         let connectingPath: string[] = [];
         for (const line of allLines) {
-          const leapEff: any = ((activeAbility.effects || []) as any[]).find((e: any) => e.type === 'move');
-        const twoTiles = line.slice(0, typeof leapEff?.distance === 'number' ? leapEff.distance : leapEff?.distance?.max ?? 1);
-          const idx = twoTiles.indexOf(hexId);
-          if (idx !== -1) {
-            connectingPath = twoTiles.slice(0, idx + 1);
+          if (line.length >= leapDistance && line[leapDistance - 1] === hexId) {
+            connectingPath = line.slice(0, leapDistance);
             break;
           }
         }
 
         if (connectingPath.length === 0) {
-          showNotification(`${activeAbility.name} can only move up to ${getStraightLeapDistance(activeAbility)} tiles in a straight line direction.`);
+          showNotification(`${activeAbility.name} moves exactly ${leapDistance} tiles in a straight line direction.`);
           return;
         }
 
@@ -13582,6 +13619,19 @@ export default function App() {
       ).board;
       ids.forEach((id) => (finalUnits = applyKnockbackRiders(finalUnits, activeTurnUnit, id)));
     }
+    // "Then, place this unit on the target tile if it is empty" (e.g. Human Cannonball): after the damage, so a unit
+    // killed there makes room. { type: 'place', target: 'self', tile: 'targetIfEmpty', timing: 'afterDamage' }
+    const placeAfter = (ability.effects || []).some(
+      (e: any) => e.type === 'place' && e.target === 'self' && e.tile === 'targetIfEmpty' && e.timing === 'afterDamage'
+    );
+    if (placeAfter && targetHex !== casterHex && finalUnits[casterHex] && !finalUnits[targetHex]) {
+      const placed = finalUnits[casterHex];
+      finalUnits = { ...finalUnits };
+      delete finalUnits[casterHex];
+      finalUnits[targetHex] = { ...placed, hexId: targetHex };
+      moveNote = `${moveNote} Placed on ${targetHex}.`;
+      casterHex = targetHex;
+    }
     const caster = finalUnits[casterHex];
     // Passives that armour this unit whenever it attacks (e.g. Steal Plate): "the target" is the unit on the target tile
     const areaOnAttackArmour = getOnAttackSelfArmour(activeTurnUnit, (board[targetHex]?.armour || 0) > 0);
@@ -13816,6 +13866,28 @@ export default function App() {
     if (activeTurnUnit.currentAp < cost) {
       showNotification(`Not enough AP to use ${ability.name} (Requires ${cost} AP, has ${activeTurnUnit.currentAp} AP).`);
       return;
+    }
+    // Choosing a different ability while one is selected cancels that one first (it hasn't been paid for, and nothing of
+    // it has happened yet), so there's no need to click Cancel. One already paid for (a free use its provider paid for)
+    // isn't given up this way: its AP would be lost.
+    if (
+      !freeUse &&
+      activeAbility &&
+      activeAbility.id !== ability.id &&
+      activeAbility.baseAbilityId !== ability.id &&
+      activeAbility.parentAbilityId !== ability.id
+    ) {
+      if (activeAbility.prepaidByParent || activeAbility.inProviderChain) {
+        showNotification(`Finish targeting ${activeAbility.name} or click Cancel first (its AP was already spent).`);
+        return;
+      }
+      if (multiStageState && multiStageState.stage > 1) {
+        showNotification(`Finish ${multiStageState.ability.name} first.`);
+        return;
+      }
+      setActiveAbility(null);
+      setMultiStageState(null);
+      abilityRunRef.current = null;
     }
     // Choosing an ability leaves move mode (e.g. turned back on by itself after a move, see moveRunRef): otherwise it
     // would come back once the ability is used, instead of the ability being selected again (see abilityRunRef)
@@ -20466,9 +20538,17 @@ export default function App() {
                     boardYaw={shownYaw}
                     gamePhase={gamePhase}
                     isMovingMode={isMovingMode}
-                    onHoverUnitCard={(card, owner, onlyAbilityId) => {
+                    onHoverUnitCard={(card, owner, onlyAbilityId, hex) => {
                       setHoveredStandeeCard(card);
-                      setHoveredBoardUnit(card && owner ? { card, owner, onlyAbilityId } : null);
+                      // (an enemy of the unit taking the turn shows on the big card; anything else lets it go, after a
+                      // moment, so the cursor can get to the card)
+                      if (card && owner && activeTurnUnit && owner !== activeTurnUnit.owner) {
+                        cancelPeekClear();
+                        if (peekUnit?.card !== card || peekUnit?.hex !== hex) setPeekHoveredAbility(null);
+                        setPeekUnit({ card, owner, onlyAbilityId, hex });
+                      } else if (peekUnit) {
+                        clearPeekSoon();
+                      }
                       // (into focus while no unit is taking the turn, and it stays there)
                       if (card && !activeTurnUnit) setFocusCard({ card, owner, onlyAbilityId });
                     }}
@@ -20498,6 +20578,17 @@ export default function App() {
                   onWheel={(e) => e.stopPropagation()}
                 >
                   {focusPeek && (
+                    <div
+                      onMouseEnter={() => {
+                        peekHeldRef.current = true;
+                        cancelPeekClear();
+                      }}
+                      onMouseLeave={() => {
+                        peekHeldRef.current = false;
+                        setPeekUnit(null);
+                        setPeekHoveredAbility(null);
+                      }}
+                    >
                     <FocusCardPanel
                       card={focusPeek.card}
                       customArtUrl={customArtMap[focusPeek.card.id]}
@@ -20505,7 +20596,8 @@ export default function App() {
                       turnUnit={null}
                       activeAbility={null}
                       onAbilityClick={() => {}}
-                      onHoverAbility={() => {}}
+                      onHoverAbility={setPeekHoveredAbility}
+                      hoverOnly
                       locked
                       tag={
                         focusPeek.owner !== (localPlayer ?? activePlayer)
@@ -20513,6 +20605,7 @@ export default function App() {
                           : null
                       }
                     />
+                    </div>
                   )}
                   {shownFocus && !focusPeek && (
                     <FocusCardPanel

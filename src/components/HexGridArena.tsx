@@ -37,8 +37,8 @@ interface HexGridArenaProps {
   gamePhase?: 'setup' | 'playing' | 'ended';
   isMovingMode?: boolean;
   // (owner: whose unit it is, so the preview can mark an enemy's; onlyAbilityId: the one ability to show not greyed
-  // out, for a unit off the board, see airborneTiles)
-  onHoverUnitCard?: (card: CardItem | null, owner?: PlayerId, onlyAbilityId?: string) => void;
+  // out, for a unit off the board, see airborneTiles; hex: the tile it's on, or over)
+  onHoverUnitCard?: (card: CardItem | null, owner?: PlayerId, onlyAbilityId?: string, hex?: string) => void;
   momentumChargeHex?: string | null;
   assistDeployHexes?: string[];
   scorchedTiles?: Record<string, { expiresOnTurnEndFor?: string; casterPlayer?: string }>;
@@ -228,8 +228,8 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
     const unit = hex ? unitsOnBoard[hex] : null;
     // (a unit standing under one off the board shows itself; the tile alone shows the one off the board)
     const above = hex && !unit ? airborneTiles[hex] : null;
-    if (above) onHoverUnitCard?.(above.unit.card, above.unit.owner, above.abilityId);
-    else onHoverUnitCard?.(unit ? unit.card : null, unit?.owner);
+    if (above) onHoverUnitCard?.(above.unit.card, above.unit.owner, above.abilityId, hex!);
+    else onHoverUnitCard?.(unit ? unit.card : null, unit?.owner, undefined, hex || undefined);
   };
   const handleBoardLeave = () => {
     if (hoveredHexRef.current === null) return;

@@ -143,8 +143,23 @@ function getStraightLines(casterHex: string, maxLength: number): Map<string, str
   return out;
 }
 
+/**
+ * A straight path of one set length (e.g. Long Thrust: a line of 2): its tiles in each direction it fits on the board,
+ * by every tile of it (clicking any tile of a direction picks that whole line).
+ */
+function getFullStraightLines(casterHex: string, length: number): Map<string, string[]> {
+  const lines = getStraightLines(casterHex, length);
+  const out = new Map<string, string[]>();
+  lines.forEach((line) => {
+    if (line.length === length) line.forEach((h) => out.set(h, line));
+  });
+  return out;
+}
+const isFixedStraight = (spec: PathSpec) => spec.straight && spec.minLength === spec.maxLength;
+
 /** Tiles that can legally be clicked next. */
 export function getNextPathHexes(casterHex: string, path: string[], spec: PathSpec): string[] {
+  if (isFixedStraight(spec)) return Array.from(getFullStraightLines(casterHex, spec.maxLength).keys());
   if (spec.straight) return Array.from(getStraightLines(casterHex, spec.maxLength).keys());
   if (path.length >= spec.maxLength) return [];
   const from = path.length > 0 ? path[path.length - 1] : casterHex;
@@ -156,11 +171,13 @@ export function getNextPathHexes(casterHex: string, path: string[], spec: PathSp
 
 /**
  * Returns the new path after a click.
- * Straight paths: the clicked tile is the end, the whole line is filled in.
+ * Straight paths: the clicked tile is the end, the whole line is filled in (one of a set length: any tile of a direction
+ * picks the whole line that way).
  * Other paths: the click adds a tile; clicking the last tile again removes it, and clicking an earlier one takes the path
  * back to it (everything after it is unselected), as Charge and Flight paths do.
  */
 export function extendPath(casterHex: string, path: string[], clicked: string, spec: PathSpec): string[] {
+  if (isFixedStraight(spec)) return getFullStraightLines(casterHex, spec.maxLength).get(clicked) ?? path;
   if (spec.straight) return getStraightLines(casterHex, spec.maxLength).get(clicked) ?? path;
   if (path.length > 0 && path[path.length - 1] === clicked) return path.slice(0, -1);
   const earlier = path.indexOf(clicked);

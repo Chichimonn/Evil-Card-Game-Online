@@ -48,7 +48,7 @@ export const LOADING_MESSAGES: string[] = [
   "Borrowing some extra AP from Anima Magi…",
   "Giving extra chicken bones to Carrion Drakeling…",
   "Pulling a dead guy off of Giant Boar’s tusks…",
-  "Funneling Sloshing Ooze into a tall urn…",
+  "Funneling Ocean Wave Ooze into a tall urn…",
   "Asking Corrosive Ooze to return the kitchen knife it borrowed…",
   "Sanding the edges of Tonfa Fighter’s tonfas…",
   "Performing research on Endothermic Geo-Vent Avatar’s mount…",

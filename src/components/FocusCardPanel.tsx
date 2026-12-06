@@ -78,6 +78,9 @@ interface Props {
   onHoverAbility?: (ability: CardAbility | null) => void;
   // Nothing can be chosen right now (e.g. locked into an Assist)
   locked?: boolean;
+  // A preview with no actions (e.g. an enemy unit hovered on the board) whose abilities still report hovers, so their
+  // range can be shown around that unit
+  hoverOnly?: boolean;
   // A label over the card's top edge (e.g. "Enemy")
   tag?: { text: string; className: string } | null;
   // The turn's other actions, as boxes under the card's own (see FocusAction)
@@ -186,6 +189,7 @@ export const FocusCardPanel: React.FC<Props> = ({
   onAbilityClick,
   onHoverAbility,
   locked = false,
+  hoverOnly = false,
   tag,
   actions = [],
   subActions = null,
@@ -239,8 +243,9 @@ export const FocusCardPanel: React.FC<Props> = ({
   // Where the ability boxes are drawn (measured again for a while after the card changes: its text is fitted once its
   // fonts and art have loaded, which can move the boxes)
   const interactive = Boolean(turnUnit && onAbilityClick);
+  const measured = interactive || hoverOnly;
   useLayoutEffect(() => {
-    if (!interactive) {
+    if (!measured) {
       setRects([]);
       boxesRef.current = [];
       return;
@@ -269,7 +274,7 @@ export const FocusCardPanel: React.FC<Props> = ({
       timers.forEach(clearTimeout);
       window.removeEventListener('resize', measure);
     };
-  }, [interactive, card.id, scale]);
+  }, [measured, card.id, scale]);
 
   const passiveCount = (card.passives || []).length;
   const abilities = card.abilities || [];
@@ -600,6 +605,36 @@ export const FocusCardPanel: React.FC<Props> = ({
                   title={st.usable ? `${ability.name} (${st.cost} AP)` : `${ability.name}: ${st.why}`}
                   className={`absolute rounded-lg bg-transparent ${st.usable ? 'cursor-pointer' : 'cursor-not-allowed'}`}
                   style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
+                />
+              );
+            })}
+
+          {/* A preview's abilities: hover only (their range shows on the board), nothing to click */}
+          {hoverOnly &&
+            !interactive &&
+            abilities.map((ability, i) => {
+              const rect = rects[passiveCount + i];
+              if (!rect) return null;
+              return (
+                <div
+                  key={ability.id || i}
+                  onMouseEnter={() => {
+                    setHovered(i);
+                    onHoverAbility?.(ability);
+                  }}
+                  onMouseLeave={() => {
+                    setHovered(null);
+                    onHoverAbility?.(null);
+                  }}
+                  className="absolute rounded-lg"
+                  style={{
+                    left: rect.left,
+                    top: rect.top,
+                    width: rect.width,
+                    height: rect.height,
+                    boxShadow: hovered === i ? HOVER_GLOW : undefined,
+                    transition: 'box-shadow 120ms'
+                  }}
                 />
               );
             })}

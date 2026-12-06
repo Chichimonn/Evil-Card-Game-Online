@@ -463,7 +463,9 @@ export function getMultiStageTargetInfo(
             }`;
     } else if (targets.length === 0) {
       promptMessage = pathSpec.straight
-        ? `${ability.name}: Click the end tile of a straight line (up to ${pathSpec.maxLength} tiles).`
+        ? pathSpec.minLength === pathSpec.maxLength
+          ? `${ability.name}: Click a direction (any highlighted tile in it): a straight line of ${pathSpec.maxLength} tile(s) that way.`
+          : `${ability.name}: Click the end tile of a straight line (up to ${pathSpec.maxLength} tiles).`
         : pathSpec.minLength === pathSpec.maxLength
         ? `${ability.name}: Choose a path that is ${pathSpec.maxLength} tiles long (click first tile adjacent to this unit).`
         : `${ability.name}: Click the first tile of the path, next to this unit.`;
