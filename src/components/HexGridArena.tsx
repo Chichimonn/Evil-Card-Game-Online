@@ -3,15 +3,19 @@ import { describeAttachments } from '../utils/fairyAttachments';
 import { CardItem, CardAbility } from '../types/card';
 import { BattlefieldUnit, PlayerId } from '../types/game';
 import { BattlefieldCardStandee } from './BattlefieldCardStandee';
+import { StandeeBadgeOverlay, StandeeBadgesProps } from './StandeeBadges';
 import { getSurroundingHexes, getHexMovementDirection, isTileScorched } from '../utils/hexGridMath';
-import { hasColdFeetEffect } from '../utils/turnRestrictions';
+import { hasColdFeetEffect, ACTION_TAX, MOVE_TAX_REST_OF_TURN } from '../utils/turnRestrictions';
 import { hasNoxiousBurstEffect } from '../utils/noxiousBurst';
-import { isFlowingStanceActive, hasCephalopodReach } from '../utils/flowingStance';
 import { getLeaderOfTheBunchBonusHp } from '../utils/leaderOfTheBunch';
-import { hasMagicalOmnipresence } from '../utils/movementAbilities';
 import { isLockActive } from '../utils/turnLimits';
 
 interface HexGridArenaProps {
+  // The board is laid out this many times its usual size, and the camera shrinks it back: it's drawn from more pixels,
+  // so it stays sharp tilted and zoomed (see App)
+  supersample?: number;
+  // A flat element over the board where the units' HP, armour and status badges are drawn (see StandeeBadges)
+  badgeLayer?: HTMLElement | null;
   hexColors: Record<string, string>;
   selectedHex?: string | null;
   onHexClick?: (hexId: string) => void;
@@ -53,7 +57,27 @@ const ROWS = [6, 5, 4, 3, 2, 1]; // 6 rows (1-6)
 
 const EARTHY_OUTLINE = '#8e7960'; // Warm stone/ochre earthy stroke
 
+// Dimensions
+const H = 92;
+const W = 106.23;
+const colSpacing = W * 0.75;
+const rowSpacing = H;
+
+const marginX = 35;
+const marginY = 45;
+const totalWidth = 7 * colSpacing + W + marginX * 2;
+const totalHeight = 5 * rowSpacing + H + H / 2 + marginY * 2;
+// The board's width over its height (for a box the board's size, see App)
+export const BOARD_ASPECT = totalWidth / totalHeight;
+// The board's tiles as a picture (public/assets/board), drawn under the live tiles: sharper than drawing them in the page.
+// The live tiles still draw every highlight over it, and the tiles' own colours stand in if it fails to load.
+const BOARD_IMAGE = '/assets/board/board.webp';
+// The widest the board is laid out, before the camera's zoom (Tailwind's max-w-6xl)
+export const BOARD_MAX_WIDTH_REM = 72;
+
 export const HexGridArena: React.FC<HexGridArenaProps> = ({
+  supersample = 1,
+  badgeLayer,
   hexColors,
   selectedHex,
   onHexClick,
@@ -85,16 +109,6 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
   airborneTiles = {}
 }) => {
 
-  // Dimensions
-  const H = 92;
-  const W = 106.23;
-  const colSpacing = W * 0.75;
-  const rowSpacing = H;
-
-  const marginX = 35;
-  const marginY = 45;
-  const totalWidth = 7 * colSpacing + W + marginX * 2;
-  const totalHeight = 5 * rowSpacing + H + H / 2 + marginY * 2;
 
   // Precalculate all 48 hexes across all 8 columns and 6 rows
   const hexCells = useMemo(() => {
@@ -143,6 +157,16 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
     return map;
   }, [hexCells]);
 
+  // Whether the tiles' picture loaded (see BOARD_IMAGE): if not, the tiles draw their own colours and outlines
+  const [boardImageOk, setBoardImageOk] = useState(true);
+
+  // The board's centre: the corner D4, D3 and E3 share (the middle of their three centres)
+  const boardCentre = useMemo(() => {
+    const corner = ['D4', 'D3', 'E3'].map((id) => cellsById.get(id));
+    if (corner.some((c) => !c)) return null;
+    return { x: corner.reduce((t, c) => t + c!.cx, 0) / 3, y: corner.reduce((t, c) => t + c!.cy, 0) / 3 };
+  }, [cellsById]);
+
   // From a tile's centre to the next one's, in each of the six directions (see chosenDirection), read off a middle tile
   const directionVectors = useMemo(() => {
     const out: Record<number, { x: number; y: number; angle: number }> = {};
@@ -189,6 +213,37 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
       return (cellA?.cx || 0) - (cellB?.cx || 0);
     });
   }, [unitsOnBoard, getCameraDepth, cellsById]);
+
+  // Each unit's badges, drawn on the flat layer over the board (in the same far-to-near order, so nearer ones sit on top)
+  const unitBadges = sortedUnits.map(([hexId, unit]) => ({
+    id: unit.instanceId,
+    badges: {
+      card: unit.card,
+      damageCounters: unit.damageCounters,
+      armour: unit.armour,
+      currentAp: unit.currentAp,
+      isActiveTurnUnit: activeTurnUnitHex === hexId,
+      attachedCards: describeAttachments(unit).map((a) => ({ name: a.card.name, passiveName: a.passive?.name, active: a.active })),
+      hasReflect: Boolean(unit.reflectStance),
+      hasFlawlessParry: unit.reflectStance?.preventUpTo !== undefined,
+      bonusRange: unit.bonusRangeThisTurn || 0,
+      hasMoveTax: hasColdFeetEffect(unit, unitsOnBoard) && !unit.movedThisTurn,
+      hasMoveTaxRestOfTurn: Boolean(unit.statuses?.includes(MOVE_TAX_REST_OF_TURN)),
+      hasNoxiousBurst: hasNoxiousBurstEffect(unit),
+      hasActionTax: Boolean(unit.statuses?.includes(ACTION_TAX)),
+      hasOverloadLock: Object.values(unit.lockedAbilities || {}).some((lock) => isLockActive(lock as any)),
+      hasCannotPromoteOrFuse: Boolean(unit.statuses?.includes('cannot_promote_or_fuse')),
+      hasCannotMove: Boolean(unit.statuses?.includes('cannot_move')),
+      hasSelfCannotMove: Boolean(unit.statuses?.includes('cant_move_self')),
+      hasPassivesRemoved: Boolean(unit.statuses?.includes('passives_removed')),
+      hasReactImmunity: Boolean(unit.statuses?.includes('immune_to_react')),
+      isUntargetable: Boolean(unit.statuses?.includes('untargetable')),
+      sharesArmour: Boolean(unit.statuses?.includes('shares_armour')),
+      readiedAbilityName: unit.readySpell?.abilityName,
+      hasDeathMark: Boolean(unit.deathMark || unit.statuses?.includes('death_mark')),
+      leaderBonusHp: getLeaderOfTheBunchBonusHp(unit, unitsOnBoard)
+    } as StandeeBadgesProps
+  }));
 
   // Click resolver: Always routes clicks to the actual hex tile under the cursor.
   // Fixes the persistent bug where clicking on or near standees clicked the wrong hex.
@@ -247,9 +302,11 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
 
   return (
    <div className="w-full flex items-center justify-center px-2 pb-2 pt-0 relative select-none">
+      {/* (the board in a box exactly its size, so a point on it can be marked out in the page: see boardCentre) */}
+      <div className="relative w-full" style={{ maxWidth: `${BOARD_MAX_WIDTH_REM * supersample}rem` }}>
       <svg
         viewBox={`0 0 ${totalWidth} ${totalHeight}`}
-        className="w-full max-w-6xl h-auto drop-shadow-[0_15px_35px_rgba(0,0,0,0.9)] filter overflow-visible pointer-events-auto"
+        className="w-full h-auto drop-shadow-[0_15px_35px_rgba(0,0,0,0.9)] filter overflow-visible pointer-events-auto"
         preserveAspectRatio="xMidYMid meet"
         onClickCapture={handleBoardClick}
         onMouseMove={handleBoardHover}
@@ -319,6 +376,20 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
         </g>
 
         {/* LAYER 1: Base Hexagonal Polygons and Coordinates */}
+        {/* The tiles' picture (see BOARD_IMAGE), under everything */}
+        {boardImageOk && (
+          <image
+            href={BOARD_IMAGE}
+            x={0}
+            y={0}
+            width={totalWidth}
+            height={totalHeight}
+            preserveAspectRatio="none"
+            className="pointer-events-none"
+            onError={() => setBoardImageOk(false)}
+          />
+        )}
+
         <g id="hex-base-layer">
           {hexCells.map((cell) => {
             const isSelected = selectedHex === cell.id;
@@ -374,15 +445,16 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
               !isSealed &&
               ((activePlayer === 'player1' && cell.isRow1) || (activePlayer === 'player2' && cell.isRow6));
 
-            let strokeColor = EARTHY_OUTLINE;
+            // (over the board's picture, which has the outlines already, a plain tile draws none)
+            let strokeColor = boardImageOk ? 'transparent' : EARTHY_OUTLINE;
             let strokeWidth = 1.25;
 
             // Distinguish Player Back Rows with subtle color outlines
             if (cell.isRow1 && !isAttackTarget && !isMoveTarget && !isDeployTarget && !isPromoteTarget && !isFusionTarget && !isTributeTarget && !isAbilityRange && !isReinforceTile && !isAssistDeploy && !isReinforcePreview) {
-              strokeColor = '#0284c7'; // Player 1 Row 1 cyan outline
+              strokeColor = boardImageOk ? 'transparent' : '#0284c7'; // Player 1 Row 1 cyan outline
               strokeWidth = 1.8;
             } else if (cell.isRow6 && !isAttackTarget && !isMoveTarget && !isDeployTarget && !isPromoteTarget && !isFusionTarget && !isTributeTarget && !isAbilityRange && !isReinforceTile && !isAssistDeploy && !isReinforcePreview) {
-              strokeColor = '#e11d48'; // Player 2 Row 6 crimson outline
+              strokeColor = boardImageOk ? 'transparent' : '#e11d48'; // Player 2 Row 6 crimson outline
               strokeWidth = 1.8;
             }
 
@@ -455,7 +527,7 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
                 <polygon
                   data-hex-id={cell.id}
                   points={cell.points}
-                  fill={cell.color}
+                  fill={boardImageOk ? 'transparent' : cell.color}
                   stroke={strokeColor}
                   strokeWidth={strokeWidth}
                   strokeLinejoin="round"
@@ -494,6 +566,11 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
                       ? 'fill-red-800/80 brightness-125'
                       : isScorched
                       ? 'fill-orange-950/50 brightness-115'
+                      : boardImageOk
+                      ? // (over the board's picture: a light wash instead of brightening its own colour)
+                        cell.isRow1 || cell.isRow6
+                        ? 'hover:fill-white/10'
+                        : 'group-hover:fill-white/10'
                       : cell.isRow1
                       ? 'hover:brightness-125'
                       : cell.isRow6
@@ -697,9 +774,6 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
                     <BattlefieldCardStandee
                       card={unit.card}
                       owner={unit.owner}
-                      damageCounters={unit.damageCounters}
-                      armour={unit.armour}
-                      currentAp={unit.currentAp}
                       isActiveTurnUnit={isActiveTurnUnit}
                       isSelected={isSelected}
                       isCurrentPlayerTurn={isCurrentPlayerTurn}
@@ -707,31 +781,9 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
                       isHovered={hoveredUnitHex === hexId}
                       boardPitch={boardPitch}
                       boardYaw={boardYaw}
-                      promotedCardsCount={unit.promotedCards?.length || 0}
-                      attachedCards={describeAttachments(unit).map((a) => ({ name: a.card.name, passiveName: a.passive?.name, active: a.active }))}
-                      grantedAbilitiesCount={unit.grantedAbilities?.length || 0}
                       isFusionSelected={!activeTurnUnitHex && fusionSelectedHexes.includes(hexId)}
                       isTributeSelected={!activeTurnUnitHex && tributeSacrificeHexes.includes(hexId)}
-                      hasReflect={Boolean(unit.reflectStance)}
-                      hasFlawlessParry={unit.reflectStance?.preventUpTo !== undefined}
-                      bonusRange={unit.bonusRangeThisTurn || 0}
-                      hasMoveTax={hasColdFeetEffect(unit, unitsOnBoard) && !unit.movedThisTurn}
-                      hasNoxiousBurst={hasNoxiousBurstEffect(unit)}
-                      hasOverloadLock={Object.values(unit.lockedAbilities || {}).some((lock) => isLockActive(lock as any))}
-                      hasFlowingStance={isFlowingStanceActive(unit)}
-                      hasCannotPromoteOrFuse={Boolean(unit.statuses?.includes('cannot_promote_or_fuse'))}
-                      hasCannotMove={Boolean(unit.statuses?.includes('cannot_move'))}
-                      hasSelfCannotMove={Boolean(unit.statuses?.includes('cant_move_self'))}
-                      hasPassivesRemoved={Boolean(unit.statuses?.includes('passives_removed'))}
-                      hasReactImmunity={Boolean(unit.statuses?.includes('immune_to_react'))}
-                      isUntargetable={Boolean(unit.statuses?.includes('untargetable'))}
-                      sharesArmour={Boolean(unit.statuses?.includes('shares_armour'))}
-                      readiedAbilityName={unit.readySpell?.abilityName}
-                      hasDeathMark={Boolean(unit.deathMark || unit.statuses?.includes('death_mark'))}
-                      leaderBonusHp={getLeaderOfTheBunchBonusHp(unit, unitsOnBoard)}
-                      hasCephalopodReach={hasCephalopodReach(unit)}
-                      hasMagicalOmnipresence={hasMagicalOmnipresence(unit)}
-                      hasMovedThisTurn={Boolean(unit.movedThisTurn)}
+                      badgeAnchorId={unit.instanceId}
                     />
                   </div>
                 </div>
@@ -785,6 +837,17 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
           })}
         </g>
       </svg>
+      {/* The board's centre, where D4, D3 and E3 meet: the camera turns and zooms about it and starts centred on it (see
+          App). A point in the page at that spot, for the page to find. */}
+      {boardCentre && (
+        <div
+          data-board-centre
+          className="absolute w-0 h-0 pointer-events-none"
+          style={{ left: `${(boardCentre.x / totalWidth) * 100}%`, top: `${(boardCentre.y / totalHeight) * 100}%` }}
+        />
+      )}
+      </div>
+      <StandeeBadgeOverlay layer={badgeLayer} units={unitBadges} />
     </div>
   );
 };

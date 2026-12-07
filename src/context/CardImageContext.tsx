@@ -413,8 +413,10 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ...missingCards.filter((c) => !c.sittingOut).sort((a, b) => compareCards(a, b, { bySet: true })),
         ...missingCards.filter((c) => c.sittingOut)
       ];
+      // (counted now: the queue empties as the cards are drawn)
+      const drawTotal = queue.length;
       let drawn = 0;
-      setProgress({ phase: 'drawing', done: 0, total: queue.length });
+      setProgress({ phase: 'drawing', done: 0, total: drawTotal });
       const setSlot = (slot: number, card: CardItem | null) =>
         setDrawSlots((prev) => {
           const next = prev.slice();
@@ -495,7 +497,7 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', FACE_WEBP_QUALITY)).then((png) => {
             if (!png) return;
             currentMap[card.id] = URL.createObjectURL(png);
-            setProgress({ phase: 'drawing', done: ++drawn, total: queue.length });
+            setProgress({ phase: 'drawing', done: ++drawn, total: drawTotal });
             shareSoon();
             if (keep) saveCachedCardFace(card.id, { sig: signatures[card.id], png, pixelRatio: FACE_PIXEL_RATIO });
           })

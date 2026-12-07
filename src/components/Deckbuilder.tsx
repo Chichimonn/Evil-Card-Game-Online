@@ -2,7 +2,6 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { CardItem } from '../types/card';
 import { CardThumbnail } from './CardThumbnail';
 import { resolveCardId } from '../data/cardsData';
-import { useCardImages } from '../context/CardImageContext';
 import { compareCards } from '../utils/cardSort';
 import { COPYRIGHT_NOTICE } from '../data/copyrightNotice';
 import { formatDeckText, parseDeckText, DECK_SIZE } from '../utils/deckText';
@@ -95,7 +94,6 @@ const cardMatchesClass = (card: CardItem, cls: string, classes: Map<string, stri
 export const Deckbuilder: React.FC<DeckbuilderProps> = ({
   cards
 }) => {
-  const { cardImages } = useCardImages();
 
   // Load saved state or default
   const [deckName, setDeckName] = useState("My EVIL Deck");
@@ -841,16 +839,9 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                   <div className="flex items-center gap-2 flex-1 min-w-0">
                     <GripVertical className="w-3.5 h-3.5 text-stone-600 group-hover:text-stone-400 shrink-0 -mr-0.5" />
                     {/* Mini preview thumbnail */}
-                    <div className="w-8 h-11 rounded overflow-hidden shrink-0 border border-stone-800 bg-stone-950 flex items-center justify-center">
-                      {cardImages[entry.card.id] ? (
-                        <img
-                          src={cardImages[entry.card.id]}
-                          alt={entry.card.name}
-                          className="w-full h-full object-contain pointer-events-none"
-                        />
-                      ) : (
-                        <CardThumbnail card={entry.card} />
-                      )}
+                    {/* (a face still loading turns over when it arrives, in front of the page: see CardThumbnail) */}
+                    <div className="w-8 h-11 rounded overflow-hidden shrink-0 border border-stone-800 bg-stone-950 flex items-center justify-center has-[[data-flipping]]:overflow-visible has-[[data-flipping]]:bg-transparent has-[[data-flipping]]:border-transparent">
+                      <CardThumbnail card={entry.card} />
                     </div>
                     <span
                       className={`w-6 h-6 rounded font-mono text-xs font-bold flex items-center justify-center shrink-0 border ${
@@ -1073,6 +1064,8 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
           {catalogCards.map(card => {
             const currentInDeck = deckEntries.find(e => e.card.id === card.id)?.quantity || 0;
             const isAtMax = currentInDeck >= 3;
+            const canAdd = !isAtMax && !isDeckFull;
+            const canRemove = currentInDeck > 0;
  
             return (
               /* Card image with a direct Add button */
@@ -1086,25 +1079,13 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                   setDraggedCardId(card.id);
                 }}
                 onDragEnd={handleGlobalDragEnd}
-                className="relative rounded-xl overflow-hidden shadow-xl border border-stone-800 hover:border-sky-500/60 bg-stone-950 select-none flex flex-col transition-colors"
+                className="relative rounded-xl overflow-hidden shadow-xl border border-stone-800 hover:border-sky-500/60 bg-stone-950 select-none flex flex-col transition-colors has-[[data-flipping]]:overflow-visible has-[[data-flipping]]:bg-transparent has-[[data-flipping]]:border-transparent has-[[data-flipping]]:shadow-none"
                 title="Drag to deck to add, or click Add to Deck"
               >
-                {/* Card preview image scaled to fit the tile */}
-                <div className="w-full relative aspect-[5/7] bg-stone-950 flex items-center justify-center overflow-hidden">
-                  {cardImages[card.id] ? (
-                    <img
-                      src={cardImages[card.id]}
-                      alt={card.name}
-                      className="w-full h-full object-contain select-none pointer-events-none"
-                      style={{
-                        imageRendering: '-webkit-optimize-contrast',
-                        WebkitBackfaceVisibility: 'hidden',
-                        transform: 'translateZ(0)'
-                      }}
-                    />
-                  ) : (
-                    <CardThumbnail card={card} />
-                  )}
+                {/* Card preview image scaled to fit the tile (a face still loading turns over when it arrives, the tile going
+                    clear meanwhile so it turns in front of the page: see CardThumbnail) */}
+                <div className="w-full relative aspect-[5/7] bg-stone-950 flex items-center justify-center overflow-hidden has-[[data-flipping]]:overflow-visible has-[[data-flipping]]:bg-transparent">
+                  <CardThumbnail card={card} />
                   {/* Sleek corner pill showing current in deck when > 0 */}
                   {currentInDeck > 0 && (
                     <div className="absolute top-2.5 right-2.5 z-10 px-2.5 py-1 bg-sky-400 text-stone-950 font-mono font-bold text-xs rounded-full shadow-lg border border-sky-300 flex items-center gap-1 pointer-events-none">
@@ -1114,45 +1095,30 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                   )}
                 </div>
  
-                {/* Bottom Bar: Clean details & Add Button */}
-                <div className="p-3 bg-stone-900/90 border-t border-stone-800 flex items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <h4 className="font-serif font-bold text-stone-100 text-sm leading-tight truncate">
-                      {card.name}
-                    </h4>
-                    <div className="flex items-center gap-1.5 text-[11px] font-mono text-stone-400 mt-0.5">
-                      <span className="text-rose-400 font-semibold">{card.hp} HP</span>
-                      <span>·</span>
-                      <span className="text-sky-400 font-semibold">{card.ap} AP</span>
-                      {getCardClasses(card).length > 0 && (
-                        <>
-                          <span>·</span>
-                          <span className="text-cyan-300">{getCardClasses(card).join(', ')}</span>
-                        </>
-                      )}
-                    </div>
-                    {card.reinforce?.mode === 'fusion' && (
-                      <div className="text-[10px] font-mono text-purple-300 font-semibold truncate mt-0.5" title={`Fusion: ${formatFusionRequirements(card)}`}>
-                        Fusion: {formatFusionRequirements(card)}
-                      </div>
-                    )}
-                  </div>
- 
-                  <button
-                    onClick={() => handleAddCard(card)}
-                    disabled={isAtMax || isDeckFull}
-                    className="px-3.5 py-2 bg-red-800 hover:bg-red-700 disabled:bg-stone-800 disabled:text-stone-500 disabled:cursor-not-allowed text-red-50 font-bold rounded-lg text-xs transition-colors flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer shrink-0"
-                    title={
-                      isAtMax
-                        ? 'Max 3 copies reached'
-                        : isDeckFull
-                        ? 'Deck full (40/40)'
-                        : 'Add card to deck'
-                    }
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>{isAtMax ? 'Max (3)' : isDeckFull ? 'Deck Full' : 'Add'}</span>
-                  </button>
+                {/* Bottom Bar: Remove (blue) and Add (red), sharing the bar when both can be used, one filling it when only it
+                    can (the card above already shows its name, stats and classes) */}
+                <div className="p-2 bg-stone-900/90 border-t border-stone-800 rounded-b-xl flex gap-2">
+                  {canRemove && (
+                    <button
+                      onClick={() => handleRemoveCard(card.id)}
+                      className="flex-1 px-3.5 py-2 bg-sky-700 hover:bg-sky-600 text-sky-50 font-bold rounded-lg text-xs transition-colors flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer"
+                      title="Remove a copy from the deck"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                      <span>Remove</span>
+                    </button>
+                  )}
+                  {(canAdd || !canRemove) && (
+                    <button
+                      onClick={() => handleAddCard(card)}
+                      disabled={!canAdd}
+                      className="flex-1 px-3.5 py-2 bg-red-800 hover:bg-red-700 disabled:bg-stone-800 disabled:text-stone-500 disabled:cursor-not-allowed text-red-50 font-bold rounded-lg text-xs transition-colors flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer"
+                      title={isDeckFull ? 'Deck full (40/40)' : 'Add card to deck'}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{canAdd ? 'Add' : 'Deck Full'}</span>
+                    </button>
+                  )}
                 </div>
               </div>
             );

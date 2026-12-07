@@ -10,7 +10,7 @@ import { CameraPanPad } from './components/CameraPanPad';
 import { getSetBackgroundPath } from './components/CardView';
 import { getTokenGalleryCards } from './utils/tokenCards';
 import { Deckbuilder } from './components/Deckbuilder';
-import { HexGridArena } from './components/HexGridArena';
+import { HexGridArena, BOARD_ASPECT, BOARD_MAX_WIDTH_REM } from './components/HexGridArena';
 import { DeckSelectModal, SelectableDeck, buildSelectableDecks } from './components/DeckSelectModal';
 import { PlayModeModal } from './components/PlayModeModal';
 import {
@@ -387,9 +387,12 @@ const rotateYawToNextEdge = (yaw: number, direction: 1 | -1): number => {
   return [...YAW_STOPS].reverse().find((stop) => stop < y) ?? YAW_STOPS[YAW_STOPS.length - 1];
 };
 const BASELINE_ZOOM = 100; // Baseline zoom is 100%
-// Where the camera starts (and goes back to on Reset): a little below the middle, so the battlefield sits a little higher
-// on the screen. Panning still reaches the same distance either way (MAX_CAMERA_PAN, from the middle).
-const DEFAULT_CAMERA_PAN = { x: 0, y: 255 };
+// Where the camera starts (and goes back to on Reset): home, the board's centre (where D4, D3 and E3 meet) in the middle
+// of the part of the battlefield that's in view (see boardHome). Panning reaches MAX_CAMERA_PAN either way from there.
+const DEFAULT_CAMERA_PAN = { x: 0, y: 0 };
+// How many times its on-screen size the board is laid out before the camera shrinks it back (sharper tilted and zoomed
+// in, at the cost of more drawing: 1 turns it off)
+const BOARD_SUPERSAMPLE = 2;
 
 // Standee & Hand Hover Card Preview Component
 const HoveredStandeeCardPreview: React.FC<{
@@ -560,8 +563,71 @@ export default function App() {
   const boardPitch = DEFAULT_PITCH;
   const [boardYaw, setBoardYawState] = useState(DEFAULT_YAW);
   const [boardZoom, setBoardZoom] = useState(BASELINE_ZOOM);
+  // The flat layer over the board where units' HP, armour and status badges are drawn (see StandeeBadges)
+  const [standeeBadgeLayer, setStandeeBadgeLayer] = useState<HTMLDivElement | null>(null);
   // Camera pan (screen pixels): the battlefield is drawn shifted the opposite way, so the view seems to move
   const [cameraPan, setCameraPan] = useState(DEFAULT_CAMERA_PAN);
+  // The board's centre (where D4, D3 and E3 meet): the board turns and zooms about it (boardOrigin, the spot on the board,
+  // in its own pixels), and with no pan it sits in the middle of the battlefield's full width, and halfway down the part
+  // above the hand (boardHome, the shift that puts it there). Worked out from the page's layout,
+  // again whenever that changes size.
+  const [boardOrigin, setBoardOrigin] = useState<{ x: number; y: number } | null>(null);
+  const [boardHome, setBoardHome] = useState({ x: 0, y: 0 });
+  const battlefieldAreaRef = useRef<HTMLDivElement>(null);
+  const boardPerspectiveRef = useRef<HTMLDivElement>(null);
+  const boardWrapperRef = useRef<HTMLDivElement>(null);
+  const handDockRef = useRef<HTMLDivElement>(null);
+  // (watches the battlefield's layout while it's shown: set up again whenever its parts are new elements)
+  const boardHomeWatchRef = useRef<{ els: (Element | null)[]; observer: ResizeObserver } | null>(null);
+  useLayoutEffect(() => {
+    const persp = boardPerspectiveRef.current;
+    const wrapper = boardWrapperRef.current;
+    const area = battlefieldAreaRef.current;
+    const els = [persp, wrapper, area, handDockRef.current];
+    const watching = boardHomeWatchRef.current;
+    if (watching && watching.els.every((el, i) => el === els[i])) return;
+    watching?.observer.disconnect();
+    boardHomeWatchRef.current = null;
+    if (!persp || !wrapper || !area) return;
+    const measure = () => {
+      const marker = wrapper.querySelector('[data-board-centre]') as HTMLElement | null;
+      if (!marker) return;
+      // Where the centre is on the board (from the turning element's corner), and in the battlefield's layout (from the
+      // perspective element's corner): added up through the positioned elements between, which the 3D turn doesn't move
+      let x = 0;
+      let y = 0;
+      let onBoard: { x: number; y: number } | null = null;
+      let el: HTMLElement | null = marker;
+      while (el && el !== persp) {
+        if (el === wrapper) onBoard = { x, y };
+        x += el.offsetLeft;
+        y += el.offsetTop;
+        el = el.offsetParent as HTMLElement | null;
+      }
+      if (el !== persp || !onBoard) return;
+      const box = persp.getBoundingClientRect();
+      // (the page's own zoom for this screen)
+      const scale = persp.offsetWidth > 0 ? box.width / persp.offsetWidth : 1;
+      // The board turns and zooms about the centre, so it stays put: with no pan it shows here
+      const centre = { x: box.left + x * scale, y: box.top + y * scale };
+      // The middle of the battlefield in view: across its full width (the panels float over its sides), above the hand
+      const field = area.getBoundingClientRect();
+      const dock = handDockRef.current?.getBoundingClientRect();
+      const bottom = dock && dock.height > 0 ? dock.top : field.bottom;
+      const home = {
+        x: Math.round((centre.x - (field.left + field.right) / 2) / scale),
+        y: Math.round((centre.y - (field.top + bottom) / 2) / scale)
+      };
+      const origin = onBoard;
+      setBoardOrigin((o) => (o && o.x === origin.x && o.y === origin.y ? o : origin));
+      setBoardHome((h) => (h.x === home.x && h.y === home.y ? h : home));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    els.forEach((el) => el && observer.observe(el));
+    boardHomeWatchRef.current = { els, observer };
+  });
+  useEffect(() => () => boardHomeWatchRef.current?.observer.disconnect(), []);
   // A camera a player set up themselves on their turn (rotate, zoom, pan) is theirs: their later turns start with it
   // instead of the default view, until they press Reset. markCameraChange is called by the camera controls only, so the
   // game's own camera turns are never saved.
@@ -20401,6 +20467,7 @@ export default function App() {
 
           {/* Battlefield and Hand UI Area */}
           <div 
+            ref={battlefieldAreaRef}
             className="flex-1 min-h-0 w-full relative pointer-events-auto overflow-visible"
           >
             {/* Battlefield Arena Main Viewport with Flanking Graveyards AND Visual Deck Piles */}
@@ -20408,6 +20475,7 @@ export default function App() {
               {/* Center: 8x6 Hexagonal Grid Arena, centred in the battlefield's full width (the panels on either side
                   float over its corners), seen from straight in front of its middle */}
               <div 
+                ref={boardPerspectiveRef}
                 className="flex-1 flex flex-col items-center justify-start overflow-visible relative"
                 style={{
                   perspective: '1400px',
@@ -20505,15 +20573,29 @@ export default function App() {
                 {/* (both layers ignore the mouse: the board tilts away, so its far rows sit behind these layers' flat
                     planes, and the layers would otherwise catch every hover and click meant for units and tiles there.
                     The board turns the mouse back on for its own content.) */}
+                {/* (from home: where the board's centre sits in the middle of the view, see boardHome) */}
                 <div
-                  className="w-full pointer-events-none"
-                  style={{ transformStyle: 'preserve-3d', transform: `translate(${-cameraPan.x}px, ${-cameraPan.y}px)` }}
-                >
-                <div
-                  className="w-full flex items-start justify-start transition-transform duration-700 ease-in-out -mt-16 pointer-events-none"
+                  className="w-full relative pointer-events-none"
                   style={{
                     transformStyle: 'preserve-3d',
-                    transform: `rotateX(${boardPitch}deg) rotateZ(${shownYaw}deg) scale(${((boardZoom / 100)* 0.6).toFixed(2)})`
+                    transform: `translate(${-(cameraPan.x + boardHome.x)}px, ${-(cameraPan.y + boardHome.y)}px)`
+                  }}
+                >
+                {/* The board's footprint at its usual size, holding the battlefield's layout (and so its perspective) as it
+                    was: the board itself is laid out larger, over it */}
+                <div aria-hidden className="w-full -mt-16 px-2 pb-2 flex justify-center invisible pointer-events-none">
+                  <div className="w-full" style={{ maxWidth: `${BOARD_MAX_WIDTH_REM}rem`, aspectRatio: BOARD_ASPECT }} />
+                </div>
+                {/* (turning and zooming about the board's centre, see boardOrigin; laid out BOARD_SUPERSAMPLE times its size and
+                    shrunk back as much by the zoom, so it's drawn from more pixels and stays sharp tilted and zoomed in) */}
+                <div
+                  ref={boardWrapperRef}
+                  className="absolute top-0 left-0 flex items-start justify-start transition-transform duration-700 ease-in-out -mt-16 pointer-events-none"
+                  style={{
+                    width: `${BOARD_SUPERSAMPLE * 100}%`,
+                    transformStyle: 'preserve-3d',
+                    transformOrigin: boardOrigin ? `${boardOrigin.x}px ${boardOrigin.y}px` : undefined,
+                    transform: `rotateX(${boardPitch}deg) rotateZ(${shownYaw}deg) scale(${((boardZoom / 100) * 0.6 / BOARD_SUPERSAMPLE).toFixed(3)})`
                   }}
                 >
                   <HexGridArena
@@ -20569,9 +20651,14 @@ export default function App() {
                     airborneTiles={Object.fromEntries(
                       Object.entries(airborneUnits).map(([h, a]) => [h, { unit: a.unit, abilityId: a.abilityId }])
                     )}
+                    badgeLayer={standeeBadgeLayer}
+                    supersample={BOARD_SUPERSAMPLE}
                   />
                 </div>
                 </div>
+                {/* The units' HP, armour and status badges, drawn flat over the board so they stay sharp (the board's
+                    floating banners sit above them) */}
+                <div ref={setStandeeBadgeLayer} className="absolute inset-0 pointer-events-none z-30" />
               </div>
 
               {/* The battlefield's top right, under Leave Match: one big card. It's the card in focus: the hand card last
@@ -20642,7 +20729,7 @@ export default function App() {
             </div>
 
             {/* Bottom: Active Player's Hand dock bar with action menu on right; cards spill over the top */}
-            <div className="absolute bottom-0 left-0 right-0 z-30 px-6 flex flex-col items-start justify-end pointer-events-none pb-2 overflow-visible">
+            <div ref={handDockRef} className="absolute bottom-0 left-0 right-0 z-30 px-6 flex flex-col items-start justify-end pointer-events-none pb-2 overflow-visible">
               {/* Pregame Reinforcement Phase Controls directly above the hand */}
               {gamePhase === 'setup' && (
                 <div ref={actionMenuRef} className="absolute right-6 bottom-2.5 z-40 w-[340px] flex flex-col items-stretch gap-1.5 pointer-events-auto">
