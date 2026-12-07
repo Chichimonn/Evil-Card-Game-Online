@@ -19614,7 +19614,7 @@ export default function App() {
               >
                 <a
                   role="menuitem"
-                  href="/assets/rules/rules.pdf?v=2026-12-07"
+                  href="/assets/rules/rules.pdf?v=2026-12-07b"
                   target="_blank"
                   rel="noopener"
                   onClick={() => setIsGameMenuOpen(false)}
