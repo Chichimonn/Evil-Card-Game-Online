@@ -4,17 +4,17 @@ import { CardView } from './CardView';
 import { useCardImages } from '../context/CardImageContext';
 
 const CARD_BACK = '/assets/art/cardback.png';
-const FLIP_SECONDS = 0.6;
-
-// The flip's keyframes, added to the page once (not in index.css: that stylesheet is part of the card faces' signature,
-// so a change to it would draw every saved face again)
-let flipCssAdded = false;
-function addFlipCss() {
-  if (flipCssAdded || typeof document === 'undefined') return;
-  flipCssAdded = true;
-  const style = document.createElement('style');
-  style.textContent = '@keyframes card-thumb-flip { from { transform: rotateY(180deg); } to { transform: rotateY(0deg); } }';
-  document.head.appendChild(style);
+// The turn: how long it takes, and how close the eye is (smaller is deeper: the near edge swings out toward you)
+const FLIP_MS = 1500;
+const FLIP_PERSPECTIVE = '700px';
+// Cards whose faces arrive together turn one after another, this far apart, in the order they're shown (each claims its
+// turn as it's laid out, which goes in page order: the gallery's order)
+const FLIP_GAP_MS = 220;
+let nextFlipAt = 0;
+function claimFlipTime(): number {
+  const at = Math.max(performance.now(), nextFlipAt);
+  nextFlipAt = at + FLIP_GAP_MS;
+  return at;
 }
 
 // Whether an element is (at least partly) in view
@@ -35,24 +35,68 @@ export const CardThumbnail: React.FC<{
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.4);
 
-  // A card shown face down (its face not drawn yet) turns over when its face arrives: one at a time while faces are
-  // drawn, or all together when they come from the saved copies. Only a card in view turns (one out of view, or with
-  // reduced motion asked for, just shows its face), and only once.
+  // A card shown face down (its face not drawn yet) turns over when its face arrives, one after another in the order
+  // they're shown: as each face is drawn, or in a quick run when they all come from the saved copies. Only a card in
+  // view turns (one out of view just shows its face), and only once. (It turns even when the computer asks for reduced
+  // motion: Windows does whenever its animation effects are off, as on many older computers.)
   const plainFace = !allowScrollAbilities && !customArtUrl;
   const [startedFaceDown] = useState(() => !preloadedImage);
   const [flip, setFlip] = useState<'waiting' | 'flipping' | 'done'>(() => (preloadedImage ? 'done' : 'waiting'));
   const flipRef = useRef<HTMLDivElement>(null);
+  const turnerRef = useRef<HTMLDivElement>(null);
+  const faceImgRef = useRef<HTMLImageElement>(null);
   const flipping = plainFace && startedFaceDown && Boolean(preloadedImage) && flip !== 'done';
+  // Face down until its face picture is decoded (else it turns over to a blank face and the picture pops in at the end),
+  // then it turns
   useLayoutEffect(() => {
     if (!flipping || flip !== 'waiting') return;
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || !isInView(flipRef.current)) {
+    if (!isInView(flipRef.current)) {
       setFlip('done');
       return;
     }
-    addFlipCss();
-    setFlip('flipping');
-  }, [flipping, flip]);
+    const turnAt = claimFlipTime();
+    let cancelled = false;
+    let frame = 0;
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    let turn: Animation | null = null;
+    const img = faceImgRef.current;
+    const decoded = img && typeof img.decode === 'function' ? img.decode() : Promise.resolve();
+    decoded
+      .catch(() => undefined)
+      .then(() => new Promise<void>((resolve) => (wait = setTimeout(resolve, Math.max(0, turnAt - performance.now())))))
+      .then(() => {
+        if (cancelled) return;
+        // Started on a frame the browser actually draws (two frames on, so the face-down card has been shown): a turn
+        // timed from earlier could be over before the busy page draws its first frame, leaving only a pop
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            const el = turnerRef.current;
+            if (cancelled || !el || typeof el.animate !== 'function') {
+              if (!cancelled) setFlip('done');
+              return;
+            }
+            setFlip('flipping');
+            turn = el.animate(
+              [
+                { transform: 'rotateY(180deg)' },
+                { transform: 'rotateY(0deg)' }
+              ],
+              { duration: FLIP_MS, easing: 'cubic-bezier(0.45, 0, 0.25, 1)', fill: 'forwards' }
+            );
+            turn.finished.then(
+              () => !cancelled && setFlip('done'),
+              () => undefined
+            );
+          });
+        });
+      });
+    return () => {
+      cancelled = true;
+      clearTimeout(wait);
+      cancelAnimationFrame(frame);
+      turn?.cancel();
+    };
+  }, [flipping, flip === 'done']);
 
   useEffect(() => {
     if (preloadedImage && !allowScrollAbilities && !customArtUrl) return;
@@ -93,22 +137,25 @@ export const CardThumbnail: React.FC<{
     );
   }
 
-  // Its face just arrived: the card turns over, from its back to its face
+  // Its face just arrived: the card turns over, from its back to its face (data-flipping: a gallery slot drops its dark
+  // frame meanwhile, so the card turns in front of the page's background)
   if (flipping) {
     return (
-      <div ref={flipRef} className="w-full aspect-[5/7] relative select-none" style={{ perspective: '1400px' }}>
+      <div ref={flipRef} data-flipping className="w-full aspect-[5/7] relative select-none" style={{ perspective: FLIP_PERSPECTIVE }}>
         <div
+          ref={turnerRef}
           className="absolute inset-0"
           style={{
             transformStyle: 'preserve-3d',
-            // (waiting: drawn face down for the one frame before it is known to be in view)
-            transform: flip === 'waiting' ? 'rotateY(180deg)' : undefined,
-            animation: flip === 'flipping' ? `card-thumb-flip ${FLIP_SECONDS}s ease-in-out both` : undefined
+            // Face down until the turn (which then sets the transform itself)
+            transform: 'rotateY(180deg)',
+            // (its own layer, ready before the turn, so the browser runs the turn by itself while the page is busy
+            // drawing the next face)
+            willChange: 'transform'
           }}
-          onAnimationEnd={() => setFlip('done')}
         >
           <div className="absolute inset-0 overflow-hidden bg-black rounded-lg" style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}>
-            <img src={preloadedImage} alt={card.name} className="w-full h-full object-contain pointer-events-none select-none" />
+            <img ref={faceImgRef} src={preloadedImage} alt={card.name} className="w-full h-full object-contain pointer-events-none select-none" />
           </div>
           <div
             className="absolute inset-0 overflow-hidden bg-black rounded-lg"

@@ -20229,7 +20229,7 @@ export default function App() {
                   key={`gallery-card-${card.id}`}
                   onMouseEnter={() => setPreviewStandee({ card })}
                   onMouseLeave={() => setPreviewStandee(null)}
-                  className="relative rounded-xl overflow-hidden shadow-xl border border-stone-800 bg-stone-950 select-none"
+                  className="relative rounded-xl overflow-hidden shadow-xl border border-stone-800 bg-stone-950 select-none has-[[data-flipping]]:overflow-visible has-[[data-flipping]]:bg-transparent has-[[data-flipping]]:border-transparent has-[[data-flipping]]:shadow-none"
                 >
                   <CardThumbnail card={card} customArtUrl={customArtMap[card.id]} />
                 </div>

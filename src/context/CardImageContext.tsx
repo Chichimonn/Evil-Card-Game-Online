@@ -14,6 +14,7 @@ import { getAllCachedCardFaces, saveCachedCardFace, removeCachedCardFaces, type 
 import { getProcessedArt } from '../utils/artHalo';
 import { getTokenGalleryCards } from '../utils/tokenCards';
 import { LOADING_MESSAGES } from '../data/loadingMessages';
+import { compareCards } from '../utils/cardSort';
 import { IS_MOBILE_DEVICE, FACE_PIXEL_RATIO, STARTING_SCALE } from '../utils/device';
 
 // Every card face drawn: the real cards, then the tokens (shown after them in the gallery)
@@ -325,9 +326,12 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const memory = window.__CARD_IMAGE_CACHE__;
     return !!(memory && Object.keys(memory).length >= totalCount);
   });
-  const [loadedCount, setLoadedCount] = useState<number>(() => {
-    const memory = window.__CARD_IMAGE_CACHE__;
-    return memory ? Object.keys(memory).length : 0;
+  // The loading panel's bar: first getting ready (reading the saved faces and downloading what the rest need), shown as
+  // a percentage; then drawing the missing faces, one step per card
+  const [progress, setProgress] = useState<{ phase: 'preparing' | 'drawing'; done: number; total: number }>({
+    phase: 'preparing',
+    done: 0,
+    total: 1
   });
 
   // The cards being drawn right now, one per drawing slot
@@ -360,13 +364,11 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (missingCards.length === 0) {
         window.__CARD_IMAGE_CACHE__ = currentMap;
         setCardImages(currentMap);
-        setLoadedCount(totalCount);
         setIsReady(true);
         return;
       }
 
       setCardImages({ ...currentMap });
-      setLoadedCount(Object.keys(currentMap).length);
 
       // 2. Download everything the missing faces need, all at once: each card's art (cleaned up with its white halo,
       // ready for the face to use), the set backgrounds and the card fonts
@@ -374,28 +376,45 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         new Set(missingCards.map(getCardBackgroundPath).filter((p): p is string => Boolean(p)))
       );
       let fontEmbedCSS = '';
+      // (each download counts toward the getting-ready bar as it finishes)
+      const downloadTotal = missingCards.length + backgrounds.length + 2;
+      let downloaded = 0;
+      setProgress({ phase: 'preparing', done: 0, total: downloadTotal });
+      const counted = <T,>(p: Promise<T>): Promise<T> =>
+        p.finally(() => setProgress({ phase: 'preparing', done: ++downloaded, total: downloadTotal }));
       await Promise.all([
-        ...missingCards.map((c) => withTimeout(getProcessedArt(getCardArtPaths(c)), FILE_TIMEOUT_MS)),
-        ...backgrounds.map((url) => withTimeout(loadImage(url), FILE_TIMEOUT_MS)),
+        ...missingCards.map((c) => counted(withTimeout(getProcessedArt(getCardArtPaths(c)), FILE_TIMEOUT_MS))),
+        ...backgrounds.map((url) => counted(withTimeout(loadImage(url), FILE_TIMEOUT_MS))),
         // The card fonts must be loaded before cards are laid out (the text is sized to fit with their metrics), and
         // are embedded into each captured face
-        withTimeout(
-          Promise.all([document.fonts.load(`40px ${CARD_HEADING_FONT}`), document.fonts.load(`40px ${CARD_BODY_FONT}`)]).then(
-            () => document.fonts.ready
-          ),
-          FILE_TIMEOUT_MS
+        counted(
+          withTimeout(
+            Promise.all([document.fonts.load(`40px ${CARD_HEADING_FONT}`), document.fonts.load(`40px ${CARD_BODY_FONT}`)]).then(
+              () => document.fonts.ready
+            ),
+            FILE_TIMEOUT_MS
+          )
         ),
-        buildCardFontEmbedCSS()
-          .then((css) => (fontEmbedCSS = css))
-          .catch((err) => console.warn('Could not embed card fonts:', err))
+        counted(
+          buildCardFontEmbedCSS()
+            .then((css) => {
+              fontEmbedCSS = css;
+            })
+            .catch((err) => console.warn('Could not embed card fonts:', err))
+        )
       ]);
       const downloadedAt = performance.now();
 
       // 3. Draw the faces one after another (drawing is the page's own work, so several at once only get in each
       // other's way), each face's PNG being encoded off the page's main work while the next face is drawn
-      // (in the gallery's order, the order the cards are listed in, so the gallery fills in from the top; cards sitting
-      // out, which the gallery doesn't show, last)
-      const queue = [...missingCards.filter((c) => !c.sittingOut), ...missingCards.filter((c) => c.sittingOut)];
+      // (in the gallery's order, so the gallery fills in from the top: sorted as the gallery sorts them, see App; cards
+      // sitting out, which the gallery doesn't show, last)
+      const queue = [
+        ...missingCards.filter((c) => !c.sittingOut).sort((a, b) => compareCards(a, b, { bySet: true })),
+        ...missingCards.filter((c) => c.sittingOut)
+      ];
+      let drawn = 0;
+      setProgress({ phase: 'drawing', done: 0, total: queue.length });
       const setSlot = (slot: number, card: CardItem | null) =>
         setDrawSlots((prev) => {
           const next = prev.slice();
@@ -476,7 +495,7 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', FACE_WEBP_QUALITY)).then((png) => {
             if (!png) return;
             currentMap[card.id] = URL.createObjectURL(png);
-            setLoadedCount(Object.keys(currentMap).length);
+            setProgress({ phase: 'drawing', done: ++drawn, total: queue.length });
             shareSoon();
             if (keep) saveCachedCardFace(card.id, { sig: signatures[card.id], png, pixelRatio: FACE_PIXEL_RATIO });
           })
@@ -540,13 +559,17 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           <div className="w-full flex flex-col items-center gap-1.5">
             <div className="flex items-center justify-end w-full text-[10px] font-mono text-stone-500">
               <span>
-                {loadedCount} / {totalCount}
+                {progress.phase === 'preparing'
+                  ? `Getting ready ${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%`
+                  : `Cards ${progress.done} / ${progress.total}`}
               </span>
             </div>
             <div className="w-full h-1 bg-stone-900 rounded-full overflow-hidden border border-stone-800">
               <div
+                // (no easing back when the drawing starts the bar again from empty)
+                key={progress.phase}
                 className="h-full bg-sky-500 transition-all duration-75 ease-out rounded-full"
-                style={{ width: `${totalCount > 0 ? Math.round((loadedCount / totalCount) * 100) : 0}%` }}
+                style={{ width: `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` }}
               />
             </div>
             {/* A rotating message (see data/loadingMessages.ts), in a box a fixed three lines tall so nothing moves */}
