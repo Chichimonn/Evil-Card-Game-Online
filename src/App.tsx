@@ -118,7 +118,7 @@ import {
 } from './utils/providerChain';
 import { applyTurnStartPassives } from './utils/turnStartPassives';
 import { getChosenDirectionMove, getDirectionChoices, needsDirectionChosen } from './utils/chosenDirection';
-import { canUseAbilityThisTurn, isOncePerTurn, canTriggerPassiveThisTurn, recordTurnUsage, recordAbilityUse, freeUseKey, getAttacksUsedThisTurn, isRangedAttackAbility, hasAttackedUnitThisTurn, UNIVERSAL_MOVE_KEY, UNIVERSAL_REINFORCE_KEY, UNIVERSAL_REINFORCE_COST, UNIVERSAL_TAG_TEAM_KEY, TAG_TEAM_COST, TAG_TEAM_BUDGET, TAG_TEAM_REFUND } from './utils/turnLimits';
+import { canUseAbilityThisTurn, isOncePerTurn, canTriggerPassiveThisTurn, recordTurnUsage, recordAbilityUse, freeUseKey, getAttacksUsedThisTurn, isRangedAttackAbility, hasAttackedUnitThisTurn, UNIVERSAL_MOVE_KEY, UNIVERSAL_REINFORCE_KEY, UNIVERSAL_REINFORCE_COST, UNIVERSAL_TAG_TEAM_KEY, TAG_TEAM_COST, TAG_TEAM_BUDGET, TAG_TEAM_MIN_CARD_AP, TAG_TEAM_TEXT } from './utils/turnLimits';
 import {
   getTargetTileScorch,
   getRepeatDamageScorch,
@@ -415,7 +415,7 @@ type CardChoicePromptData = {
 };
 
 export default function App() {
-  const { cardImages } = useCardImages();
+  const { cardImages, isReady: cardsReady } = useCardImages();
   const [cardsData, setCardsData] = useState(initialCardsData);
   const [selectedCardId, setSelectedCardId] = useState<string>('sentinel_knight');
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'basic' | 'promote' | 'fusion' | 'tribute' | 'token'>('all');
@@ -711,7 +711,7 @@ export default function App() {
   // ("Use only once per turn, and only if another friendly unit has not used this ... this turn")
   const [turnUniversals, setTurnUniversals] = useState<TurnUniversals | null>(null);
   // A Tag-Team under way: the partner is the unit acting (activeTurnUnitHex) until it finishes, then the commander
-  // gains 1AP and its turn goes on (see startTagTeam / finishTagTeam)
+  // carries on with the AP it has left (see startTagTeam / finishTagTeam)
   const [tagTeam, setTagTeam] = useState<TagTeamState | null>(null);
 
   // Field Notes State
@@ -2127,7 +2127,7 @@ export default function App() {
       return;
     }
     // A Tag-Team partner running out of AP (or being done, or gone) never ends the real turn: it hands the turn back to
-    // the commander, who gains 1AP and carries on
+    // the commander, which carries on
     if (tagTeam && !endingTagTeamTurn) {
       finishTagTeam();
       return;
@@ -4206,13 +4206,11 @@ export default function App() {
     setReinforcePicking(false);
   }, [activeTurnUnit?.instanceId, activePlayer, turnCount]);
 
-  // ---- Tag-Team (3AP) ----
-  // "Choose another friendly unit. That unit may immediately use up to 2AP worth of actions for free. If that unit has
-  // less than 2AP on its card, use up that number of AP worth of actions instead. Then, this unit gains 1AP. Use only
-  // once per turn, and only if another friendly unit has not used this ability this turn."
+  // ---- Tag-Team (2AP) ----
+  // See TAG_TEAM_TEXT (turnLimits). Only units with at least 3AP on their card have it (it isn't shown on the others).
   // The partner becomes the acting unit (activeTurnUnitHex) with a temporary AP budget; no turn starts or ends for it.
-  // When it runs out of AP, is done, or is gone, the turn returns to the commander, who gains 1AP (the commander may sit
-  // at 0AP meanwhile: the turn doesn't end, see switchTurn). If the commander is gone by then, the turn ends.
+  // When it runs out of AP, is done, or is gone, the turn returns to the commander (which may sit at 0AP meanwhile: the
+  // turn doesn't end, see switchTurn). If the commander is gone by then, or has no AP left, the turn ends.
   const tagTeamFinishedRef = useRef<string | null>(null);
 
   // The friendly units this unit could tag in (any other with AP on its card)
@@ -4226,6 +4224,7 @@ export default function App() {
     if (gamePhase !== 'playing') return 'not during setup';
     if (!u) return 'Choose a unit to take the turn first.';
     if (tagTeam) return `${u.card.name} is acting for ${tagTeam.commanderName}'s Tag-Team.`;
+    if ((u.card.ap || 0) < TAG_TEAM_MIN_CARD_AP) return `Only a unit with at least ${TAG_TEAM_MIN_CARD_AP}AP on its card can use Tag-Team.`;
     if (lockedAssist || pendingAssistDeployment || providerChain || readySpellReact) return 'Resolve your current action first.';
     if (abilityReinforcePending && !abilityReinforcePending.apCost) {
       return `${abilityReinforcePending.sourceTitle}: Reinforce ${abilityReinforcePending.card.name} or click Skip first.`;
@@ -4253,7 +4252,7 @@ export default function App() {
     askCardChoice(
       {
         title: 'Tag-Team',
-        message: `Choose another friendly unit. It may use up to ${TAG_TEAM_BUDGET}AP worth of actions now (or the AP on its card, if lower); then ${u.card.name} gains ${TAG_TEAM_REFUND}AP.`,
+        message: `Choose another friendly unit. It may use up to ${TAG_TEAM_BUDGET}AP worth of actions now (or the AP on its card, if lower); then ${u.card.name} carries on.`,
         board: 'unit',
         options: [
           ...getTagTeamPartners(u).map(([h, p]) => ({ label: `${p.card.name} (${h})`, value: p.instanceId, hex: h })),
@@ -4269,7 +4268,7 @@ export default function App() {
     );
   };
 
-  // The commander pays 3AP; the partner takes over as the acting unit with its budget (its own AP is put back after)
+  // The commander pays 2AP; the partner takes over as the acting unit with its budget (its own AP is put back after)
   const startTagTeam = (partnerId: string) => {
     const commander = activeTurnUnit;
     const cHex = activeTurnUnitHex;
@@ -4332,11 +4331,11 @@ export default function App() {
     playCardDrawSound();
     appendLog('turn', `${commander.card.name} used Tag-Team: ${partner.card.name} acts with ${budget} AP`);
     showNotification(
-      `Tag-Team: ${partner.card.name} acts now with ${budget} AP. When it's out of AP or you click Done, ${commander.card.name} gains ${TAG_TEAM_REFUND}AP and carries on.`
+      `Tag-Team: ${partner.card.name} acts now with ${budget} AP. When it's out of AP or you click Done, ${commander.card.name} carries on.`
     );
   };
 
-  // Hands the turn back to the commander (it gains 1AP), or ends the turn if the commander is gone
+  // Hands the turn back to the commander, or ends the turn if the commander is gone or has no AP left
   const finishTagTeam = () => {
     const tt = tagTeam;
     if (!tt) return;
@@ -4349,7 +4348,6 @@ export default function App() {
       const ph = Object.keys(next).find((h) => next[h].instanceId === tt.partnerInstanceId);
       if (ph) next[ph] = { ...next[ph], currentAp: tt.partnerSavedAp, turnStartingAp: tt.partnerSavedStartingAp };
       const ch = Object.keys(next).find((h) => next[h].instanceId === tt.commanderInstanceId);
-      if (ch) next[ch] = { ...next[ch], currentAp: next[ch].currentAp + TAG_TEAM_REFUND };
       return next;
     });
     setActiveAbility(null);
@@ -4362,14 +4360,18 @@ export default function App() {
       return;
     }
     const commander = unitsOnBoard[cHex];
+    if (commander.currentAp <= 0) {
+      appendLog('turn', `Tag-Team: ${tt.partnerName} is done; ${tt.commanderName} has no AP left`);
+      showNotification(`Tag-Team: ${tt.partnerName} is done. ${tt.commanderName} has no AP left, so the turn ends.`);
+      switchTurn(false, true);
+      return;
+    }
     setTagTeam(null);
     setActiveTurnUnitHex(cHex);
     setSelectedHex(cHex);
     setFocusCard(null);
-    appendLog('turn', `Tag-Team: ${tt.partnerName} is done; ${tt.commanderName} gains ${TAG_TEAM_REFUND}AP`);
-    showNotification(
-      `Tag-Team: ${tt.partnerName} is done. ${tt.commanderName} gains ${TAG_TEAM_REFUND}AP and carries on (${commander.currentAp + TAG_TEAM_REFUND} AP).`
-    );
+    appendLog('turn', `Tag-Team: ${tt.partnerName} is done; ${tt.commanderName} carries on`);
+    showNotification(`Tag-Team: ${tt.partnerName} is done. ${tt.commanderName} carries on (${commander.currentAp} AP).`);
   };
   const tagTeamBlock = getTagTeamBlock(activeTurnUnit);
 
@@ -10172,6 +10174,9 @@ export default function App() {
           (!conditionalKb.if ||
             (conditionalKb.if === 'thisAbilityUsedOnTargetEarlierThisTurn'
               ? usedOnTargetBefore
+              : // "The first time this ability is used each turn, apply knockback 1" (e.g. Gale Shove): this use isn't counted yet
+              conditionalKb.if === 'thisAbilityNotUsedEarlierThisTurn'
+              ? !(activeTurnUnit.usedTurnCounts?.[String(activeAbility.baseAbilityId || activeAbility.id)] || 0)
               : evalAttackerCondition(
                   conditionalKb.if,
                   activeTurnUnit,
@@ -10180,7 +10185,7 @@ export default function App() {
         const ownOptionalKb = conditionalKbHolds && conditionalKb!.optional ? conditionalKb!.distance : 0;
         const ownKbTiles =
           getAbilityKnockbackTiles(activeAbility) || (conditionalKbHolds && !conditionalKb!.optional ? conditionalKb!.distance : 0);
-        // (a straight-line attack pushes its target on along the line, from however far away, e.g. Perforation: away from the
+        // (a straight-line attack pushes its target on along the line, from however far away, e.g. Gale Shove: away from the
         // tile before it)
         const shotLine =
           ownKbTiles > 0 && isStraightLineAbility(activeAbility)
@@ -19141,16 +19146,19 @@ export default function App() {
         else beginReinforcePicking();
       }
     });
-    // Tag-Team (while one is under way, its banner and Done are in the player's turn panel)
-    out.push({
-      key: 'tagTeam',
-      name: 'Tag-Team',
-      cost: `${TAG_TEAM_COST} AP`,
-      text: `Choose another friendly unit. That unit may immediately use up to ${TAG_TEAM_BUDGET}AP worth of actions for free. If that unit has less than ${TAG_TEAM_BUDGET}AP on its card, use up that number of AP worth of actions instead. Then, this unit gains ${TAG_TEAM_REFUND}AP. Use only once per turn, and only if another friendly unit has not used this ability this turn.`,
-      usable: !locked && !tagTeamBlock,
-      why: tagTeamBlock || undefined,
-      onClick: handleTagTeamClick
-    });
+    // Tag-Team (while one is under way, its banner and Done are in the player's turn panel). Not shown at all on a unit
+    // with under 3AP on its card, which can never use it.
+    if ((u.card.ap || 0) >= TAG_TEAM_MIN_CARD_AP) {
+      out.push({
+        key: 'tagTeam',
+        name: 'Tag-Team',
+        cost: `${TAG_TEAM_COST} AP`,
+        text: TAG_TEAM_TEXT,
+        usable: !locked && !tagTeamBlock,
+        why: tagTeamBlock || undefined,
+        onClick: handleTagTeamClick
+      });
+    }
     // Assist (while one is under way, its banner and Cancel are in the player's turn panel)
     if (!pendingAssistDeployment && !lockedAssist) {
       out.push({
@@ -19606,7 +19614,7 @@ export default function App() {
               >
                 <a
                   role="menuitem"
-                  href="/assets/rules/rules.pdf?v=2026-12-05"
+                  href="/assets/rules/rules.pdf?v=2026-12-07"
                   target="_blank"
                   rel="noopener"
                   onClick={() => setIsGameMenuOpen(false)}
@@ -19670,15 +19678,19 @@ export default function App() {
 
           <button
             onClick={() => {
-              if (activeTab === 'play') return;
+              if (activeTab === 'play' || !cardsReady) return;
               setIsPlayModeOpen(true);
             }}
-            className={`flex items-center gap-2 px-6 py-2.5 text-base font-black transition-all rounded-xl shadow-md uppercase tracking-wider cursor-pointer active:scale-95 ${
-              activeTab === 'play'
+            // (not until every card face is drawn: see the loading panel in CardImageContext)
+            disabled={!cardsReady}
+            className={`flex items-center gap-2 px-6 py-2.5 text-base font-black transition-all rounded-xl shadow-md uppercase tracking-wider ${
+              !cardsReady
+                ? 'text-red-50/50 bg-red-950 ring-1 ring-red-900/60 cursor-not-allowed'
+                : activeTab === 'play'
                 ? 'bg-red-700 text-red-50 ring-2 ring-red-600 shadow-red-900/20'
-                : 'text-red-50 bg-red-800 hover:bg-red-700 ring-1 ring-red-600/60'
+                : 'text-red-50 bg-red-800 hover:bg-red-700 ring-1 ring-red-600/60 cursor-pointer active:scale-95'
             }`}
-            title="Choose how to play, then select decks and enter the match arena"
+            title={cardsReady ? 'Choose how to play, then select decks and enter the match arena' : 'Loading the cards: Play opens once they are ready'}
           >
             <Play className="w-4 h-4 fill-current" />
             <span>Play</span>

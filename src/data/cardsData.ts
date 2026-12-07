@@ -11011,8 +11011,8 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "skillful_joust",
           "name": "Skillful Joust",
-          "cost": 3,
-          "text": "Armour up to 2, then move up to 3 tiles in a chosen direction. For each tile moved this way, deals 5 damage to the enemy in the direction moved (if there is one).",
+          "cost": 2,
+          "text": "Armour up to 2, then move up to 3 tiles in a chosen direction. For each tile moved this way, deals 4 damage to the enemy in the direction moved (if there is one).",
           "effects": [
             {
               "type": "armour",
@@ -11029,7 +11029,7 @@ export const initialCardsData: CardsDataSchema = {
             },
             {
               "type": "damage",
-              "amount": 5,
+              "amount": 4,
               "hits": {
                 "perTileMoved": 1
               },
@@ -11206,13 +11206,23 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "canopy_cover",
           "name": "Canopy Cover",
-          "cost": 2,
-          "text": "This unit cannot be the target of abilities until the end of your opponent's next turn.",
+          "cost": 1,
+          "text": "This unit cannot be the target of abilities until the end of your opponent's next turn. This unit's turn ends. During your next turn, this unit can't use this ability.",
           "effects": [
             {
               "type": "cannotBeTargeted",
               "target": "self",
               "duration": "opponentNextTurn"
+            },
+            {
+              "type": "endTurn",
+              "target": "self"
+            },
+            {
+              "type": "lockAbility",
+              "target": "self",
+              "ability": "canopy_cover",
+              "duration": "yourNextTurn"
             }
           ],
           "tags": [
@@ -12865,8 +12875,11 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "roar_of_the_pride",
           "name": "Roar of the Pride",
-          "cost": 2,
-          "text": "Choose a friendly basic unit. It may immediately use a 1AP melee attack for free.",
+          "cost": 1,
+          "text": "Choose a friendly basic unit. It may immediately use a 1AP melee attack for free. Use only once per turn.",
+          "limits": {
+            "oncePerTurn": true
+          },
           "effects": [
             {
               "type": "grantAction",
@@ -20145,7 +20158,7 @@ export const initialCardsData: CardsDataSchema = {
       "reinforce": {
         "mode": "basic"
       },
-      "hp": 19,
+      "hp": 17,
       "ap": 2,
       "art": "art/soul_lancer.png",
       "passives": [
@@ -20164,6 +20177,25 @@ export const initialCardsData: CardsDataSchema = {
         }
       ],
       "abilities": [
+        {
+          "id": "stake_driver",
+          "name": "Stake Driver",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Deals 7 damage. Use only once each turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 7,
+              "hits": 1
+            }
+          ]
+        },
         {
           "id": "carls_lance",
           "name": "Carl's Lance",
@@ -20228,13 +20260,14 @@ export const initialCardsData: CardsDataSchema = {
           "id": "smoke_and_mirrors",
           "name": "Smoke and Mirrors",
           "trigger": "turnStart",
-          "text": "At the start of each player's turn, armour up to the number of Illusory Walls you control.",
+          "text": "At the start of each player's turn, armour up to the number of Illusory Walls you control, to a maximum of 4 armour.",
           "effects": [
             {
               "type": "armour",
               "target": "self",
               "upTo": {
-                "perFriendlyToken": "illusory_wall"
+                "perFriendlyToken": "illusory_wall",
+                "max": 4
               }
             }
           ]
@@ -22815,8 +22848,8 @@ export const initialCardsData: CardsDataSchema = {
       ],
       "abilities": [
         {
-          "id": "perforation",
-          "name": "Perforation",
+          "id": "gale_shove",
+          "name": "Gale Shove",
           "cost": 1,
           "straightLine": true,
           "target": "direction",
@@ -22826,7 +22859,7 @@ export const initialCardsData: CardsDataSchema = {
           ],
           "rangeText": "1-3",
           "targetText": "straight line",
-          "text": "Deals 5 damage to the first unit on the path. Knockback 1.",
+          "text": "Deals 5 damage to the first unit on the path. The first time this ability is used each turn, apply knockback 1.",
           "effects": [
             {
               "type": "damage",
@@ -22837,7 +22870,8 @@ export const initialCardsData: CardsDataSchema = {
             {
               "type": "knockback",
               "target": "hitUnit",
-              "distance": 1
+              "distance": 1,
+              "if": "thisAbilityNotUsedEarlierThisTurn"
             }
           ]
         },
@@ -23312,13 +23346,19 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Bubble Shield",
           "cost": 2,
           "target": "self",
-          "text": "If you control fewer than six Illusory Walls, create an Illusory Wall token on each empty tile at exactly range 2 (they are tokens with 1HP, 0AP, and no abilities).",
+          "text": "If you control fewer than six Illusory Walls, create an Illusory Wall token on each empty tile at exactly range 2 (they are tokens with 1HP, 0AP, and no abilities). During your next turn, this unit cannot use this ability.",
           "effects": [
             {
               "type": "createToken",
               "token": "illusory_wall",
               "tile": "eachEmptyTileAtRange:2",
               "if": "friendlyTokensAtMost:illusory_wall:5"
+            },
+            {
+              "type": "lockAbility",
+              "target": "self",
+              "ability": "bubble_shield",
+              "duration": "yourNextTurn"
             }
           ]
         },

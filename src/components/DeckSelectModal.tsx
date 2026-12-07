@@ -192,6 +192,27 @@ const PRESET_DECKS = [
       'carapace_crusher', 'carapace_crusher', 'carapace_crusher',
       'jaw_plant', 'jaw_plant', 'jaw_plant'
     ]
+  },
+  {
+    id: 'preset_dun_an_ghaoithe_moire',
+    name: 'Dún an Ghaoithe Móire le hAdam',
+    cardIds: [
+      'nimbus_mage', 'nimbus_mage', 'nimbus_mage',
+      'nimbus_warden', 'nimbus_warden', 'nimbus_warden',
+      'nimbus_fighter', 'nimbus_fighter', 'nimbus_fighter',
+      'solar_plunderer', 'solar_plunderer', 'solar_plunderer',
+      'musket_plunderer', 'musket_plunderer', 'musket_plunderer',
+      'quartermaster_plunderer', 'quartermaster_plunderer', 'quartermaster_plunderer',
+      'illusion_mage', 'illusion_mage', 'illusion_mage',
+      'ocean_pearl_mage', 'ocean_pearl_mage', 'ocean_pearl_mage',
+      'archivist_sage', 'archivist_sage', 'archivist_sage',
+      'tamer_of_whirling_winds', 'tamer_of_whirling_winds', 'tamer_of_whirling_winds',
+      'barrier_arcanist', 'barrier_arcanist',
+      'salty_port_swindler', 'salty_port_swindler',
+      'carapace_crusher', 'carapace_crusher',
+      'corrosive_wyvern', 'corrosive_wyvern',
+      'gemstone_paladin', 'gemstone_paladin'
+    ]
   }
 ];
 

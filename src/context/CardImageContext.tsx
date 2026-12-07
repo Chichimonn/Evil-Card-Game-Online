@@ -313,71 +313,6 @@ function useRotatingMessage(active: boolean): string {
   return LOADING_MESSAGES[index] || 'Loading cards...';
 }
 
-// ---- The loading screen's background ----
-// The sets' backgrounds, shown blurred one after another, each slowly panning across. They are blurred in the files
-// (public/assets/backgrounds/loading, made by npm run card-backgrounds from the small copies the card faces use): a live
-// blur across the whole screen, redrawn every frame while it pans, took the computer's time away from drawing the
-// cards. A set without a blurred copy yet shows its card copy, blurred live. The keyframes live here rather than in
-// index.css: that stylesheet is part of the card faces' signature, so a change to it would draw every saved face again.
-const BACKDROP_IMAGES: { blurred: string; fallback: string }[] = Array.from(
-  new Set(RENDERED_CARDS.map(getCardBackgroundPath).filter((p): p is string => Boolean(p)))
-).map((fallback) => ({ blurred: fallback.replace('/assets/art/card-backgrounds/', '/assets/backgrounds/loading/'), fallback }));
-const BACKDROP_LIVE_BLUR = 'blur(14px) saturate(1.1)';
-const BACKDROP_SECONDS_EACH = 8;
-// Each pan moves the picture up to 12% of its size each way, scaled 1.4x: the 20% it overhangs the screen on each side
-// covers the 16.8% that moves it, so its edges never come into view
-const BACKDROP_PANS = ['loading-pan-a', 'loading-pan-b', 'loading-pan-c', 'loading-pan-d'];
-const BACKDROP_CSS = `
-@keyframes loading-pan-a { from { transform: scale(1.4) translate(-12%, -6%); } to { transform: scale(1.4) translate(12%, 6%); } }
-@keyframes loading-pan-b { from { transform: scale(1.4) translate(10%, 8%); } to { transform: scale(1.4) translate(-10%, -8%); } }
-@keyframes loading-pan-c { from { transform: scale(1.4) translate(-10%, 8%); } to { transform: scale(1.4) translate(10%, -8%); } }
-@keyframes loading-pan-d { from { transform: scale(1.4) translate(12%, -4%); } to { transform: scale(1.4) translate(-12%, 4%); } }
-.loading-backdrop-image { will-change: transform, opacity; }
-@media (prefers-reduced-motion: reduce) { .loading-backdrop-image { animation: none !important; } }
-`;
-
-const LoadingBackdrop: React.FC = () => {
-  // The picture showing, and the one fading out under it (only those two pan)
-  const [shown, setShown] = useState<{ current: number; previous: number | null }>({ current: 0, previous: null });
-  // Sets with no blurred copy (shown blurred live instead)
-  const [noBlurredCopy, setNoBlurredCopy] = useState<Set<number>>(() => new Set());
-  useEffect(() => {
-    if (BACKDROP_IMAGES.length < 2) return;
-    const timer = setInterval(
-      () => setShown(({ current }) => ({ current: (current + 1) % BACKDROP_IMAGES.length, previous: current })),
-      BACKDROP_SECONDS_EACH * 1000
-    );
-    return () => clearInterval(timer);
-  }, []);
-  const { current, previous } = shown;
-  return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-      <style>{BACKDROP_CSS}</style>
-      {BACKDROP_IMAGES.map((image, i) => (
-        <img
-          key={image.fallback}
-          src={noBlurredCopy.has(i) ? image.fallback : image.blurred}
-          onError={() => setNoBlurredCopy((prev) => (prev.has(i) ? prev : new Set(prev).add(i)))}
-          alt=""
-          className="loading-backdrop-image absolute inset-0 w-full h-full object-cover"
-          style={{
-            opacity: i === current ? 1 : 0,
-            transition: 'opacity 1.6s ease-in-out',
-            ...(noBlurredCopy.has(i) ? { filter: BACKDROP_LIVE_BLUR } : {}),
-            // Each picture pans for a little longer than it's shown, so it never stops while in view
-            animation: `${BACKDROP_PANS[i % BACKDROP_PANS.length]} ${BACKDROP_SECONDS_EACH * 2}s ease-in-out infinite alternate`,
-            // (only the two in view move: the rest wait, unseen)
-            animationPlayState: i === current || i === previous ? 'running' : 'paused'
-          }}
-        />
-      ))}
-      {/* Darkened, most of all at the edges, so the panel stands out */}
-      <div className="absolute inset-0 bg-[#0c0a09]/55" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,rgba(12,10,9,0.85)_100%)]" />
-    </div>
-  );
-};
-
 export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const allCards = RENDERED_CARDS;
   const totalCount = allCards.length;
@@ -574,57 +509,48 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         getCardImage
       }}
     >
-      {/* Loading screen displaying the full size and resolution card back image rotated 90 degrees clockwise */}
+      {/* While the card faces are drawn, a small panel in the bottom-right corner shows how far along it is (the game is
+          usable meanwhile, except Play: see App). It never takes clicks, and goes once every face is ready. */}
       {!isReady && (
-        <div className="fixed inset-0 bg-[#0c0a09] z-[99999] flex items-center justify-center select-none text-stone-200 p-2 sm:p-4 overflow-hidden">
-          <LoadingBackdrop />
-
-          {/* Everything shown while loading, in one panel over the backdrop, at the game's starting size (see utils/device) */}
-          <div style={{ zoom: STARTING_SCALE }} className="relative flex flex-col items-center gap-6 px-3 pt-8 pb-5 sm:px-10 rounded-3xl border border-stone-700/60 bg-stone-950/85 shadow-[0_30px_80px_rgba(0,0,0,0.8)] max-w-full">
-          {/* Card back image rotated 90 degrees clockwise at full size and resolution */}
-          <div className="relative flex items-center justify-center drop-shadow-[0_25px_60px_rgba(0,0,0,0.95)]">
-            <div className="w-[336px] sm:w-[420px] h-[240px] sm:h-[300px] relative overflow-hidden rounded-2xl border-2 border-stone-800 shadow-2xl flex items-center justify-center bg-[#1e191a] animate-in fade-in zoom-in-95 duration-200">
-              <img
-                src="/assets/frames/cardback.png"
-                alt="Loading Cards"
-                className="w-[240px] sm:w-[300px] h-[336px] sm:h-[420px] object-cover select-none pointer-events-none"
-                style={{
-                  transform: 'rotate(90deg)',
-                  imageRendering: '-webkit-optimize-contrast'
-                }}
-              />
-            </div>
+        <div
+          style={{ zoom: STARTING_SCALE }}
+          className="fixed bottom-3 right-3 z-[99999] w-72 max-w-[calc(100vw-1.5rem)] flex flex-col items-center gap-2 px-3 pt-3 pb-2 rounded-2xl border border-stone-700/60 bg-stone-950/90 shadow-[0_12px_32px_rgba(0,0,0,0.7)] select-none pointer-events-none text-stone-200"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="w-[168px] h-[120px] relative overflow-hidden rounded-xl border-2 border-stone-800 flex items-center justify-center bg-[#1e191a]">
+            <img
+              src="/assets/frames/cardback.png"
+              alt="Loading Cards"
+              className="w-[120px] h-[168px] max-w-none object-cover"
+              style={{ transform: 'rotate(90deg)' }}
+            />
           </div>
-
-          <div className="w-72 sm:w-96 max-w-full flex flex-col items-center gap-2.5">
-            <div className="flex items-center justify-end w-full text-xs font-mono text-stone-500">
+          <div className="w-full flex flex-col items-center gap-1.5">
+            <div className="flex items-center justify-end w-full text-[10px] font-mono text-stone-500">
               <span>
                 {loadedCount} / {totalCount}
               </span>
             </div>
-            <div className="w-full h-1.5 bg-stone-900 rounded-full overflow-hidden border border-stone-800">
+            <div className="w-full h-1 bg-stone-900 rounded-full overflow-hidden border border-stone-800">
               <div
                 className="h-full bg-sky-500 transition-all duration-75 ease-out rounded-full"
-                style={{
-                  width: `${totalCount > 0 ? Math.round((loadedCount / totalCount) * 100) : 0}%`
-                }}
+                style={{ width: `${totalCount > 0 ? Math.round((loadedCount / totalCount) * 100) : 0}%` }}
               />
             </div>
-            {/* A rotating message (see data/loadingMessages.ts) under the bar. Its box is a fixed three lines tall (the
-                longest message takes two on the narrowest panel), so nothing moves as messages change */}
-            <div className="w-full h-[3.75rem] mt-1 overflow-hidden">
-              <p key={loadingMessage} className="w-full text-center text-sm leading-5 font-mono text-stone-300 animate-in fade-in duration-300">
+            {/* A rotating message (see data/loadingMessages.ts), in a box a fixed three lines tall so nothing moves */}
+            <div className="w-full h-[3rem] overflow-hidden">
+              <p key={loadingMessage} className="w-full text-center text-[11px] leading-4 font-mono text-stone-300 animate-in fade-in duration-300">
                 {loadingMessage}
               </p>
             </div>
             {/* Phones and tablets only (see utils/device) */}
             {IS_MOBILE_DEVICE && (
-              <div role="note" className="w-full rounded-lg border border-amber-500/50 bg-amber-950/60 px-3 py-2 text-center text-xs leading-snug text-amber-200">
+              <div role="note" className="w-full rounded-lg border border-amber-500/50 bg-amber-950/60 px-2 py-1.5 text-center text-[10px] leading-snug text-amber-200">
                 <span className="font-semibold text-amber-300">Heads up:</span> EVIL Card Game is made for desktop. It may
                 run slowly or not work right on phones and tablets, so play here at your own risk.
               </div>
             )}
-          </div>
           </div>
         </div>
       )}
@@ -648,9 +574,9 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         )}
       </div>
 
-      {/* The game mounts once the faces are drawn: behind the loading screen it would draw every card live a second time
-          (the gallery shows a live card until its face exists), and its large page slows down every capture */}
-      {isReady ? children : null}
+      {/* The game is there from the start; while faces are still being drawn, a card without one shows the card back
+          rather than being drawn live (see CardThumbnail), which would slow every capture down */}
+      {children}
     </CardImageContext.Provider>
   );
 };

@@ -29,7 +29,7 @@ export interface TurnUniversals {
 
 /**
  * A Tag-Team under way ("Choose another friendly unit. That unit may immediately use up to 2AP worth of actions for
- * free... Then, this unit gains 1AP."): the partner acts with a temporary AP budget, then the commander's turn goes on.
+ * free..."): the partner acts with a temporary AP budget, then the commander's turn goes on (or ends, at 0AP).
  */
 export interface TagTeamState {
   commanderInstanceId: string;

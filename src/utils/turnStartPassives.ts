@@ -109,6 +109,9 @@ export function applyTurnStartPassives(
         // "Armour up to the number of Illusory Walls you control" (e.g. Smoke and Mirrors): { upTo: { perFriendlyToken } }
         const tokenId = (armourEffect.upTo as any).perFriendlyToken;
         upTo = Object.values(units).filter((u) => u.owner === unit.owner && u.card.id === tokenId).length;
+        // "..., to a maximum of N armour": { upTo: { perFriendlyToken, max } }
+        const cap = (armourEffect.upTo as any).max;
+        if (typeof cap === 'number') upTo = Math.min(upTo, cap);
       } else if (armourEffect && typeof armourEffect.amount === 'number') {
         upTo = armourEffect.amount;
       } else {

@@ -8,7 +8,7 @@ export const CardThumbnail: React.FC<{
   customArtUrl?: string;
   allowScrollAbilities?: boolean;
 }> = ({ card, customArtUrl, allowScrollAbilities = false }) => {
-  const { cardImages } = useCardImages();
+  const { cardImages, isReady } = useCardImages();
   const preloadedImage = cardImages[card.id];
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -42,6 +42,16 @@ export const CardThumbnail: React.FC<{
       }
     }
   };
+
+  // Still loading and this card's face isn't drawn yet: the card back, until it is (a live card per gallery slot would
+  // slow the drawing of the faces right down)
+  if (!preloadedImage && !isReady && !allowScrollAbilities && !customArtUrl) {
+    return (
+      <div className="w-full aspect-[5/7] relative overflow-hidden bg-black flex items-center justify-center select-none rounded-lg" title={card.name}>
+        <img src="/assets/frames/cardback.png" alt={card.name} className="w-full h-full object-cover pointer-events-none select-none opacity-80" />
+      </div>
+    );
+  }
 
   // If pre-rendered full card image is available and scrollable abilities not requested, render image directly
   if (preloadedImage && !allowScrollAbilities && !customArtUrl) {

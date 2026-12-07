@@ -197,7 +197,7 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
               <div className="text-xs text-stone-200">
                 <strong className="text-sky-200">{tagTeam.partnerName}</strong> acts for{' '}
                 <strong className="text-sky-200">{tagTeam.commanderName}</strong> with up to {tagTeam.budget} AP. Then{' '}
-                {tagTeam.commanderName} gains 1AP and carries on.
+                {tagTeam.commanderName} carries on.
               </div>
             </div>
           )}
