@@ -33,9 +33,18 @@ const ICON_OPACITY = 0.7;
 // (a dark edge all round, so the number reads on any icon)
 const NUMBER_SHADOW = '0 0 2px #000, 0 0 2px #000, 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000';
 
-export const StatIcon: React.FC<{ kind: StatKind; value: number; title?: string; className?: string }> = ({
+export const StatIcon: React.FC<{
+  kind: StatKind;
+  value: number;
+  // Shown as "value/outOf" on one line, still centred on the icon (e.g. HP out of the unit's printed HP while it's
+  // hovered: wider than the icon, it reaches past both its sides evenly)
+  outOf?: number;
+  title?: string;
+  className?: string;
+}> = ({
   kind,
   value,
+  outOf,
   title,
   className = ''
 }) => {
@@ -50,8 +59,8 @@ export const StatIcon: React.FC<{ kind: StatKind; value: number; title?: string;
   }, [kind, hasIcon]);
 
   const number = (
-    <span className="relative text-white text-sm font-mono font-black leading-none" style={{ textShadow: NUMBER_SHADOW }}>
-      {value}
+    <span className="relative text-white text-sm font-mono font-black leading-none whitespace-nowrap" style={{ textShadow: NUMBER_SHADOW }}>
+      {outOf !== undefined ? `${value}/${outOf}` : value}
     </span>
   );
 

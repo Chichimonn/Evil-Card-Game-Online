@@ -390,6 +390,9 @@ const BASELINE_ZOOM = 100; // Baseline zoom is 100%
 // Where the camera starts (and goes back to on Reset): home, the board's centre (where D4, D3 and E3 meet) in the middle
 // of the part of the battlefield that's in view (see boardHome). Panning reaches MAX_CAMERA_PAN either way from there.
 const DEFAULT_CAMERA_PAN = { x: 0, y: 0 };
+// How long a unit previewed on the big card during another unit's turn stays up after the cursor leaves it, so there's
+// time to get the cursor onto the card (see peekUnit)
+const PEEK_GRACE_MS = 1600;
 // How many times its on-screen size the board is laid out before the camera shrinks it back (sharper tilted and zoomed
 // in, at the cost of more drawing: 1 turns it off)
 const BOARD_SUPERSAMPLE = 2;
@@ -463,8 +466,9 @@ export default function App() {
   const [hoveredCard, setHoveredCard] = useState<CardItem | null>(null);
   // The board unit being hovered, with its owner (an enemy's preview is outlined in red)
   // (onlyAbilityId: a unit off the board, shown with only the ability it's doing not greyed out, e.g. Bounce Up High)
-  // The enemy unit shown on the big card while another unit takes the turn (see focusPeek). It stays a moment after the
-  // cursor leaves it, and for as long as the cursor is on the card, so the card's abilities can be hovered for their range.
+  // A unit (enemy or friendly) shown on the big card while another unit takes the turn (see focusPeek). It stays a moment
+  // after the cursor leaves it (PEEK_GRACE_MS), and for as long as the cursor is on the card, so the card's abilities can
+  // be hovered for their range. Hovering or clicking the unit taking the turn brings its menu straight back.
   const [peekUnit, setPeekUnit] = useState<{ card: CardItem; owner: PlayerId; onlyAbilityId?: string; hex?: string } | null>(null);
   const peekClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const peekHeldRef = useRef(false);
@@ -480,7 +484,14 @@ export default function App() {
       if (peekHeldRef.current) return;
       setPeekUnit(null);
       setPeekHoveredAbility(null);
-    }, 600);
+    }, PEEK_GRACE_MS);
+  };
+  // (the turn unit's menu back now: no waiting out the grace)
+  const clearPeekNow = () => {
+    cancelPeekClear();
+    peekHeldRef.current = false;
+    setPeekUnit(null);
+    setPeekHoveredAbility(null);
   };
   const hoveredStandeeCard = hoveredCard;
   const setHoveredStandeeCard = setHoveredCard;
@@ -2659,10 +2670,10 @@ export default function App() {
   const shownFocus: { card: CardItem; owner?: PlayerId; onlyAbilityId?: string } | null = focusIsTurnUnit
     ? { card: activeTurnUnit!.card, owner: activeTurnUnit!.owner }
     : focusCard;
-  // While a unit is taking the turn, an enemy unit hovered on the board shows on the big card for as long as it's
-  // hovered (a preview only: no actions); the turn unit comes back as soon as the cursor moves off it
+  // While a unit is taking the turn, any other unit hovered on the board (enemy or friendly) shows on the big card for as
+  // long as it's hovered (a preview only: no actions); the turn unit comes back once the cursor moves off it
   // (it stays up a moment after the cursor leaves the unit, and while the cursor is on the card: see peekUnit)
-  const focusPeek = activeTurnUnit && peekUnit && peekUnit.owner !== activeTurnUnit.owner ? peekUnit : null;
+  const focusPeek = activeTurnUnit && peekUnit && peekUnit.hex !== activeTurnUnitHex ? peekUnit : null;
   // (a new player's turn starts with nothing in focus: in hot seat, the last player's hand card isn't left showing)
   useEffect(() => {
     setFocusCard(null);
@@ -3688,6 +3699,8 @@ export default function App() {
     if (activeAbility || !previewAbility || !previewFromHex) return [];
     const hasRange =
       (Array.isArray(previewAbility.range) && previewAbility.range.length > 0) ||
+      // (a melee ability prints no range: it reaches the tiles around the unit, as range 1 does)
+      isStatedMeleeAbility(previewAbility) ||
       isStraightLineAbility(previewAbility) ||
       isChargeFlightAbility(previewAbility) ||
       Boolean(getPathSpec(previewAbility));
@@ -20601,7 +20614,11 @@ export default function App() {
                   <HexGridArena
                     hexColors={hexColors}
                     selectedHex={selectedHex}
-                    onHexClick={handleHexClick}
+                    onHexClick={(hex) => {
+                      // (clicking the unit taking the turn brings its menu straight back, as hovering it does)
+                      if (hex === activeTurnUnitHex && peekUnit) clearPeekNow();
+                      handleHexClick(hex);
+                    }}
                     unitsOnBoard={unitsOnBoard}
                     activeTurnUnitHex={abilityReinforcePending ? null : activeTurnUnitHex}
                     validMoveHexes={validMoveHexes}
@@ -20632,12 +20649,15 @@ export default function App() {
                     isMovingMode={isMovingMode}
                     onHoverUnitCard={(card, owner, onlyAbilityId, hex) => {
                       setHoveredStandeeCard(card);
-                      // (an enemy of the unit taking the turn shows on the big card; anything else lets it go, after a
-                      // moment, so the cursor can get to the card)
-                      if (card && owner && activeTurnUnit && owner !== activeTurnUnit.owner) {
+                      // (any other unit than the one taking the turn shows on the big card; the unit taking the turn
+                      // brings its menu straight back; anything else lets the preview go, after a moment, so the cursor
+                      // can get to the card)
+                      if (card && owner && activeTurnUnit && hex && hex !== activeTurnUnitHex) {
                         cancelPeekClear();
                         if (peekUnit?.card !== card || peekUnit?.hex !== hex) setPeekHoveredAbility(null);
                         setPeekUnit({ card, owner, onlyAbilityId, hex });
+                      } else if (card && activeTurnUnit && hex === activeTurnUnitHex) {
+                        if (peekUnit) clearPeekNow();
                       } else if (peekUnit) {
                         clearPeekSoon();
                       }

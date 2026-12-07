@@ -14,6 +14,9 @@ export interface StandeeBadgesProps {
   armour: number;
   currentAp: number;
   isActiveTurnUnit?: boolean;
+  // The pointer is over the unit: its HP shows out of its printed HP (fullHp), for a quick read of how hurt it is
+  isHovered?: boolean;
+  fullHp?: number;
   // Cards attached to it (e.g. fairies): their names, and whether each one's bonus applies now
   attachedCards?: { name: string; passiveName?: string; active: boolean }[];
   hasReflect?: boolean;
@@ -44,6 +47,8 @@ export const StandeeBadges: React.FC<StandeeBadgesProps> = ({
   armour,
   currentAp,
   isActiveTurnUnit = false,
+  isHovered = false,
+  fullHp,
   attachedCards = [],
   hasReflect = false,
   hasFlawlessParry = false,
@@ -70,6 +75,7 @@ export const StandeeBadges: React.FC<StandeeBadgesProps> = ({
       <StatIcon
         kind="hp"
         value={Math.max(0, card.hp - damageCounters)}
+        outOf={isHovered ? fullHp ?? card.hp : undefined}
         title={
           leaderBonusHp > 0
             ? `HP: ${card.hp - damageCounters} / ${card.hp} (including +${leaderBonusHp} from Leader of the Bunch)`

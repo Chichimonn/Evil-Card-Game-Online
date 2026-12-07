@@ -214,37 +214,6 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
     });
   }, [unitsOnBoard, getCameraDepth, cellsById]);
 
-  // Each unit's badges, drawn on the flat layer over the board (in the same far-to-near order, so nearer ones sit on top)
-  const unitBadges = sortedUnits.map(([hexId, unit]) => ({
-    id: unit.instanceId,
-    badges: {
-      card: unit.card,
-      damageCounters: unit.damageCounters,
-      armour: unit.armour,
-      currentAp: unit.currentAp,
-      isActiveTurnUnit: activeTurnUnitHex === hexId,
-      attachedCards: describeAttachments(unit).map((a) => ({ name: a.card.name, passiveName: a.passive?.name, active: a.active })),
-      hasReflect: Boolean(unit.reflectStance),
-      hasFlawlessParry: unit.reflectStance?.preventUpTo !== undefined,
-      bonusRange: unit.bonusRangeThisTurn || 0,
-      hasMoveTax: hasColdFeetEffect(unit, unitsOnBoard) && !unit.movedThisTurn,
-      hasMoveTaxRestOfTurn: Boolean(unit.statuses?.includes(MOVE_TAX_REST_OF_TURN)),
-      hasNoxiousBurst: hasNoxiousBurstEffect(unit),
-      hasActionTax: Boolean(unit.statuses?.includes(ACTION_TAX)),
-      hasOverloadLock: Object.values(unit.lockedAbilities || {}).some((lock) => isLockActive(lock as any)),
-      hasCannotPromoteOrFuse: Boolean(unit.statuses?.includes('cannot_promote_or_fuse')),
-      hasCannotMove: Boolean(unit.statuses?.includes('cannot_move')),
-      hasSelfCannotMove: Boolean(unit.statuses?.includes('cant_move_self')),
-      hasPassivesRemoved: Boolean(unit.statuses?.includes('passives_removed')),
-      hasReactImmunity: Boolean(unit.statuses?.includes('immune_to_react')),
-      isUntargetable: Boolean(unit.statuses?.includes('untargetable')),
-      sharesArmour: Boolean(unit.statuses?.includes('shares_armour')),
-      readiedAbilityName: unit.readySpell?.abilityName,
-      hasDeathMark: Boolean(unit.deathMark || unit.statuses?.includes('death_mark')),
-      leaderBonusHp: getLeaderOfTheBunchBonusHp(unit, unitsOnBoard)
-    } as StandeeBadgesProps
-  }));
-
   // Click resolver: Always routes clicks to the actual hex tile under the cursor.
   // Fixes the persistent bug where clicking on or near standees clicked the wrong hex.
   // What the pointer is on: the board is tilted in 3D and the units stand up from it, and the browser's own
@@ -274,6 +243,40 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
   // The unit whose tile the pointer is over (its figure brightens, and its card shows in the preview)
   const hoveredHexRef = useRef<string | null>(null);
   const [hoveredUnitHex, setHoveredUnitHex] = useState<string | null>(null);
+
+  // Each unit's badges, drawn on the flat layer over the board (in the same far-to-near order, so nearer ones sit on top)
+  const unitBadges = sortedUnits.map(([hexId, unit]) => ({
+    id: unit.instanceId,
+    badges: {
+      card: unit.card,
+      damageCounters: unit.damageCounters,
+      armour: unit.armour,
+      currentAp: unit.currentAp,
+      isActiveTurnUnit: activeTurnUnitHex === hexId,
+      isHovered: hoveredUnitHex === hexId,
+      // (its printed HP: without bonus HP, e.g. Leader of the Bunch's, which its card's HP counts)
+      fullHp: unit.baseMaxHp ?? unit.card.hp,
+      attachedCards: describeAttachments(unit).map((a) => ({ name: a.card.name, passiveName: a.passive?.name, active: a.active })),
+      hasReflect: Boolean(unit.reflectStance),
+      hasFlawlessParry: unit.reflectStance?.preventUpTo !== undefined,
+      bonusRange: unit.bonusRangeThisTurn || 0,
+      hasMoveTax: hasColdFeetEffect(unit, unitsOnBoard) && !unit.movedThisTurn,
+      hasMoveTaxRestOfTurn: Boolean(unit.statuses?.includes(MOVE_TAX_REST_OF_TURN)),
+      hasNoxiousBurst: hasNoxiousBurstEffect(unit),
+      hasActionTax: Boolean(unit.statuses?.includes(ACTION_TAX)),
+      hasOverloadLock: Object.values(unit.lockedAbilities || {}).some((lock) => isLockActive(lock as any)),
+      hasCannotPromoteOrFuse: Boolean(unit.statuses?.includes('cannot_promote_or_fuse')),
+      hasCannotMove: Boolean(unit.statuses?.includes('cannot_move')),
+      hasSelfCannotMove: Boolean(unit.statuses?.includes('cant_move_self')),
+      hasPassivesRemoved: Boolean(unit.statuses?.includes('passives_removed')),
+      hasReactImmunity: Boolean(unit.statuses?.includes('immune_to_react')),
+      isUntargetable: Boolean(unit.statuses?.includes('untargetable')),
+      sharesArmour: Boolean(unit.statuses?.includes('shares_armour')),
+      readiedAbilityName: unit.readySpell?.abilityName,
+      hasDeathMark: Boolean(unit.deathMark || unit.statuses?.includes('death_mark')),
+      leaderBonusHp: getLeaderOfTheBunchBonusHp(unit, unitsOnBoard)
+    } as StandeeBadgesProps
+  }));
   const handleBoardHover = (e: React.MouseEvent) => {
     const t = boardTargetAt(e.clientX, e.clientY);
     const hex = t && (unitsOnBoard[t.hex] || airborneTiles[t.hex]) ? t.hex : null;

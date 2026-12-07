@@ -315,6 +315,20 @@ export const FocusCardPanel: React.FC<Props> = ({
     return { animationDelay: pulseDelaysRef.current[key] };
   };
 
+  // A preview's light on hover, also drawn on the card's own box under its text (a layer over the box would cover the
+  // ability's name, which hangs over the box's top edge)
+  useEffect(() => {
+    if (!hoverOnly || interactive || hovered === null) return;
+    const box = boxesRef.current[passiveCount + hovered];
+    if (!box) return;
+    const layer = box.querySelector<HTMLElement>(':scope > [data-box-bg]') || box;
+    layer.style.transition = 'box-shadow 120ms';
+    layer.style.boxShadow = HOVER_GLOW;
+    return () => {
+      layer.style.boxShadow = '';
+    };
+  }, [hoverOnly, interactive, hovered, passiveCount, rects]);
+
   // The light, dimming and press on the card's own ability boxes (drawn under their text, see above)
   useEffect(() => {
     if (!interactive) return;
@@ -627,14 +641,7 @@ export const FocusCardPanel: React.FC<Props> = ({
                     onHoverAbility?.(null);
                   }}
                   className="absolute rounded-lg"
-                  style={{
-                    left: rect.left,
-                    top: rect.top,
-                    width: rect.width,
-                    height: rect.height,
-                    boxShadow: hovered === i ? HOVER_GLOW : undefined,
-                    transition: 'box-shadow 120ms'
-                  }}
+                  style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
                 />
               );
             })}
