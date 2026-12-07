@@ -188,7 +188,7 @@ async function prepareHaloedArt(): Promise<Record<string, string>> {
   }
   const next: Record<string, string> = {};
   const sources = fs.existsSync(ART_DIR)
-    ? fs.readdirSync(ART_DIR).filter((f) => /\.png$/i.test(f) && f.toLowerCase() !== 'background.png')
+    ? fs.readdirSync(ART_DIR).filter((f) => /\.png$/i.test(f) && !['background.png', 'cardback.png'].includes(f.toLowerCase()))
     : [];
   let made = 0;
   const startedAt = Date.now();

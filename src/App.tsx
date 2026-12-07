@@ -19461,19 +19461,17 @@ export default function App() {
         }}
       >
         <div className="flex items-center gap-3 h-full py-0.5">
-          {/* The game's logo: the card back, turned on its side as on the loading screen, filling the bar's height and
-              zoomed in on its middle, where "EVIL Card Game" is (the words take the middle third of its width, so drawn at
-              176 x 247 they fill the bar's 60px; the window shows them and the marks either side). No frame: the card back's
-              colour is the bar's (#2f2829), so it runs straight into it. */}
+          {/* The game's logo: the card back, filling the bar's height and cropped to its title ("EVIL Card Game", just
+              below its middle). No frame: the card back's colour is the bar's (#2f2829), so it runs straight into it. */}
           <div
             className="relative h-[60px] w-[160px] shrink-0 overflow-hidden flex items-center justify-center bg-[#2f2829]"
             title="EVIL Card Game"
           >
             <img
-              src="/assets/frames/cardback.png"
+              src="/assets/art/cardback.png"
               alt="EVIL Card Game"
-              className="w-[176px] h-[247px] max-w-none shrink-0 select-none pointer-events-none"
-              style={{ transform: 'rotate(90deg)' }}
+              className="w-full h-full object-cover select-none pointer-events-none"
+              style={{ objectPosition: '50% 52%' }}
             />
           </div>
           {/* Game version and build fingerprint (online players must match, see src/version.ts), and under it the newest

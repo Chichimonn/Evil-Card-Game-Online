@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useMemo } from 'react';
 import { CardItem } from '../types/card';
 import { initialCardsData } from '../data/cardsData';
 import {
@@ -19,10 +19,10 @@ import { IS_MOBILE_DEVICE, FACE_PIXEL_RATIO, STARTING_SCALE } from '../utils/dev
 // Every card face drawn: the real cards, then the tokens (shown after them in the gallery)
 const RENDERED_CARDS: CardItem[] = [...initialCardsData.cards, ...getTokenGalleryCards(initialCardsData)];
 
+// (the drawing progress isn't shared: it changes with every face, and each change would draw the whole game again)
 interface CardImageContextType {
   cardImages: Record<string, string>;
   isReady: boolean;
-  loadedCount: number;
   totalCount: number;
   getCardImage: (cardId: string) => string | undefined;
 }
@@ -30,10 +30,13 @@ interface CardImageContextType {
 const CardImageContext = createContext<CardImageContextType>({
   cardImages: {},
   isReady: false,
-  loadedCount: 0,
   totalCount: RENDERED_CARDS.length,
   getCardImage: () => undefined
 });
+
+// While faces are drawn, the ones done are handed to the game at most this often (each hand-over draws the game again;
+// the gallery turns those cards over)
+const FACE_SHARE_MS = 350;
 
 export const useCardImages = () => useContext(CardImageContext);
 
@@ -390,7 +393,9 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       // 3. Draw the faces one after another (drawing is the page's own work, so several at once only get in each
       // other's way), each face's PNG being encoded off the page's main work while the next face is drawn
-      const queue = [...missingCards];
+      // (in the gallery's order, the order the cards are listed in, so the gallery fills in from the top; cards sitting
+      // out, which the gallery doesn't show, last)
+      const queue = [...missingCards.filter((c) => !c.sittingOut), ...missingCards.filter((c) => c.sittingOut)];
       const setSlot = (slot: number, card: CardItem | null) =>
         setDrawSlots((prev) => {
           const next = prev.slice();
@@ -401,6 +406,14 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // Time spent in each part of drawing, for the log
       const spent = { mount: 0, pictures: 0, capture: 0 };
       const encoding: Promise<void>[] = [];
+      let shareTimer: ReturnType<typeof setTimeout> | null = null;
+      const shareSoon = () => {
+        if (shareTimer) return;
+        shareTimer = setTimeout(() => {
+          shareTimer = null;
+          setCardImages({ ...currentMap });
+        }, FACE_SHARE_MS);
+      };
       const drawCard = async (card: CardItem, slot: number) => {
         let mark = performance.now();
         const lap = (part: keyof typeof spent) => {
@@ -464,6 +477,7 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             if (!png) return;
             currentMap[card.id] = URL.createObjectURL(png);
             setLoadedCount(Object.keys(currentMap).length);
+            shareSoon();
             if (keep) saveCachedCardFace(card.id, { sig: signatures[card.id], png, pixelRatio: FACE_PIXEL_RATIO });
           })
         );
@@ -480,6 +494,7 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       await Promise.all(encoding);
 
       // Cleanup
+      if (shareTimer) clearTimeout(shareTimer);
       setDrawSlots([]);
       window.__CARD_IMAGE_CACHE__ = currentMap;
       setCardImages({ ...currentMap });
@@ -497,18 +512,13 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     initCardImages();
   }, [allCards, totalCount]);
 
-  const getCardImage = (cardId: string) => cardImages[cardId];
+  const contextValue = useMemo(
+    () => ({ cardImages, isReady, totalCount, getCardImage: (cardId: string) => cardImages[cardId] }),
+    [cardImages, isReady, totalCount]
+  );
 
   return (
-    <CardImageContext.Provider
-      value={{
-        cardImages,
-        isReady,
-        loadedCount,
-        totalCount,
-        getCardImage
-      }}
-    >
+    <CardImageContext.Provider value={contextValue}>
       {/* While the card faces are drawn, a small panel in the bottom-right corner shows how far along it is (the game is
           usable meanwhile, except Play: see App). It never takes clicks, and goes once every face is ready. */}
       {!isReady && (
@@ -519,11 +529,12 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           aria-live="polite"
         >
           <div className="w-[168px] h-[120px] relative overflow-hidden rounded-xl border-2 border-stone-800 flex items-center justify-center bg-[#1e191a]">
+            {/* The card back, cropped to its title (which sits just below its middle) */}
             <img
-              src="/assets/frames/cardback.png"
+              src="/assets/art/cardback.png"
               alt="Loading Cards"
-              className="w-[120px] h-[168px] max-w-none object-cover"
-              style={{ transform: 'rotate(90deg)' }}
+              className="w-full h-full object-cover"
+              style={{ objectPosition: '50% 52%' }}
             />
           </div>
           <div className="w-full flex flex-col items-center gap-1.5">
