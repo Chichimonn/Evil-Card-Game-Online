@@ -40,7 +40,7 @@ export const TYPE_LINES: Record<string, string> = {
   "cutthroat_assassin": "Basic Unit.", // Cutthroat Assassin
   "poisonblade_assassin": "Basic Unit.", // Poisonblade Assassin
   "blood_sage": "Basic Unit.", // Blood Sage
-  "fateweaver_sage": "Basic Unit.", // Fateweaver Sage
+  "illusion_sage": "Basic Unit.", // Illusion Sage
   "ocean_plunderer": "Basic Unit.", // Ocean Plunderer
   "twinaxe_plunderer": "Basic Unit.", // Twinaxe Plunderer
   "daring_cavalier": "Promote a Knight.", // Daring Cavalier
@@ -249,7 +249,7 @@ export const TYPE_LINES: Record<string, string> = {
   "carrion_drakeling": "Basic Unit.", // Carrion Drakeling
   "smokescreen_drakeling": "Basic Unit.", // Smokescreen Drakeling
   "stalking_wildcat": "Basic Unit.", // Stalking Wildcat
-  "packhunter_wildcat": "Basic Unit.", // Packhunter Wildcat
+  "desert_pack_wildcat": "Basic Unit.", // Desert Pack Wildcat
   "chain_whip_fighter": "Basic Unit.", // Chain Whip Fighter
   "surveying_sage": "Basic Unit.", // Surveying Sage
   "javelin_knight": "Basic Unit.", // Javelin Knight

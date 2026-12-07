@@ -188,7 +188,7 @@ const PRESET_DECKS = [
       'surveying_sage', 'surveying_sage',
       'blood_sage', 'blood_sage', 'blood_sage',
       'archivist_sage', 'archivist_sage',
-      'fateweaver_sage', 'fateweaver_sage',
+      'illusion_sage', 'illusion_sage',
       'carapace_crusher', 'carapace_crusher', 'carapace_crusher',
       'jaw_plant', 'jaw_plant', 'jaw_plant'
     ]

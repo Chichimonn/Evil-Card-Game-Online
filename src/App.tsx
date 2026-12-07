@@ -7406,7 +7406,7 @@ export default function App() {
       return;
     }
 
-    // 1. Realm Warp (Fateweaver Sage)
+    // 1. Realm Warp (Illusion Sage)
     if (abilityId === 'realm_warp') {
       if (stage === 1) {
         setMultiStageState({
@@ -7463,7 +7463,7 @@ export default function App() {
 
         playCardDrawSound();
         showNotification(
-          `Fateweaver Sage used Realm Warp! Placed ${unitToWarp.card.name} onto ${destHex}${
+          `${activeTurnUnit.card.name} used ${ability.name}! Placed ${unitToWarp.card.name} onto ${destHex}${
             isFriendly ? ` and granted armour up to ${getAbilityArmour(ability, 'placedUnit').upTo}!` : '!'
           } (${cost} AP spent, ${newAp} AP remaining).`
         );
@@ -17906,7 +17906,7 @@ export default function App() {
     );
   };
 
-  // Foresight (Fateweaver Sage): when this unit takes a turn, scry 1
+  // Foresight (Illusion Sage): when this unit takes a turn, scry 1
   const triggerForesight = (unit: BattlefieldUnit) => {
     const foresight = getUnitPassives(unit).find(
       (p) => p.trigger === 'self.takesTurn' && ((p.effects || []) as any[]).some((e: any) => e.type === 'lookTop')

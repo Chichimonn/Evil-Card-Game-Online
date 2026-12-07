@@ -547,7 +547,7 @@ export function getMultiStageTargetInfo(
     };
   }
   
-  // 1. Realm Warp (Fateweaver Sage)
+  // 1. Realm Warp (Illusion Sage)
   // Stage 1: Choose empty tile in range 1-3
   // Stage 2: Choose unit surrounding that chosen tile
   if (abilityId === 'realm_warp') {

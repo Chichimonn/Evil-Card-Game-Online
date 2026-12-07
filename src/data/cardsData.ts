@@ -2273,9 +2273,9 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "fateweaver_sage",
+      "id": "illusion_sage",
       "set": "Realms of Man",
-      "name": "Fateweaver Sage",
+      "name": "Illusion Sage",
       "type": "unit",
       "basic": true,
       "reinforce": {
@@ -2283,7 +2283,7 @@ export const initialCardsData: CardsDataSchema = {
       },
       "hp": 17,
       "ap": 2,
-      "art": "art/fateweaver_sage.png",
+      "art": "art/illusion_sage.png",
       "passives": [
         {
           "id": "foresight",
@@ -18592,9 +18592,9 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "packhunter_wildcat",
+      "id": "desert_pack_wildcat",
       "set": "Bridging the Gap",
-      "name": "Packhunter Wildcat",
+      "name": "Desert Pack Wildcat",
       "type": "unit",
       "basic": true,
       "reinforce": {
@@ -18602,7 +18602,7 @@ export const initialCardsData: CardsDataSchema = {
       },
       "hp": 17,
       "ap": 2,
-      "art": "art/packhunter_wildcat.png",
+      "art": "art/desert_pack_wildcat.png",
       "passives": [
         {
           "id": "pack_instinct",
@@ -22524,7 +22524,7 @@ export const initialCardsData: CardsDataSchema = {
             1,
             9
           ],
-          "rangeText": "9",
+          "rangeText": "1-9",
           "target": "tile",
           "targetText": "straight line",
           "text": "Scorch all tiles along the path until the end of your next turn.",
@@ -24049,7 +24049,9 @@ export const RENAMED_CARD_IDS: Record<string, string> = {
   bosun_plunderer: 'knight_of_the_open_book', // Bosun Plunderer became Knight of the Open Book (Parallel Challengers)
   warden_of_the_gate: 'keeper_of_the_gate', // Warden of the Gate became Keeper of the Gate
   swashbuckle_plunderer: 'ocean_plunderer', // Swashbuckle Plunderer became Ocean Plunderer
-  sloshing_ooze: 'ocean_wave_ooze' // Sloshing Ooze became Ocean Wave Ooze
+  sloshing_ooze: 'ocean_wave_ooze', // Sloshing Ooze became Ocean Wave Ooze
+  packhunter_wildcat: 'desert_pack_wildcat', // Packhunter Wildcat became Desert Pack Wildcat
+  fateweaver_sage: 'illusion_sage' // Fateweaver Sage became Illusion Sage
 };
 
 export const resolveCardId = (id: string): string => RENAMED_CARD_IDS[id] || id;

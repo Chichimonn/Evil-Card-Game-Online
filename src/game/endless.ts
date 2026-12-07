@@ -27,7 +27,7 @@ export const WAVES_PER_ROUND = 10;
 export const CPU_EXCLUDED_UNITS = new Set<string>([
   'archivist_sage',
   'blood_sage',
-  'fateweaver_sage',
+  'illusion_sage',
   'lunar_sage',
   'surveying_sage',
   'skeleton_sage',
