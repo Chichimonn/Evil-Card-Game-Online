@@ -111,6 +111,9 @@ const LIVE_OVER_IMAGE_CSS = `
 .focus-live-over-image { visibility: hidden; }
 .focus-live-over-image [data-card-text] { visibility: visible; }
 .focus-live-over-image.focus-live-ap [title^="Action Points:"] { visibility: visible; }
+.focus-text-under { visibility: hidden; }
+.focus-text-under [data-card-text] { visibility: visible; }
+.focus-text-under [data-card-text] * { color: #000 !important; -webkit-text-stroke: 0 !important; text-shadow: none !important; }
 `;
 
 // The light around a box: on hover, and (stronger) while it's the ability being used
@@ -536,6 +539,30 @@ export const FocusCardPanel: React.FC<Props> = ({
           <div className={`absolute inset-0 overflow-hidden bg-black ${actions.length > 0 ? 'rounded-t-xl' : 'rounded-xl'}`}>
             {faceImage && (
               <img src={faceImage} alt={card.name} draggable={false} className="absolute inset-0 w-full h-full pointer-events-none" />
+            )}
+            {/* Between the image and the live card: the card's text section again, its text plain black (no outline), so
+                where a live box swells or presses in, what shows behind it is a quiet copy rather than the image's bright
+                printed text. Only here: the card's image and every other view of it keep their own text. */}
+            {faceImage && (
+              <div
+                aria-hidden
+                className="absolute top-0 left-0 pointer-events-none focus-text-under"
+                style={{
+                  zoom: cardZoom,
+                  transform: `scale(${scale / cardZoom})`,
+                  transformOrigin: 'top left',
+                  width: `${CARD_FACE_WIDTH}px`,
+                  height: '1050px'
+                }}
+              >
+                <CardView
+                  key={`${card.id}@${cardZoom}`}
+                  card={card}
+                  scale={1}
+                  id={`focus-card-under-${card.id}`}
+                  fillEdges={actions.length > 0 ? { top: true, sides: true } : undefined}
+                />
+              </div>
             )}
             <div
               ref={cardRef}
