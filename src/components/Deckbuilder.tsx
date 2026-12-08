@@ -1064,8 +1064,6 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
           {catalogCards.map(card => {
             const currentInDeck = deckEntries.find(e => e.card.id === card.id)?.quantity || 0;
             const isAtMax = currentInDeck >= 3;
-            const canAdd = !isAtMax && !isDeckFull;
-            const canRemove = currentInDeck > 0;
  
             return (
               /* Card image with a direct Add button */
@@ -1095,30 +1093,23 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                   )}
                 </div>
  
-                {/* Bottom Bar: Remove (blue) and Add (red), sharing the bar when both can be used, one filling it when only it
-                    can (the card above already shows its name, stats and classes) */}
-                <div className="p-2 bg-stone-900/90 border-t border-stone-800 rounded-b-xl flex gap-2">
-                  {canRemove && (
-                    <button
-                      onClick={() => handleRemoveCard(card.id)}
-                      className="flex-1 px-3.5 py-2 bg-sky-700 hover:bg-sky-600 text-sky-50 font-bold rounded-lg text-xs transition-colors flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer"
-                      title="Remove a copy from the deck"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                      <span>Remove</span>
-                    </button>
-                  )}
-                  {(canAdd || !canRemove) && (
-                    <button
-                      onClick={() => handleAddCard(card)}
-                      disabled={!canAdd}
-                      className="flex-1 px-3.5 py-2 bg-red-800 hover:bg-red-700 disabled:bg-stone-800 disabled:text-stone-500 disabled:cursor-not-allowed text-red-50 font-bold rounded-lg text-xs transition-colors flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer"
-                      title={isDeckFull ? 'Deck full (40/40)' : 'Add card to deck'}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>{canAdd ? 'Add' : 'Deck Full'}</span>
-                    </button>
-                  )}
+                {/* Bottom Bar: the Add button (the card above already shows its name, stats and classes) */}
+                <div className="p-3 bg-stone-900/90 border-t border-stone-800 rounded-b-xl flex items-center justify-end gap-2">
+                  <button
+                    onClick={() => handleAddCard(card)}
+                    disabled={isAtMax || isDeckFull}
+                    className="px-3.5 py-2 bg-red-800 hover:bg-red-700 disabled:bg-stone-800 disabled:text-stone-500 disabled:cursor-not-allowed text-red-50 font-bold rounded-lg text-xs transition-colors flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer shrink-0"
+                    title={
+                      isAtMax
+                        ? 'Max 3 copies reached'
+                        : isDeckFull
+                        ? 'Deck full (40/40)'
+                        : 'Add card to deck'
+                    }
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{isAtMax ? 'Max (3)' : isDeckFull ? 'Deck Full' : 'Add'}</span>
+                  </button>
                 </div>
               </div>
             );

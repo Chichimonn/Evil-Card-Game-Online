@@ -390,9 +390,8 @@ const BASELINE_ZOOM = 100; // Baseline zoom is 100%
 // Where the camera starts (and goes back to on Reset): home, the board's centre (where D4, D3 and E3 meet) in the middle
 // of the part of the battlefield that's in view (see boardHome). Panning reaches MAX_CAMERA_PAN either way from there.
 const DEFAULT_CAMERA_PAN = { x: 0, y: 0 };
-// How long a unit previewed on the big card during another unit's turn stays up after the cursor leaves it, so there's
-// time to get the cursor onto the card (see peekUnit)
-const PEEK_GRACE_MS = 1600;
+// How long after the board appears its home (the centred view) is still being worked out, while its layout settles
+const BOARD_HOME_SETTLE_MS = 2000;
 // How many times its on-screen size the board is laid out before the camera shrinks it back (sharper tilted and zoomed
 // in, at the cost of more drawing: 1 turns it off)
 const BOARD_SUPERSAMPLE = 2;
@@ -466,32 +465,22 @@ export default function App() {
   const [hoveredCard, setHoveredCard] = useState<CardItem | null>(null);
   // The board unit being hovered, with its owner (an enemy's preview is outlined in red)
   // (onlyAbilityId: a unit off the board, shown with only the ability it's doing not greyed out, e.g. Bounce Up High)
-  // A unit (enemy or friendly) shown on the big card while another unit takes the turn (see focusPeek). It stays a moment
-  // after the cursor leaves it (PEEK_GRACE_MS), and for as long as the cursor is on the card, so the card's abilities can
-  // be hovered for their range. Hovering or clicking the unit taking the turn brings its menu straight back.
-  const [peekUnit, setPeekUnit] = useState<{ card: CardItem; owner: PlayerId; onlyAbilityId?: string; hex?: string } | null>(null);
-  const peekClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const peekHeldRef = useRef(false);
+  // Another unit (enemy or friendly) shown on the big card while a unit takes the turn (see focusPeek): the one hovered,
+  // for as long as it's hovered, else the one clicked (pinned: it stays, and its abilities can be hovered on the card for
+  // their range, until something else is clicked or it's clicked again)
+  type PeekInfo = { card: CardItem; owner: PlayerId; onlyAbilityId?: string; hex?: string };
+  const [hoverPeek, setHoverPeek] = useState<PeekInfo | null>(null);
+  const [pinnedPeek, setPinnedPeek] = useState<PeekInfo | null>(null);
   const [peekHoveredAbility, setPeekHoveredAbility] = useState<CardAbility | null>(null);
-  const cancelPeekClear = () => {
-    if (peekClearTimerRef.current) clearTimeout(peekClearTimerRef.current);
-    peekClearTimerRef.current = null;
-  };
-  const clearPeekSoon = () => {
-    cancelPeekClear();
-    peekClearTimerRef.current = setTimeout(() => {
-      peekClearTimerRef.current = null;
-      if (peekHeldRef.current) return;
-      setPeekUnit(null);
-      setPeekHoveredAbility(null);
-    }, PEEK_GRACE_MS);
-  };
-  // (the turn unit's menu back now: no waiting out the grace)
-  const clearPeekNow = () => {
-    cancelPeekClear();
-    peekHeldRef.current = false;
-    setPeekUnit(null);
-    setPeekHoveredAbility(null);
+  // The unit chosen to take the turn, as it was just before (choosing it refreshes its AP and uses up what starts with
+  // its turn, e.g. Noxious Burst's 1 less AP): if it lets go of the turn before acting, or the player switches to
+  // another unit, it goes back to this, so choosing it again can't dodge those
+  const turnPickRef = useRef<{ hex: string; unit: BattlefieldUnit } | null>(null);
+  const restoreTurnPick = (hex: string | null) => {
+    const pick = turnPickRef.current;
+    turnPickRef.current = null;
+    if (!pick || !hex || pick.hex !== hex) return;
+    setUnitsOnBoard((prev) => (prev[hex]?.instanceId === pick.unit.instanceId ? { ...prev, [hex]: pick.unit } : prev));
   };
   const hoveredStandeeCard = hoveredCard;
   const setHoveredStandeeCard = setHoveredCard;
@@ -589,7 +578,11 @@ export default function App() {
   const boardWrapperRef = useRef<HTMLDivElement>(null);
   const handDockRef = useRef<HTMLDivElement>(null);
   // (watches the battlefield's layout while it's shown: set up again whenever its parts are new elements)
-  const boardHomeWatchRef = useRef<{ els: (Element | null)[]; observer: ResizeObserver } | null>(null);
+  const boardHomeWatchRef = useRef<{ els: (Element | null)[]; observer: ResizeObserver; onResize: () => void } | null>(null);
+  // Home is worked out as the board loads in (while its layout settles, BOARD_HOME_SETTLE_MS) and then left alone, so the
+  // camera never moves by itself mid-match (e.g. when the hand dock changes height): only a new board, or the window
+  // changing size, works it out again
+  const boardHomeSettleRef = useRef<{ wrapper: Element; until: number } | null>(null);
   useLayoutEffect(() => {
     const persp = boardPerspectiveRef.current;
     const wrapper = boardWrapperRef.current;
@@ -598,9 +591,15 @@ export default function App() {
     const watching = boardHomeWatchRef.current;
     if (watching && watching.els.every((el, i) => el === els[i])) return;
     watching?.observer.disconnect();
+    if (watching) window.removeEventListener('resize', watching.onResize);
     boardHomeWatchRef.current = null;
     if (!persp || !wrapper || !area) return;
-    const measure = () => {
+    if (boardHomeSettleRef.current?.wrapper !== wrapper) {
+      boardHomeSettleRef.current = { wrapper, until: performance.now() + BOARD_HOME_SETTLE_MS };
+    }
+    const settle = boardHomeSettleRef.current;
+    const measure = (force = false) => {
+      if (!force && performance.now() > settle.until) return;
       const marker = wrapper.querySelector('[data-board-centre]') as HTMLElement | null;
       if (!marker) return;
       // Where the centre is on the board (from the turning element's corner), and in the battlefield's layout (from the
@@ -634,11 +633,20 @@ export default function App() {
       setBoardHome((h) => (h.x === home.x && h.y === home.y ? h : home));
     };
     measure();
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => measure());
     els.forEach((el) => el && observer.observe(el));
-    boardHomeWatchRef.current = { els, observer };
+    const onResize = () => measure(true);
+    window.addEventListener('resize', onResize);
+    boardHomeWatchRef.current = { els, observer, onResize };
   });
-  useEffect(() => () => boardHomeWatchRef.current?.observer.disconnect(), []);
+  useEffect(
+    () => () => {
+      const watching = boardHomeWatchRef.current;
+      watching?.observer.disconnect();
+      if (watching) window.removeEventListener('resize', watching.onResize);
+    },
+    []
+  );
   // A camera a player set up themselves on their turn (rotate, zoom, pan) is theirs: their later turns start with it
   // instead of the default view, until they press Reset. markCameraChange is called by the camera controls only, so the
   // game's own camera turns are never saved.
@@ -2670,13 +2678,22 @@ export default function App() {
   const shownFocus: { card: CardItem; owner?: PlayerId; onlyAbilityId?: string } | null = focusIsTurnUnit
     ? { card: activeTurnUnit!.card, owner: activeTurnUnit!.owner }
     : focusCard;
-  // While a unit is taking the turn, any other unit hovered on the board (enemy or friendly) shows on the big card for as
-  // long as it's hovered (a preview only: no actions); the turn unit comes back once the cursor moves off it
-  // (it stays up a moment after the cursor leaves the unit, and while the cursor is on the card: see peekUnit)
-  const focusPeek = activeTurnUnit && peekUnit && peekUnit.hex !== activeTurnUnitHex ? peekUnit : null;
+  // While a unit is taking the turn, any other unit hovered on the board (enemy or friendly) shows on the big card while
+  // it's hovered, else the one clicked, while it's pinned (a preview only: no actions); otherwise the turn unit's menu
+  const shownPin =
+    pinnedPeek && pinnedPeek.hex && pinnedPeek.hex !== activeTurnUnitHex && unitsOnBoard[pinnedPeek.hex]?.card.id === pinnedPeek.card.id
+      ? pinnedPeek
+      : null;
+  const focusPeek = activeTurnUnit
+    ? hoverPeek && hoverPeek.hex !== activeTurnUnitHex
+      ? hoverPeek
+      : shownPin
+    : null;
   // (a new player's turn starts with nothing in focus: in hot seat, the last player's hand card isn't left showing)
   useEffect(() => {
     setFocusCard(null);
+    // (and a unit chosen last turn is never put back: see turnPickRef)
+    turnPickRef.current = null;
   }, [activePlayer]);
 
   // Board-wide state the damage rules read (scorched tiles, this turn's number)
@@ -3686,9 +3703,8 @@ export default function App() {
   // The menu can go away under the mouse (e.g. the turn ends), so a new acting unit starts with no preview
   useEffect(() => {
     setHoveredActionAbility(null);
-    // (the card can go away under the cursor too, with no mouse-leave to let it go)
-    peekHeldRef.current = false;
-    setPeekUnit(null);
+    setHoverPeek(null);
+    setPinnedPeek(null);
     setPeekHoveredAbility(null);
   }, [activeTurnUnitHex]);
   // (an ability hovered on an enemy unit's card, while it's shown during another unit's turn: its range around that unit)
@@ -12204,6 +12220,41 @@ export default function App() {
         setSelectedHex(hexId);
         return;
       }
+      // While a unit is taking the turn, clicking another unit it can't hand the turn to (an enemy, or a friendly unit once
+      // the turn unit has acted or when that unit can't take the turn) pins it on the big card, selected, for a look at its
+      // abilities' ranges: clicking it again, or anything else, lets it go (see onHexClick)
+      if (activeTurnUnitHex && activeTurnUnit && hexId !== activeTurnUnitHex) {
+        const canHandOver =
+          unitOnHex.owner === activePlayer &&
+          !unitHasActed(activeTurnUnit) &&
+          canChooseUnitForTurn(unitOnHex, unitsOnBoard, activePlayer).allowed;
+        if (!canHandOver) {
+          setPinnedPeek({ card: unitOnHex.card, owner: unitOnHex.owner, hex: hexId });
+          setPeekHoveredAbility(null);
+          setSelectedHex(hexId);
+          return;
+        }
+      }
+      // Clicking the unit taking the turn while it's selected and hasn't acted: it lets go of the turn (no unit is
+      // chosen), so another can be chosen. (Once it has acted it stays; clicking it brings its menu back. A click that only
+      // let go of a pinned preview doesn't count: its menu is back, and the next click lets go of it.)
+      if (
+        activeTurnUnitHex === hexId &&
+        activeTurnUnit &&
+        !shownPin &&
+        !isMidAction &&
+        !unitHasActed(activeTurnUnit) &&
+        selectedHex === hexId &&
+        !lockedAssist &&
+        !tagTeam
+      ) {
+        restoreTurnPick(hexId);
+        setActiveTurnUnitHex(null);
+        setSelectedHex(null);
+        setFocusCard(null);
+        setActiveAbility(null);
+        return;
+      }
       if (unitOnHex.owner === activePlayer) {
         const turnChoice = canChooseUnitForTurn(unitOnHex, unitsOnBoard, activePlayer);
         if (!turnChoice.allowed) {
@@ -12230,6 +12281,9 @@ export default function App() {
           }
         }
 
+        // (a unit switched away from before acting goes back to how it was: see turnPickRef)
+        if (activeTurnUnitHex) restoreTurnPick(activeTurnUnitHex);
+        turnPickRef.current = { hex: hexId, unit: unitOnHex };
         setActiveTurnUnitHex(hexId);
         setFocusCard(null);
         setActiveAbility(null);
@@ -20615,8 +20669,16 @@ export default function App() {
                     hexColors={hexColors}
                     selectedHex={selectedHex}
                     onHexClick={(hex) => {
-                      // (clicking the unit taking the turn brings its menu straight back, as hovering it does)
-                      if (hex === activeTurnUnitHex && peekUnit) clearPeekNow();
+                      // A pinned preview goes on any click: clicking the pinned unit again just lets it go (the turn
+                      // unit's menu and selection come back); anything else goes on to be what it is
+                      if (shownPin) {
+                        setPinnedPeek(null);
+                        setPeekHoveredAbility(null);
+                        if (hex === shownPin.hex) {
+                          setSelectedHex(activeTurnUnitHex);
+                          return;
+                        }
+                      }
                       handleHexClick(hex);
                     }}
                     unitsOnBoard={unitsOnBoard}
@@ -20649,17 +20711,12 @@ export default function App() {
                     isMovingMode={isMovingMode}
                     onHoverUnitCard={(card, owner, onlyAbilityId, hex) => {
                       setHoveredStandeeCard(card);
-                      // (any other unit than the one taking the turn shows on the big card; the unit taking the turn
-                      // brings its menu straight back; anything else lets the preview go, after a moment, so the cursor
-                      // can get to the card)
+                      // (any other unit than the one taking the turn shows on the big card while it's hovered, and goes
+                      // as soon as the cursor leaves it: click it to keep it there)
                       if (card && owner && activeTurnUnit && hex && hex !== activeTurnUnitHex) {
-                        cancelPeekClear();
-                        if (peekUnit?.card !== card || peekUnit?.hex !== hex) setPeekHoveredAbility(null);
-                        setPeekUnit({ card, owner, onlyAbilityId, hex });
-                      } else if (card && activeTurnUnit && hex === activeTurnUnitHex) {
-                        if (peekUnit) clearPeekNow();
-                      } else if (peekUnit) {
-                        clearPeekSoon();
+                        setHoverPeek({ card, owner, onlyAbilityId, hex });
+                      } else if (hoverPeek) {
+                        setHoverPeek(null);
                       }
                       // (into focus while no unit is taking the turn, and it stays there)
                       if (card && !activeTurnUnit) setFocusCard({ card, owner, onlyAbilityId });
@@ -20695,17 +20752,7 @@ export default function App() {
                   onWheel={(e) => e.stopPropagation()}
                 >
                   {focusPeek && (
-                    <div
-                      onMouseEnter={() => {
-                        peekHeldRef.current = true;
-                        cancelPeekClear();
-                      }}
-                      onMouseLeave={() => {
-                        peekHeldRef.current = false;
-                        setPeekUnit(null);
-                        setPeekHoveredAbility(null);
-                      }}
-                    >
+                    <div>
                     <FocusCardPanel
                       card={focusPeek.card}
                       customArtUrl={customArtMap[focusPeek.card.id]}
