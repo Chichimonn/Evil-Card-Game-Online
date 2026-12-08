@@ -1169,7 +1169,7 @@ export default function App() {
   }, [isGameMenuOpen]);
 
   useEffect(() => {
-    const audio = new Audio('/assets/music/music.mp3');
+    const audio = new Audio('/assets/music/EVIL-song.mp3');
     audio.loop = true;
     audio.volume = 0.5;
     audioRef.current = audio;
@@ -19713,8 +19713,8 @@ export default function App() {
                 />
 
                 <div className="mt-3 pt-2.5 border-t border-[#433738]/80 text-[11px]">
-                  <span className="block truncate font-mono text-stone-500" title="assets>music>music.mp3">
-                    music.mp3
+                  <span className="block truncate font-mono text-stone-500" title="assets>music>EVIL-song.mp3">
+                    EVIL-song.mp3
                   </span>
                 </div>
               </div>
