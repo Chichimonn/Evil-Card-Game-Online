@@ -104,7 +104,9 @@ import {
   providerUseKey,
   isArmourAbility,
   isTargetAbilityBorrower,
-  getBorrowableCards
+  getBorrowableCards,
+  linkBorrowedProvider,
+  providerCards
 } from './utils/promotedAbilities';
 import {
   ProviderChainState,
@@ -3509,7 +3511,7 @@ export default function App() {
       canUseAbilityThisTurn(activeTurnUnit, run.ability).allowed &&
       (!run.borrowed ||
         (canUseAbilityThisTurn(activeTurnUnit, run.borrowed).allowed &&
-          getQualifyingPromotedAbilities(run.ability, activeTurnUnit.promotedCards, activeTurnUnit).some((q) => q.ability.id === run.borrowed!.id)));
+          getQualifyingPromotedAbilities(run.ability, providerCards(run.ability, activeTurnUnit), activeTurnUnit).some((q) => q.ability.id === run.borrowed!.id)));
     if (!canUseAgain) return;
     if (run.borrowed) handlePromotedAbilitySelect(run.borrowed, run.ability);
     else handleAbilityClick(run.ability);
@@ -9917,8 +9919,10 @@ export default function App() {
         }
         return;
       }
-      // "Use a 1AP or 2AP ability of the target as this ability for free" (e.g. Synaptic Link): pick one of the target's
-      // (and the cards under it), then use it as a provider's free ability
+      // "Use a 1AP or 2AP ability of the target as this ability for free. Choose promoted units from under that unit if
+      // applicable" (e.g. Synaptic Link): pick one of the target's own abilities (the top unit's, never the cards under
+      // it), then use it as a provider's free ability. One that itself uses a promoted card's ability (e.g. Knightly
+      // Armament) picks from the cards under the target, not under this unit (see linkBorrowedProvider).
       if (isTargetAbilityBorrower(activeAbility)) {
         const targetUnit = unitsOnBoard[hexId];
         if (!targetUnit || hexId === activeTurnUnitHex) {
@@ -9926,7 +9930,17 @@ export default function App() {
           return;
         }
         const cards = getBorrowableCards(activeAbility, targetUnit);
-        const choices = getQualifyingPromotedAbilities(activeAbility, cards, activeTurnUnit);
+        const borrower = activeAbility;
+        // (a borrowed provider is only offered when there is something under the target for it to use)
+        const choices = getQualifyingPromotedAbilities(activeAbility, cards, activeTurnUnit).filter(
+          (c) =>
+            !isPromotedAbilityProvider(c.ability) ||
+            getQualifyingPromotedAbilities(
+              c.ability,
+              providerCards(linkBorrowedProvider(borrower, c.ability, targetUnit), activeTurnUnit),
+              activeTurnUnit
+            ).length > 0
+        );
         if (choices.length === 0) {
           showNotification(`${activeAbility.name}: ${targetUnit.card.name} has no ability it can use this way.`);
           return;
@@ -9942,6 +9956,11 @@ export default function App() {
             const pick = choices[parseInt(v, 10)];
             if (!pick) return;
             setActiveAbility(null);
+            // A provider (e.g. Knightly Armament): selected as this ability, its choices from under the target
+            if (isPromotedAbilityProvider(pick.ability)) {
+              handleAbilityClick(linkBorrowedProvider(parent, pick.ability, targetUnit));
+              return;
+            }
             handlePromotedAbilitySelect(pick.ability, parent, cards);
           }
         );
@@ -14477,10 +14496,10 @@ export default function App() {
       const chainBeforeMove: any = (chainUse?.before || []).find((e: any) => e.type === 'move' && e.target === 'self' && e.free);
       const startSpec =
         chainBeforeMove && !freeUse && !providerChain
-          ? getProviderChainSpec(ability, (activeTurnUnit.usedTurnCounts?.[ability.id] || 0) > 0, activeTurnUnit.promotedCards?.length || 0)
+          ? getProviderChainSpec(ability, (activeTurnUnit.usedTurnCounts?.[ability.id] || 0) > 0, providerCards(ability, activeTurnUnit)?.length || 0)
           : null;
       if (startSpec) {
-        if (getQualifyingPromotedAbilities(ability, activeTurnUnit.promotedCards, activeTurnUnit).length === 0) {
+        if (getQualifyingPromotedAbilities(ability, providerCards(ability, activeTurnUnit), activeTurnUnit).length === 0) {
           showNotification(`${ability.name}: there is no qualifying ability on the promoted cards.`);
           return;
         }
@@ -14498,7 +14517,7 @@ export default function App() {
           used: [],
           queue: [],
           phase: 'using',
-          promotedCards: activeTurnUnit.promotedCards || []
+          promotedCards: providerCards(ability, activeTurnUnit) || []
         });
         playCardDrawSound();
         const canStep = !isUnitMovementDisabled(activeTurnUnit) && getSurroundingHexes(casterHexNow).some((h) => !unitsOnBoard[h]);
@@ -15186,7 +15205,7 @@ export default function App() {
   // before the next one is chosen or used; the provider is finished when the last one resolves or the player cancels.
 
   const getChainQualifying = (parent: CardAbility) =>
-    getQualifyingPromotedAbilities(parent, activeTurnUnit?.promotedCards, activeTurnUnit);
+    getQualifyingPromotedAbilities(parent, providerCards(parent, activeTurnUnit), activeTurnUnit);
 
   // completed = false when cancelled: a provider's follow-up (e.g. Shadow Cast's free move) only happens if it finished
   const endProviderChain = (message: string, completed = true) => {
@@ -15415,7 +15434,7 @@ export default function App() {
         used: [],
         queue: [],
         phase: spec.chooseFirst ? 'choosing' : 'using',
-        promotedCards: activeTurnUnit.promotedCards || []
+        promotedCards: providerCards(parentAbility, activeTurnUnit) || []
       };
       const firstCheck = canAddToChain(draft, promotedAbility);
       if (!firstCheck.allowed) {
@@ -15780,7 +15799,7 @@ export default function App() {
     const chainSpec =
       providerChain && providerChain.parent.id === parentAbility.id
         ? providerChain.spec
-        : getProviderChainSpec(parentAbility, parentUsedBefore, activeTurnUnit.promotedCards?.length || 0);
+        : getProviderChainSpec(parentAbility, parentUsedBefore, providerCards(parentAbility, activeTurnUnit)?.length || 0);
     if (chainSpec) {
       handleChainSelect(promotedAbility, parentAbility, chainSpec);
       return;
@@ -15796,7 +15815,7 @@ export default function App() {
       return;
     }
     // Must still qualify right now (e.g. Cycle Through: not already chosen this way this turn)
-    const stillQualifies = getQualifyingPromotedAbilities(parentAbility, borrowedFrom || activeTurnUnit.promotedCards, activeTurnUnit).some(
+    const stillQualifies = getQualifyingPromotedAbilities(parentAbility, borrowedFrom || providerCards(parentAbility, activeTurnUnit), activeTurnUnit).some(
       (q) => q.ability.id === promotedAbility.id
     );
     if (!stillQualifies) {
@@ -19011,7 +19030,7 @@ export default function App() {
         // Choosing several promoted abilities before using them (e.g. Grand Metamorphosis): only ones the chain still
         // takes (not one already chosen when they must be different, not over its AP total, ...)
         const choosing = providerChain && providerChain.phase === 'choosing' && providerChain.parent.id === activeAbility.id ? providerChain : null;
-        const choices = getQualifyingPromotedAbilities(activeAbility, activeTurnUnit.promotedCards, activeTurnUnit).filter(
+        const choices = getQualifyingPromotedAbilities(activeAbility, providerCards(activeAbility, activeTurnUnit), activeTurnUnit).filter(
           (q) =>
             isCpuUsableAbility(q.ability) &&
             !turn.failed.has(`${activeAbility.id}:${q.ability.id}`) &&
@@ -19135,7 +19154,7 @@ export default function App() {
     const hasValidTarget = (ab: CardAbility, borrowed = false): boolean => {
       // One that borrows a promoted card's ability (e.g. Overload Gemstone): when one it can borrow has a target
       if (!borrowed && isPromotedAbilityProvider(ab)) {
-        return getQualifyingPromotedAbilities(ab, u.promotedCards, u).some(({ ability: p }) =>
+        return getQualifyingPromotedAbilities(ab, providerCards(ab, u), u).some(({ ability: p }) =>
           hasValidTarget(buildProviderExecutable(ab, p, { cost: 0, parentUsedBefore: false }), true)
         );
       }
@@ -19398,13 +19417,16 @@ export default function App() {
     // (the borrowing ability itself, or one cost of it, e.g. gemstone_hammer__cost_2; not a borrowed ability, whose id
     // joins its parent's and its own with "__")
     const isBorrower = isPromotedAbilityProvider(activeAbility) && (!activeAbility.id.includes('__') || activeAbility.id.includes('__cost_'));
+    // (a provider borrowed from another unit, e.g. through Synaptic Link: its free ability carries it, see linkedProvider)
     const parent = isBorrower
       ? activeAbility
-      : activeAbility.parentAbilityId
-        ? allAbs.find((a) => a.id === activeAbility.parentAbilityId) || null
-        : null;
+      : activeAbility.linkedProvider
+        ? activeAbility.linkedProvider
+        : activeAbility.parentAbilityId
+          ? allAbs.find((a) => a.id === activeAbility.parentAbilityId) || null
+          : null;
     if (!parent) return null;
-    let qualifying = getQualifyingPromotedAbilities(parent, u.promotedCards, u);
+    let qualifying = getQualifyingPromotedAbilities(parent, providerCards(parent, u), u);
     if (providerChain) {
       const ids = getChainCandidates(providerChain, getChainQualifying(providerChain.parent)).map((c) => c.ability.id);
       qualifying = qualifying.filter((q) => ids.includes(q.ability.id));

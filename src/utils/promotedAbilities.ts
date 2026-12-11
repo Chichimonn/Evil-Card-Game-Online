@@ -29,11 +29,41 @@ export function isTargetAbilityBorrower(ability: CardAbility | null | undefined)
   return Boolean(ability?.effects?.some((e: any) => e.type === 'useAbility' && e.source === 'targetUnit'));
 }
 
-/** The cards whose abilities such a borrower may use from this target. */
+/**
+ * The cards whose abilities such a borrower may use from this target: only the target's own (the top unit). The cards
+ * under it are never offered directly; "choose promoted units from under that unit if applicable"
+ * (includeTargetsPromotedCards) means an ability chosen that uses a promoted card's ability (e.g. Knightly Armament)
+ * uses the target's promoted cards (see linkBorrowedProvider).
+ */
 export function getBorrowableCards(ability: CardAbility, target: BattlefieldUnit): CardItem[] {
   const eff: any = ability.effects?.find((e: any) => e.type === 'useAbility' && e.source === 'targetUnit');
   if (!eff) return [];
-  return [target.card, ...(eff.includeTargetsPromotedCards ? target.promotedCards || [] : [])];
+  return [target.card];
+}
+
+/**
+ * A provider ability borrowed from a target (e.g. Synaptic Link choosing the target's Knightly Armament), made ready to
+ * use as the borrowing ability: it does what the provider does, picking from the target's promoted cards when the
+ * borrower says to (includeTargetsPromotedCards; otherwise there is nothing for it to pick from), and costs what the
+ * borrower costs. Its uses are recorded as the borrower's (baseAbilityId), and its choices show under the borrower's box.
+ */
+export function linkBorrowedProvider(borrower: CardAbility, provider: CardAbility, target: BattlefieldUnit): CardAbility {
+  const eff: any = borrower.effects?.find((e: any) => e.type === 'useAbility' && e.source === 'targetUnit');
+  const cost = getAbilityApCost(borrower);
+  return {
+    ...provider,
+    id: `${borrower.id}~${provider.id}`,
+    baseAbilityId: borrower.baseAbilityId || borrower.id,
+    name: `${borrower.name} (${provider.name})`,
+    cost,
+    selectedCost: cost,
+    promotedCardsFrom: eff?.includeTargetsPromotedCards ? [...(target.promotedCards || [])] : []
+  };
+}
+
+/** The promoted cards a provider picks from: a borrowed provider's own (see linkBorrowedProvider), else the unit's. */
+export function providerCards(ability: CardAbility | null | undefined, unit: BattlefieldUnit | null | undefined): CardItem[] | undefined {
+  return ability?.promotedCardsFrom ?? unit?.promotedCards;
 }
 
 /**
@@ -207,6 +237,8 @@ export function buildProviderExecutable(
     ...(useEff?.addTargets && typeof useEff.addTargets.max === 'number'
       ? { addTargets: { max: useEff.addTargets.max, perExtraTarget: useEff.addDamage?.amount?.perExtraTarget ?? 0 } }
       : {}),
+    // (a borrowed provider's free ability keeps picking from the same cards: see linkBorrowedProvider)
+    ...(parent.promotedCardsFrom ? { promotedCardsFrom: parent.promotedCardsFrom, linkedProvider: parent } : {}),
     ...(opts.extra || {})
   };
 }

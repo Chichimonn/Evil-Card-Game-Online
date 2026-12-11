@@ -37,6 +37,11 @@ export interface CardAbility {
   apSpentAs?: number;
   // On a provider's free ability: the promoted ability it uses (its once-per-turn limit is per ability, not provider)
   promotedAbilityId?: string;
+  // A provider borrowed from another unit (e.g. Knightly Armament through Synaptic Link): the promoted cards it uses are
+  // that unit's, not the cards under the unit using it (see providerCards). Carried onto its free abilities too, along
+  // with the borrowed provider itself (linkedProvider), so their menus and repeats keep using those cards.
+  promotedCardsFrom?: CardItem[];
+  linkedProvider?: CardAbility;
   // A readied ability used for free as a react on the opponent's turn (e.g. Ready Spell): no "this turn" limits apply
   readiedReact?: boolean;
   baseAbilityId?: string;

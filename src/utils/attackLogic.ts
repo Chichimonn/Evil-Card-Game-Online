@@ -1048,9 +1048,9 @@ export function getAbilityHitStructure(
   const repeatUse: any = (ability.effects || []).find((e: any) => e.type === 'useAbility' && typeof e.times === 'number' && e.times > 1);
   if (repeatUse) {
     const actualAttacker = attacker || options?.attacker;
-    const qualifying = actualAttacker?.promotedCards
-      ? getQualifyingPromotedAbilities(ability, actualAttacker.promotedCards)
-      : [];
+    // (a provider borrowed from another unit, e.g. through Synaptic Link, uses that unit's promoted cards)
+    const fromCards = ability.promotedCardsFrom ?? actualAttacker?.promotedCards;
+    const qualifying = fromCards ? getQualifyingPromotedAbilities(ability, fromCards) : [];
     if (qualifying.length > 0) {
       const firstPromo = qualifying[0].ability;
       const baseStruct = getAbilityHitStructure(firstPromo, actualAttacker, target, options);
