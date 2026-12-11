@@ -342,6 +342,7 @@ import {
   getMovedThroughUnitArmour,
   getDrawReplacement
 } from './utils/triggeredPassives';
+import { withEntryDirection, getLastMoveDirection } from './utils/moveDirection';
 import { evalAttackerCondition, markDamageCapUsed, attackBypassesAllArmour, evalDamageFormula, formulaDamageExceedsMax } from './utils/attackLogic';
 import { getAttackerLootPassives, getArmourDamagedLootPassives, getProviderLoot } from './utils/attackLoots';
 import { getAuraAbilityBlock, getAbilitiesUsedThisTurn, getSelfLockOf } from './utils/turnLimits';
@@ -812,6 +813,20 @@ export default function App() {
 
   // Scorched Tiles (e.g. from Volatile Hexes or Echoing Incantation)
   const [scorchedTiles, setScorchedTiles] = useState<Record<string, { expiresOnTurnEndFor: PlayerId; casterPlayer: PlayerId; skipTurnEnds?: number }>>({});
+  // "A unit moving onto or off of a scorched tile takes 4 damage": leaving one and landing on one are two separate
+  // instances (4 each, each reduced on its own, e.g. scorched to scorched is 8). path: the tiles in the order the unit
+  // went through them, its starting tile first (a one-tile move is [from, to]). Immunity is the caller's to check.
+  const scorchMoveDamage = (unit: BattlefieldUnit, path: string[], board: Record<string, BattlefieldUnit> = unitsOnBoard): number => {
+    let total = 0;
+    for (let i = 1; i < path.length; i++) {
+      const from = path[i - 1];
+      const to = path[i];
+      if (from === to) continue;
+      if (isTileScorched(from, board, scorchedTiles)) total += reduceNonAttackDamage(unit, 4);
+      if (isTileScorched(to, board, scorchedTiles)) total += reduceNonAttackDamage(unit, 4);
+    }
+    return total;
+  };
   // Units off the board for a while (e.g. Bounce Up High), by the tile they come back down on (see AirborneUnit)
   const [airborneUnits, setAirborneUnits] = useState<Record<string, AirborneUnit>>({});
   const airborneUnitsRef = useRef(airborneUnits);
@@ -2133,7 +2148,8 @@ export default function App() {
     const hex = Object.keys(board).find((h) => board[h].instanceId === moverInstanceId);
     if (!hex || path.length === 0) return board;
     const { newDirections, log } = logMoveDirections(board[hex], fromHex, path, turnCount);
-    let mover = { ...board[hex], moveDirectionLog: log };
+    // (and the way it entered the tile it ends on, for "the direction this unit last moved", e.g. Azure-Hot Point)
+    let mover = withEntryDirection({ ...board[hex], moveDirectionLog: log }, fromHex, path, turnCount, hex);
     // A unit carrying another (a carriesUnitOnTile passive) remembers the last empty tile it left, to put that unit down there
     if (mover.carriedUnit && fromHex) {
       const left = [fromHex, ...path.slice(0, -1)].filter((h) => h !== hex && !board[h]);
@@ -2591,8 +2607,10 @@ export default function App() {
         delete next[hex];
         next[move.to] = { ...unit, hexId: move.to };
         showNotification(`🌪️ ${unit.card.name} moved from ${hex} to ${move.to}.`);
-        if (!isImmuneToScorchDamage(unit) && (isTileScorched(hex, next, scorchedTiles) || isTileScorched(move.to, next, scorchedTiles))) {
-          next = resolvePassiveDamage(next, [{ hex: move.to, amount: 4, source: 'Scorched tile', notByTurnUnit: true }]);
+        // (read on the board before the move: the tile it left and the one it landed on)
+        const scorchHit = isImmuneToScorchDamage(unit) ? 0 : scorchMoveDamage(unit, [hex, move.to], { ...next, [hex]: unit });
+        if (scorchHit > 0) {
+          next = resolvePassiveDamage(next, [{ hex: move.to, amount: scorchHit, source: 'Scorched tile', notByTurnUnit: true }]);
         }
         next = applyMoveTriggers(next, id, [move.to], hex, false, turnPlayer);
       }
@@ -3594,9 +3612,10 @@ export default function App() {
     // moved and the 2 other directions on either side of it" (e.g. Nine Eyes): { type: 'modifyRange', appliesTo:
     // 'meleeAttacks', amount, if: 'self.movedThisTurn', directions: 'lastMovedAndEitherSide' }. Read as the straight
     // lines in those 3 directions.
-    const dirs = attackerUnit?.movedDirectionsThisTurn || [];
-    if (attackerUnit?.movedThisTurn && dirs.length > 0 && isStatedMeleeAbility(ability)) {
-      const lastDir = dirs[dirs.length - 1];
+    // (the way it entered the tile it's on, by any move this turn: see getLastMoveDirection)
+    const lastMoved = getLastMoveDirection(attackerUnit, sourceHex, turnCount);
+    if (attackerUnit?.movedThisTurn && lastMoved !== null && isStatedMeleeAbility(ability)) {
+      const lastDir = lastMoved;
       getUnitPassives(attackerUnit).forEach((p) =>
         (p.effects || []).forEach((e: any) => {
           if (e.type !== 'modifyRange' || e.appliesTo !== 'meleeAttacks' || e.directions !== 'lastMovedAndEitherSide') return;
@@ -6378,9 +6397,8 @@ export default function App() {
     if (finalHex !== casterHex) {
       const isImmuneToScorch =
         isImmuneToScorchDamage(activeTurnUnit);
-      const wasScorched = isTileScorched(finalHex, unitsOnBoard, scorchedTiles);
-      if (!isImmuneToScorch && wasScorched) {
-        const scorchDmg = reduceNonAttackDamage(activeTurnUnit, 4);
+      const scorchDmg = isImmuneToScorch ? 0 : scorchMoveDamage(activeTurnUnit, [casterHex, ...chargePath]);
+      if (scorchDmg > 0) {
         if (currentArmour >= scorchDmg) {
           currentArmour -= scorchDmg;
         } else {
@@ -6397,12 +6415,18 @@ export default function App() {
           else setPlayer2Graveyard((g) => [...g, activeTurnUnit.card]);
         }
       } else {
-        boardAfterMove[finalHex] = {
-          ...activeTurnUnit,
-          hexId: finalHex,
-          armour: currentArmour,
-          damageCounters: currentDamageCounters
-        };
+        boardAfterMove[finalHex] = withEntryDirection(
+          {
+            ...activeTurnUnit,
+            hexId: finalHex,
+            armour: currentArmour,
+            damageCounters: currentDamageCounters
+          },
+          casterHex,
+          chargePath,
+          turnCount,
+          finalHex
+        );
       }
       setUnitsOnBoard(boardAfterMove);
 
@@ -6411,7 +6435,7 @@ export default function App() {
         setSelectedHex(null);
         setActiveAbility(null);
         setMultiStageState(null);
-        showNotification(`${activeTurnUnit.card.name} charged onto a scorched tile, took 4 damage, and was defeated!`);
+        showNotification(`${activeTurnUnit.card.name} charged across scorched tiles, took ${scorchDmg} damage, and was defeated!`);
         switchTurn(false);
         return;
       }
@@ -6635,14 +6659,16 @@ export default function App() {
     const passives = getUnitPassives(activeTurnUnit);
     const isImmuneToScorch =
       isImmuneToScorchDamage(activeTurnUnit);
-    const wasScorched = isTileScorched(finalHex, unitsOnBoard, scorchedTiles);
+    const scorchDmg = isImmuneToScorch
+      ? 0
+      : scorchMoveDamage(activeTurnUnit, [casterHex, ...targets, ...(finalHex !== targets[targets.length - 1] ? [finalHex] : [])]);
+    const wasScorched = scorchDmg > 0;
 
     let currentArmour = pathMover.armour;
     let currentDamageCounters = activeTurnUnit.damageCounters;
     let isDefeatedByScorch = false;
 
-    if (!isImmuneToScorch && wasScorched) {
-      const scorchDmg = reduceNonAttackDamage(activeTurnUnit, 4);
+    if (scorchDmg > 0) {
       if (currentArmour >= scorchDmg) {
         currentArmour -= scorchDmg;
       } else {
@@ -6698,7 +6724,7 @@ export default function App() {
       setActiveTurnUnitHex(null);
       setSelectedHex(null);
       showNotification(
-        `${activeTurnUnit.card.name} used ${ability.name} to move to scorched tile ${finalHex}, took 4 damage, and was defeated!`
+        `${activeTurnUnit.card.name} used ${ability.name} to move across scorched tiles, took ${scorchDmg} damage, and was defeated!`
       );
       switchTurn(false);
       return;
@@ -7643,10 +7669,9 @@ export default function App() {
 
         // Move active turn unit to destHex
         const passives = getUnitPassives(activeTurnUnit);
-        const wasScorched = isTileScorched(destHex, unitsOnBoard, scorchedTiles);
         const isImmuneToScorch = isImmuneToScorchDamage(activeTurnUnit);
 
-        let scorchDmg = (!isImmuneToScorch && wasScorched && destHex !== fromHex) ? 4 : 0;
+        let scorchDmg = isImmuneToScorch ? 0 : scorchMoveDamage(activeTurnUnit, [fromHex, destHex]);
         let finalArmour = activeTurnUnit.armour;
         let finalDamageCounters = activeTurnUnit.damageCounters;
 
@@ -7676,15 +7701,20 @@ export default function App() {
               moveDir !== null
                 ? [...(activeTurnUnit.movedDirectionsThisTurn || []), moveDir]
                 : activeTurnUnit.movedDirectionsThisTurn || [];
-            next[destHex] = {
-              ...activeTurnUnit,
-              hexId: destHex,
-              armour: finalArmour,
-              damageCounters: finalDamageCounters,
-              movedThisTurn: true,
-              movedDirectionsThisTurn: nextMovedDirections,
-              movesThisTurn: (activeTurnUnit.movesThisTurn || 0) + 1
-            };
+            next[destHex] = withEntryDirection(
+              {
+                ...activeTurnUnit,
+                hexId: destHex,
+                armour: finalArmour,
+                damageCounters: finalDamageCounters,
+                movedThisTurn: true,
+                movedDirectionsThisTurn: nextMovedDirections,
+                movesThisTurn: (activeTurnUnit.movesThisTurn || 0) + 1
+              },
+              fromHex,
+              [destHex],
+              turnCount
+            );
           }
           return next;
         });
@@ -7693,7 +7723,7 @@ export default function App() {
           setActiveTurnUnitHex(null);
           setSelectedHex(null);
           finishMultiStageAbility();
-          showNotification(`${activeTurnUnit.card.name} landed on a scorched tile, took 4 damage, and was defeated!`);
+          showNotification(`${activeTurnUnit.card.name} took ${scorchDmg} damage from scorched tiles and was defeated!`);
           switchTurn(false);
           return;
         }
@@ -7727,11 +7757,10 @@ export default function App() {
         const moveDir = getHexMovementDirection(fromHex, destHex);
 
         const passives = getUnitPassives(activeTurnUnit);
-        const wasScorched = isTileScorched(destHex, unitsOnBoard, scorchedTiles);
         const isImmuneToScorch =
           isImmuneToScorchDamage(activeTurnUnit);
 
-        let scorchDmg = !isImmuneToScorch && wasScorched && destHex !== fromHex ? 4 : 0;
+        let scorchDmg = isImmuneToScorch ? 0 : scorchMoveDamage(activeTurnUnit, [fromHex, destHex]);
         let finalArmour = activeTurnUnit.armour;
         let finalDamageCounters = activeTurnUnit.damageCounters;
 
@@ -7755,15 +7784,20 @@ export default function App() {
             ? [...(activeTurnUnit.movedDirectionsThisTurn || []), moveDir]
             : activeTurnUnit.movedDirectionsThisTurn || [];
 
-        const updatedCaster: BattlefieldUnit = {
-          ...activeTurnUnit,
-          hexId: destHex,
-          armour: finalArmour,
-          damageCounters: finalDamageCounters,
-          movedThisTurn: true,
-          movedDirectionsThisTurn: nextMovedDirections,
-          movesThisTurn: (activeTurnUnit.movesThisTurn || 0) + 1
-        };
+        const updatedCaster: BattlefieldUnit = withEntryDirection(
+          {
+            ...activeTurnUnit,
+            hexId: destHex,
+            armour: finalArmour,
+            damageCounters: finalDamageCounters,
+            movedThisTurn: true,
+            movedDirectionsThisTurn: nextMovedDirections,
+            movesThisTurn: (activeTurnUnit.movesThisTurn || 0) + 1
+          },
+          fromHex,
+          [destHex],
+          turnCount
+        );
 
         setUnitsOnBoard((prev) => {
           const next = { ...prev };
@@ -7785,7 +7819,7 @@ export default function App() {
           setActiveTurnUnitHex(null);
           setSelectedHex(null);
           finishMultiStageAbility();
-          showNotification(`${activeTurnUnit.card.name} landed on a scorched tile, took 4 damage, and was defeated!`);
+          showNotification(`${activeTurnUnit.card.name} took ${scorchDmg} damage from scorched tiles and was defeated!`);
           switchTurn(false);
           return;
         }
@@ -8261,10 +8295,9 @@ export default function App() {
         const toHex = hexId;
 
         const passives = getUnitPassives(activeTurnUnit);
-        const wasScorched = isTileScorched(toHex, unitsOnBoard, scorchedTiles);
         const isImmuneToScorch = isImmuneToScorchDamage(activeTurnUnit);
 
-        let scorchDmg = (!isImmuneToScorch && wasScorched) ? 4 : 0;
+        let scorchDmg = isImmuneToScorch ? 0 : scorchMoveDamage(activeTurnUnit, [fromHex, toHex]);
         let finalArmour = activeTurnUnit.armour;
         let finalDamageCounters = activeTurnUnit.damageCounters;
 
@@ -8287,12 +8320,12 @@ export default function App() {
               else setPlayer2Graveyard((g) => [...g, activeTurnUnit.card]);
             }
           } else {
-            next[toHex] = {
+            next[toHex] = withEntryDirection({
               ...activeTurnUnit,
               hexId: toHex,
               armour: finalArmour,
               damageCounters: finalDamageCounters
-            };
+            }, fromHex, [toHex], turnCount);
           }
           checkVictory(next);
           return next;
@@ -8303,7 +8336,7 @@ export default function App() {
           setSelectedHex(null);
           setActiveAbility(null);
           setMultiStageState(null);
-          showNotification(`${activeTurnUnit.card.name} moved onto a scorched tile, took 4 damage, and was defeated!`);
+          showNotification(`${activeTurnUnit.card.name} took ${scorchDmg} damage from scorched tiles and was defeated!`);
           switchTurn(false);
           return;
         }
@@ -8360,10 +8393,9 @@ export default function App() {
         const toHex = hexId;
 
         const passives = getUnitPassives(activeTurnUnit);
-        const wasScorched = isTileScorched(toHex, unitsOnBoard, scorchedTiles);
         const isImmuneToScorch = isImmuneToScorchDamage(activeTurnUnit);
 
-        let scorchDmg = (!isImmuneToScorch && wasScorched) ? 4 : 0;
+        let scorchDmg = isImmuneToScorch ? 0 : scorchMoveDamage(activeTurnUnit, [fromHex, toHex]);
         let finalArmour = activeTurnUnit.armour;
         let finalDamageCounters = activeTurnUnit.damageCounters;
 
@@ -8386,12 +8418,12 @@ export default function App() {
               else setPlayer2Graveyard((g) => [...g, activeTurnUnit.card]);
             }
           } else {
-            next[toHex] = {
+            next[toHex] = withEntryDirection({
               ...activeTurnUnit,
               hexId: toHex,
               armour: finalArmour,
               damageCounters: finalDamageCounters
-            };
+            }, fromHex, [toHex], turnCount);
           }
           checkVictory(next);
           return next;
@@ -8402,7 +8434,7 @@ export default function App() {
           setSelectedHex(null);
           setActiveAbility(null);
           setMultiStageState(null);
-          showNotification(`${activeTurnUnit.card.name} moved onto a scorched tile, took 4 damage, and was defeated!`);
+          showNotification(`${activeTurnUnit.card.name} took ${scorchDmg} damage from scorched tiles and was defeated!`);
           switchTurn(false);
           return;
         }
@@ -9470,15 +9502,7 @@ export default function App() {
 
         let scorchDamage = 0;
         if (!isImmuneToScorch) {
-          let prevHex = activeTurnUnitHex;
-          for (const stepHex of connectingPath) {
-            const fromScorched = isTileScorched(prevHex, unitsOnBoard, scorchedTiles);
-            const toScorched = isTileScorched(stepHex, unitsOnBoard, scorchedTiles);
-            if (fromScorched || toScorched) {
-              scorchDamage += reduceNonAttackDamage(activeTurnUnit, 4);
-            }
-            prevHex = stepHex;
-          }
+          scorchDamage = scorchMoveDamage(activeTurnUnit, [activeTurnUnitHex, ...connectingPath]);
         }
 
         // Apply scorch damage while moving along connecting tiles
@@ -9533,18 +9557,24 @@ export default function App() {
               moveDir !== null
                 ? [...(activeTurnUnit.movedDirectionsThisTurn || []), moveDir]
                 : activeTurnUnit.movedDirectionsThisTurn || [];
-            next[hexId] = {
-              ...activeTurnUnit,
-              hexId,
-              armour: finalArmour,
-              damageCounters: finalCounters,
-              tookDamageThisTurn: true,
-              currentAp: newAp,
-              usedTurnCounts: newCounts,
-              movedThisTurn: true,
-              movedDirectionsThisTurn: nextMovedDirections,
-              movesThisTurn: (activeTurnUnit.movesThisTurn || 0) + 1
-            };
+            next[hexId] = withEntryDirection(
+              {
+                ...activeTurnUnit,
+                hexId,
+                armour: finalArmour,
+                damageCounters: finalCounters,
+                tookDamageThisTurn: true,
+                currentAp: newAp,
+                usedTurnCounts: newCounts,
+                movedThisTurn: true,
+                movedDirectionsThisTurn: nextMovedDirections,
+                movesThisTurn: (activeTurnUnit.movesThisTurn || 0) + 1
+              },
+              activeTurnUnitHex,
+              connectingPath,
+              turnCount,
+              hexId
+            );
           }
           let finalMoveNext = next;
           const damageEvents: DamageEvent[] = [];
@@ -12570,7 +12600,7 @@ export default function App() {
       const cleared = Boolean(kb && kb.tilesMoved > 0 && kb.finalHex !== toHexId);
       const trampleAp = currentUnit.currentAp - moveCost;
       const trampleDir = getHexMovementDirection(fromHexId, toHexId);
-      const scorchHit = cleared && !isImmuneToScorchDamage(currentUnit) && (isTileScorched(fromHexId, unitsOnBoard, scorchedTiles) || isTileScorched(toHexId, unitsOnBoard, scorchedTiles)) ? reduceNonAttackDamage(currentUnit, 4) : 0;
+      const scorchHit = cleared && !isImmuneToScorchDamage(currentUnit) ? scorchMoveDamage(currentUnit, [fromHexId, toHexId]) : 0;
       const moverId = currentUnit.instanceId;
       setUnitsOnBoard((prev) => {
         let next = { ...prev };
@@ -12658,11 +12688,7 @@ export default function App() {
           },
           (dest) => {
             const board = unitsOnBoardRef.current;
-            const scorch =
-              !isImmuneToScorchDamage(mover) &&
-              (isTileScorched(fromHexId, board, scorchedTiles) || isTileScorched(toHexId, board, scorchedTiles))
-                ? reduceNonAttackDamage(mover, 4)
-                : 0;
+            const scorch = isImmuneToScorchDamage(mover) ? 0 : scorchMoveDamage(mover, [fromHexId, toHexId], board);
             const absorbed = Math.min(mover.armour, scorch);
             const moverDies = mover.damageCounters + scorch - absorbed >= mover.card.hp;
             setUnitsOnBoard((prev) => {
@@ -12729,11 +12755,7 @@ export default function App() {
       const carried = unitsOnBoard[toHexId];
       const carryAp = currentUnit.currentAp - moveCost;
       const carryDir = getHexMovementDirection(fromHexId, toHexId);
-      const carryScorch =
-        !isImmuneToScorchDamage(currentUnit) &&
-        (isTileScorched(fromHexId, unitsOnBoard, scorchedTiles) || isTileScorched(toHexId, unitsOnBoard, scorchedTiles))
-          ? reduceNonAttackDamage(currentUnit, 4)
-          : 0;
+      const carryScorch = isImmuneToScorchDamage(currentUnit) ? 0 : scorchMoveDamage(currentUnit, [fromHexId, toHexId]);
       const absorbed = Math.min(currentUnit.armour, carryScorch);
       const carrierDies = currentUnit.damageCounters + carryScorch - absorbed >= currentUnit.card.hp;
       const moverId = currentUnit.instanceId;
@@ -12901,17 +12923,12 @@ export default function App() {
 
     // Check scorched tile damage:
     // "units moving onto or off of a scorched tile take 4 damage"
-    const wasFromScorched = isTileScorched(fromHexId, unitsOnBoard, scorchedTiles);
-    const wasToScorched = isTileScorched(toHexId, unitsOnBoard, scorchedTiles);
     // (the first move on its own turn may ignore scorched tiles, e.g. Burning Trail)
     const firstMoveBonus = wasFirstMove && movingUnit.owner === activePlayer ? getFirstMoveBonus(movingUnit) : null;
     const isImmuneToScorch =
       isImmuneToScorchDamage(movingUnit) || Boolean(firstMoveBonus?.scorchImmune);
 
-    let scorchDamage = 0;
-    if (!isImmuneToScorch && (wasFromScorched || wasToScorched)) {
-      scorchDamage = reduceNonAttackDamage(currentUnit, 4);
-    }
+    const scorchDamage = isImmuneToScorch ? 0 : scorchMoveDamage(currentUnit, [fromHexId, toHexId]);
 
     let finalArmour = currentUnit.armour;
     let finalDamageCounters = currentUnit.damageCounters;
@@ -12993,7 +13010,7 @@ export default function App() {
       setSelectedHex(null);
       setActiveAbility(null);
       setIsMovingMode(false);
-      showNotification(`${movingUnit.card.name} moved across a scorched tile, took 4 damage, and was defeated!`);
+      showNotification(`${movingUnit.card.name} took ${scorchDamage} damage from scorched tiles and was defeated!`);
       switchTurn(false);
       return;
     }
@@ -13244,8 +13261,7 @@ export default function App() {
       return;
     }
     // Scorched landing tile, as with Momentum Charge
-    const scorchDmg =
-      !pending.scorchImmune && !isImmuneToScorchDamage(unit) && isTileScorched(destHex, unitsOnBoard, scorchedTiles) ? 4 : 0;
+    const scorchDmg = !pending.scorchImmune && !isImmuneToScorchDamage(unit) ? scorchMoveDamage(unit, [unitHex, destHex]) : 0;
     let armour = unit.armour;
     let counters = unit.damageCounters;
     if (scorchDmg > 0) {
@@ -13272,7 +13288,7 @@ export default function App() {
     if (isDefeated) {
       setActiveTurnUnitHex(null);
       setSelectedHex(null);
-      showNotification(`${unit.card.name} landed on a scorched tile, took 4 damage, and was defeated!`);
+      showNotification(`${unit.card.name} took ${scorchDmg} damage from scorched tiles and was defeated!`);
       switchTurn(false);
       return;
     }
@@ -13332,11 +13348,10 @@ export default function App() {
     if (destHex !== nextHex) return;
 
     const passives = getUnitPassives(unit);
-    const wasScorched = isTileScorched(destHex, unitsOnBoard, scorchedTiles);
     const isImmuneToScorch =
       isImmuneToScorchDamage(unit);
 
-    let scorchDmg = !isImmuneToScorch && wasScorched ? 4 : 0;
+    let scorchDmg = isImmuneToScorch ? 0 : scorchMoveDamage(unit, [unitHex, destHex]);
     let finalArmour = unit.armour;
     let finalDamageCounters = unit.damageCounters;
 
@@ -13395,7 +13410,7 @@ export default function App() {
     if (isDefeated) {
       setActiveTurnUnitHex(null);
       setSelectedHex(null);
-      showNotification(`${unit.card.name} charged onto a scorched tile, took 4 damage, and was defeated!`);
+      showNotification(`${unit.card.name} took ${scorchDmg} damage from scorched tiles and was defeated!`);
       switchTurn(false);
       return;
     }

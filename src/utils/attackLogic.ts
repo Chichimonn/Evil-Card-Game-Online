@@ -14,6 +14,7 @@ import {
 } from './hexGridMath';
 import { getUnitPassives, hasFeedingFrenzy, isImmuneToOwnAbilityDamage } from './unitPassives';
 import { getQualifyingPromotedAbilities } from './promotedAbilities';
+import { getLastMoveDirection } from './moveDirection';
 import { getAttacksUsedThisTurn, getAbilitiesUsedThisTurn, hasAttackedUnitThisTurn, isRangedAttackAbility } from './turnLimits';
 import {
   getCurrentTurnNumber,
@@ -310,8 +311,9 @@ function targetConditionHolds(
     return between !== null && between.every((h) => !units[h]);
   }
   if (cond === 'target.inDirectionLastMoved') {
-    const moved = attacker.movedDirectionsThisTurn || [];
-    return moved.length > 0 && getHexMovementDirection(attackerHex, targetHex) === moved[moved.length - 1];
+    // (the way it entered the tile it's attacking from, by any move this turn: see getLastMoveDirection)
+    const last = getLastMoveDirection(attacker, attackerHex, getCurrentTurnNumber());
+    return last !== null && getHexMovementDirection(attackerHex, targetHex) === last;
   }
   if (cond === 'target.surroundedByOtherFriendlyUnit') {
     return getSurroundingHexes(targetHex).some((h) => {

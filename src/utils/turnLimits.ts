@@ -280,7 +280,7 @@ export function canUseAbilityThisTurn(
   if (isAbilityLockedForUnit(unit, ability)) {
     return {
       allowed: false,
-      reason: `${ability.name} cannot be used during this turn (locked via Overload Gemstone).`
+      reason: `${ability.name} can't be used during this turn (it was used during your last turn).`
     };
   }
 

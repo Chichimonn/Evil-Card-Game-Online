@@ -97,6 +97,9 @@ export interface BattlefieldUnit {
   carriedUnit?: { unit: BattlefieldUnit; lastLeftHex?: string; sourceName: string };
   // The directions this unit has moved in on a turn, for "moves in a direction for the first time each turn" (e.g. Conductive Charge)
   moveDirectionLog?: { turn: number; dirs: number[] };
+  // The direction it entered the tile it's on, by the last step of its last move (any move: the universal action or an
+  // effect that says move), on that turn: see withEntryDirection / getLastMoveDirection
+  enteredFrom?: { turn: number; hex: string; dir: number };
   forecastAbilityId?: string;
   // e.g. Parasitic Enzyme: the caster's attacks against this unit deal more per hit this turn, and it heals if this dies
   attackerMark?: { casterInstanceId: string; bonusPerHit: number; turn: number; sourceName: string; healCasterOnDeath?: number };

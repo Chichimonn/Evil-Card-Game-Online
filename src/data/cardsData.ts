@@ -2281,7 +2281,7 @@ export const initialCardsData: CardsDataSchema = {
       "reinforce": {
         "mode": "basic"
       },
-      "hp": 17,
+      "hp": 15,
       "ap": 2,
       "art": "art/illusion_sage.png",
       "passives": [
@@ -8215,19 +8215,19 @@ export const initialCardsData: CardsDataSchema = {
     },
     {
       "id": "abominable_snowman", "set": "Wrath of the Elements", "name": "Abominable Snowman", "type": "unit", "basic": false,
-      "reinforce": { "mode": "promote", "requirement": [["Frozen"]] }, "hp": 24, "ap": 3, "art": "art/abominable_snowman.png",
+      "reinforce": { "mode": "promote", "requirement": [["Frozen"]] }, "hp": 26, "ap": 3, "art": "art/abominable_snowman.png",
       "passives": [],
       "abilities": [
         { "id": "snowy_haymaker", "name": "Snowy Haymaker", "cost": 1, "tags": ["melee"], "limits": { "oncePerTurn": true },
-          "text": "Deals 10 damage. This unit takes 2 damage. Use only once per turn.",
-          "effects": [{ "type": "damage", "amount": 10, "hits": 1 }, { "type": "damage", "target": "self", "amount": 2, "hits": 1 }] },
+          "text": "Deals 9 damage. This unit takes 2 damage. Use only once per turn.",
+          "effects": [{ "type": "damage", "amount": 9, "hits": 1 }, { "type": "damage", "target": "self", "amount": 2, "hits": 1 }] },
         { "id": "ice_block_throw", "name": "Ice Block Throw", "cost": 2, "range": [1, 3], "rangeText": "1-3", "target": "unit",
-          "text": "Deals 12 damage.",
-          "effects": [{ "type": "damage", "amount": 12, "hits": 1 }] },
+          "text": "Deals 11 damage.",
+          "effects": [{ "type": "damage", "amount": 11, "hits": 1 }] },
         { "id": "avalanche", "name": "Avalanche", "cost": 3, "tags": ["melee"], "target": "unit",
-          "text": "Deals 18 damage and 6 damage to all units surrounding the target (including this one and any other friendly units).",
+          "text": "Deals 17 damage and 6 damage to all units surrounding the target (including this one and any other friendly units).",
           "effects": [
-            { "type": "damage", "amount": 18, "hits": 1, "area": "targetTile" },
+            { "type": "damage", "amount": 17, "hits": 1, "area": "targetTile" },
             { "type": "damage", "amount": 6, "hits": 1, "area": "surroundingTargetTile" }
           ] }
       ]
@@ -9056,7 +9056,7 @@ export const initialCardsData: CardsDataSchema = {
           ]
         ]
       },
-      "hp": 23,
+      "hp": 25,
       "ap": 3,
       "art": "art/spore_mystic.png",
       "passives": [],
@@ -9115,7 +9115,7 @@ export const initialCardsData: CardsDataSchema = {
           "limits": {
             "oncePerTurn": true
           },
-          "text": "Each enemy unit surrounding a Toadstool must spend an additional 1AP on its first action next turn if it takes the turn. Use only once per turn.",
+          "text": "Each enemy unit surrounding a Toadstool must spend an additional 1AP on its first action next turn if it takes the turn. Until the end of your next turn, this unit can't use this ability.",
           "effects": [
             {
               "type": "increaseActionCost",
@@ -9123,6 +9123,12 @@ export const initialCardsData: CardsDataSchema = {
               "amount": 1,
               "scope": "firstActionOfTurn",
               "duration": "nextTurnIfTargetTakesIt"
+            },
+            {
+              "type": "lockAbility",
+              "target": "self",
+              "ability": "fungal_surprise",
+              "duration": "yourNextTurn"
             }
           ]
         }
@@ -17359,7 +17365,7 @@ export const initialCardsData: CardsDataSchema = {
       "reinforce": {
         "mode": "basic"
       },
-      "hp": 14,
+      "hp": 16,
       "ap": 2,
       "art": "art/lunar_sage.png",
       "passives": [
