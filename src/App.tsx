@@ -2958,11 +2958,11 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unitsOnBoard]);
 
-  // 'self.takesDamage' draws (e.g. Blood Sage's Sanguine Offering: "Whenever this unit takes damage, draw 1 card. This
-  // may only happen once on each player's turn."): read from the board, so any source of damage counts (attacks,
-  // its own abilities, auras, splashes, scorched tiles, reflected or retaliating damage, ...). Taking damage is
-  // gaining damage counters (a hit its armour soaks up entirely is not damage taken). Limited by the turn number
-  // (both players' turns count), so it can happen once on each player's turn.
+  // 'self.takesDamage' draws (e.g. Blood Sage's Sanguine Offering: "The first time this unit takes damage during each of
+  // its controller's turns, draw 1 card."): read from the board, so any source of damage counts (attacks, its own
+  // abilities, auras, splashes, scorched tiles, reflected or retaliating damage, ...). Taking damage is gaining damage
+  // counters (a hit its armour soaks up entirely is not damage taken). Limited by the turn number (both players' turns
+  // count): once per turn, and with limits.onlyOnControllersTurn only on its controller's turns.
   const lastDamageRef = useRef<Record<string, number>>({});
   useEffect(() => {
     const prev = lastDamageRef.current;
@@ -2980,6 +2980,7 @@ export default function App() {
         const key = p.id || p.name;
         const limited = Boolean(p.limits?.oncePerPlayerTurn || p.limits?.oncePerTurn);
         if (limited && u.passiveTurnMarks?.[key] === turnCount) return;
+        if (p.limits?.onlyOnControllersTurn && u.owner !== activePlayer) return;
         draws.push({ hex, key, unit: u, amount: draw.amount || 1, name: p.name });
       });
     });
@@ -9830,20 +9831,7 @@ export default function App() {
         const currentCounts = activeTurnUnit.usedTurnCounts || {};
         const newCounts = recordAbilityUse(currentCounts, activeAbility);
 
-        let drewCard = false;
-        const unitPassives = getUnitPassives(activeTurnUnit);
-        // "Whenever this unit takes damage, draw N cards" (e.g. Sanguine Offering): trigger 'self.takesDamage', a draw effect
-        const sanguine = unitPassives.find(
-          (p) => p.trigger === 'self.takesDamage' && ((p.effects || []) as any[]).some((e: any) => e.type === 'draw' && typeof e.amount === 'number')
-        );
-        if (sanguine && canTriggerPassiveThisTurn(activeTurnUnit, sanguine)) {
-          const pKey = sanguine.id || sanguine.name;
-          newCounts[pKey] = (newCounts[pKey] || 0) + 1;
-          const drawCount: number = ((sanguine.effects || []) as any[]).find((e: any) => e.type === 'draw').amount;
-          for (let i = 0; i < drawCount; i++) drawCardForPlayer(activeTurnUnit.owner);
-          healOnDraw(activeTurnUnit, drawCount);
-          drewCard = true;
-        }
+        // (a draw for taking damage, e.g. Sanguine Offering, happens as for any other damage: see 'self.takesDamage' draws)
 
         setUnitsOnBoard((prev) => {
           const next = { ...prev };
@@ -9880,7 +9868,7 @@ export default function App() {
         playCardDrawSound();
         setActiveAbility(null);
         showNotification(
-          `${activeTurnUnit.card.name} used ${activeAbility.name} and dealt ${selfDmg} damage to itself!${drewCard ? ' Sanguine Offering triggered (drew 1 card)!' : ''}${isDefeated ? ' (Defeated!)' : ''} (${cost === 0 ? 'Free' : `${cost} AP spent`}).`
+          `${activeTurnUnit.card.name} used ${activeAbility.name} and dealt ${selfDmg} damage to itself!${isDefeated ? ' (Defeated!)' : ''} (${cost === 0 ? 'Free' : `${cost} AP spent`}).`
         );
 
         if (isDefeated) {

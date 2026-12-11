@@ -2221,9 +2221,10 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Sanguine Offering",
           "trigger": "self.takesDamage",
           "limits": {
-            "oncePerPlayerTurn": true
+            "oncePerTurn": true,
+            "onlyOnControllersTurn": true
           },
-          "text": "Whenever this unit takes damage, draw 1 card. This may only happen once on each player's turn.",
+          "text": "The first time this unit takes damage during each of its controller's turns, draw 1 card.",
           "effects": [
             {
               "type": "draw",
@@ -8698,7 +8699,7 @@ export const initialCardsData: CardsDataSchema = {
     },
     {
       "id": "lumbering_treeback", "set": "Wrath of the Elements", "name": "Lumbering Treeback", "type": "unit", "basic": false,
-      "reinforce": { "mode": "tribute", "count": 2, "requirement": [["Plant"]] }, "hp": 27, "ap": 3, "art": "art/lumbering_treeback.png",
+      "reinforce": { "mode": "tribute", "count": 2, "requirement": [["Plant"]] }, "hp": 28, "ap": 3, "art": "art/lumbering_treeback.png",
       "passives": [
         { "id": "symbiotic_fortitude", "name": "Symbiotic Fortitude", "trigger": "static",
           "text": "If this unit would lose armour from damage, first reduce the damage by 1 to a minimum of 1 damage.",
@@ -8715,8 +8716,8 @@ export const initialCardsData: CardsDataSchema = {
             { "type": "heal", "target": "friendlyTarget", "amount": 3 }
           ] },
         { "id": "shell_cover", "name": "Shell Cover", "cost": 1,
-          "text": "Armour up to 8.",
-          "effects": [{ "type": "armour", "target": "self", "upTo": 8 }] }
+          "text": "Armour up to 6.",
+          "effects": [{ "type": "armour", "target": "self", "upTo": 6 }] }
       ]
     },
     {
