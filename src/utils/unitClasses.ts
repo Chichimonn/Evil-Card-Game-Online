@@ -9,6 +9,7 @@ export const CLASSES = [
   'Fighter', // crimson
   'Flaming', // red
   'Wildcat', // red-orange
+  'Desert', // sandy beige
   'Plunderer', // orange-brown
   'Lancer', // bronze
   'Solar', // amber
@@ -21,7 +22,9 @@ export const CLASSES = [
   'Ghost', // cyan
   'Frozen', // ice blue
   'Nimbus', // sky blue
+  'Ocean', // ocean blue
   'Knight', // steel blue
+  'Warden', // dark grey
   'Lunar', // midnight blue
   'Mage', // indigo
   'Assassin', // violet

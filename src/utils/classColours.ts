@@ -15,8 +15,11 @@ import { CLASSES, getCardClasses } from './unitClasses';
  * Fusion: 2 Mages and/or Fighters, Tribute 2: At least 1 Flaming); a card with none of those has a plain grey border.
  */
 
+// Classes added after the rainbow was set, that only ever have a colour of their own (below): left out of the rainbow so
+// adding them doesn't move every other class's hue
+const OWN_COLOUR_ONLY = ['Desert', 'Ocean', 'Warden'];
 // The classes in rainbow order: each gets an evenly spaced hue, alternately a little lighter and darker
-const CLASS_ORDER = CLASSES;
+const CLASS_ORDER = CLASSES.filter((c) => !OWN_COLOUR_ONLY.includes(c));
 const START_HUE = 5;
 const CHROMA = 0.085;
 const LIGHTNESS = [0.27, 0.32];
@@ -78,7 +81,10 @@ Object.assign(CLASS_COLOURS, {
   Nimbus: '#79b8ea', // a bright sky blue, above the clouds (a little whitish, bluer and brighter than Ghost's teal)
   Knight: '#3d4757', // grey, with a strong pull of the steel blue
   Lunar: '#3d2a72', // deep purple
-  Assassin: '#5e0f16' // dark, blood red
+  Assassin: '#5e0f16', // dark, blood red
+  Warden: '#3f4144', // dark grey (cooler and plainer than Knight's steel blue, and than a classless card's warm grey)
+  Ocean: '#1b5e96', // ocean blue (deeper than Ghost's teal and Nimbus's sky blue)
+  Desert: '#c9ad7f' // sandy beige (paler than Wildcat's cheetah gold)
 });
 
 // A one-class card's second colour, where it isn't just a shade of the first (see shadeOf)
