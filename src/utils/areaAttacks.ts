@@ -23,7 +23,11 @@ const SELF_AREAS = [
   // e.g. Explode: "to itself and all surrounding units"
   'selfAndAllUnitsSurroundingSelf',
   // The unit using it (e.g. Deathly Slither: "deal 2 damage to this unit and all surrounding enemy units")
-  'self'
+  'self',
+  // The enemy units among those an earlier knockback of this ability pushed around this unit, where they are now (e.g.
+  // Whirlpool Coil: "Applies knockback 1 counterclockwise around this unit to all surrounding units. Then, deals 6
+  // damage to each enemy unit among them"): all of the units it applied to, moved or not
+  'enemyKnockedBackUnits'
 ];
 // Every unit within range N of this unit, or every other one: 'allUnitsWithinRange:2' (e.g. Bass Tremor),
 // 'otherUnitsWithinRange:5' (e.g. Death Wail). No target needed.
@@ -138,6 +142,8 @@ function getAreaHexes(
       return { hexes: Object.keys(opts?.units || {}).filter((h) => isHexScorchedNow(h, opts?.units)), enemyOnly: true };
     case 'knockedBackUnits':
       return { hexes: opts?.knockedHexes ?? [], enemyOnly: false };
+    case 'enemyKnockedBackUnits':
+      return { hexes: opts?.knockedHexes ?? [], enemyOnly: true };
     case 'targetUnit':
       return { hexes: [targetHex], enemyOnly: false };
     case 'targetTiles':
@@ -219,6 +225,7 @@ export function resolveAreaAttack(
     apSpent?: number;
     tilesTravelled?: number; // e.g. Super Jump: "damage equal to twice the number of tiles travelled"
     knockedHexes?: string[]; // where the units an earlier knockback pushed now are (area 'knockedBackUnits')
+    unitsMoved?: number; // how many units moved during this ability so far (formula 'unitsMovedDuringThisAbility')
     targetHexes?: string[]; // every chosen target tile (area 'targetTiles')
     previousUses?: number; // how many times this ability was already used this turn (amount modifiers perPreviousUseThisTurn)
   }
@@ -317,13 +324,21 @@ export function resolveAreaAttack(
       unitsOnBoard: working
     };
     // A conditional extra hit only when its condition holds against this unit (e.g. Borrowed Blaster: from the tile behind it)
+    // ("...and hits those units again for damage equal to the number of units that moved during this ability", e.g.
+    // Whirlpool Coil: { formula: 'unitsMovedDuringThisAbility' }; none when that is 0)
+    const extraAmount =
+      typeof effect.extraHit?.amount === 'number'
+        ? effect.extraHit.amount
+        : effect.extraHit?.amount?.formula === 'unitsMovedDuringThisAbility'
+          ? opts?.unitsMoved ?? 0
+          : 0;
     if (
-      typeof effect.extraHit?.amount === 'number' &&
+      extraAmount > 0 &&
       extraHitConditionHolds(effect.extraHit.if, ability, working[casterHex], u, options)
     ) {
       hits.push({
         hitIndex: hits.length + 1,
-        damage: effect.extraHit.amount,
+        damage: extraAmount,
         ...(effect.extraHit.if === 'target.noArmour' ? { onlyIfTargetHasNoArmour: true } : {})
       });
     }

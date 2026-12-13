@@ -310,6 +310,10 @@ export function canUseAbilityThisTurn(
   if (ability.requires === 'self.movedThisTurn' && !unit.movedThisTurn) {
     return { allowed: false, reason: `${ability.name} can only be used if this unit has moved this turn.` };
   }
+  // "Use this ability only if this unit is armoured" (e.g. Armoured Roll)
+  if (ability.requires === 'self.hasArmour' && !(unit.armour > 0)) {
+    return { allowed: false, reason: `${ability.name} can only be used while ${unit.card.name} is armoured.` };
+  }
   // "Use only if this unit has at least N damage on it" (e.g. Vile Ceremony)
   const dmgReq = ability.requires?.match(/^self\.damageAtLeast:(\d+)$/);
   if (dmgReq && unit.damageCounters < parseInt(dmgReq[1], 10)) {

@@ -2222,9 +2222,9 @@ export const initialCardsData: CardsDataSchema = {
           "trigger": "self.takesDamage",
           "limits": {
             "oncePerTurn": true,
-            "onlyOnControllersTurn": true
+            "fromEnemyUnit": true
           },
-          "text": "The first time this unit takes damage during each of its controller's turns, draw 1 card.",
+          "text": "The first time this unit takes damage from an enemy unit each turn, draw 1 card.",
           "effects": [
             {
               "type": "draw",
@@ -2235,20 +2235,6 @@ export const initialCardsData: CardsDataSchema = {
         }
       ],
       "abilities": [
-        {
-          "id": "profane_insight",
-          "name": "Profane Insight",
-          "cost": 1,
-          "text": "Deals 1 damage to this unit.",
-          "effects": [
-            {
-              "type": "damage",
-              "target": "self",
-              "amount": 1,
-              "hits": 1
-            }
-          ]
-        },
         {
           "id": "ritual_of_pain",
           "name": "Ritual of Pain",
@@ -2270,6 +2256,29 @@ export const initialCardsData: CardsDataSchema = {
             }
           ],
           "script": null
+        },
+        {
+          "id": "blood_sport",
+          "name": "Blood Sport",
+          "cost": 2,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 7 damage. Then, if the target did not die, it deals damage to this unit equal to the lowest damage number (per hit) among attacks on the target unit's card, if there is one.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 7,
+              "hits": 1
+            },
+            {
+              "type": "damageFromTarget",
+              "amount": {
+                "formula": "lowestPerHitDamage(target.card.attacks)"
+              },
+              "if": "targetSurvived"
+            }
+          ]
         }
       ]
     },
@@ -24069,6 +24078,448 @@ export const initialCardsData: CardsDataSchema = {
                 "scope": "firstHit"
               },
               "duration": "thisTurn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ocean_serpent",
+      "set": "Harsher Horizons",
+      "name": "Ocean Serpent",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 18,
+      "ap": 2,
+      "art": "art/ocean_serpent.png",
+      "passives": [
+        {
+          "id": "oceanic_predator",
+          "name": "Oceanic Predator",
+          "trigger": "self.killsUnit",
+          "text": "When this unit kills another unit, it may move 1 tile for free.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "distance": 1,
+              "free": true,
+              "optional": true
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "latching_fangs",
+          "name": "Latching Fangs",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 3 damage. Hits twice. The second time this attack is used against a unit in a turn, that unit cannot move during its controller's next turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 2
+            },
+            {
+              "type": "cannotMove",
+              "target": "hitUnit",
+              "if": "thisAbilityUsedOnTargetEarlierThisTurn",
+              "duration": "controllersNextTurn"
+            }
+          ]
+        },
+        {
+          "id": "aqua_jet",
+          "name": "Aqua Jet",
+          "cost": 1,
+          "straightLine": true,
+          "target": "direction",
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "3",
+          "targetText": "straight line, hits first unit",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Deals 6 damage. Use only once per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1,
+              "area": "firstUnitInStraightLine"
+            }
+          ]
+        },
+        {
+          "id": "whirlpool_coil",
+          "name": "Whirlpool Coil",
+          "cost": 2,
+          "text": "Applies knockback 1 counterclockwise around this unit to all surrounding units. Then, deals 6 damage to each enemy unit among them, and hits those units again for damage equal to the number of units that moved during this ability.",
+          "effects": [
+            {
+              "type": "knockback",
+              "target": "allUnitsSurroundingSelf",
+              "distance": 1,
+              "rotation": "counterClockwise"
+            },
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1,
+              "area": "enemyKnockedBackUnits",
+              "extraHit": {
+                "amount": {
+                  "formula": "unitsMovedDuringThisAbility"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ocean_hermit_crab",
+      "set": "Harsher Horizons",
+      "name": "Ocean Hermit Crab",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 17,
+      "ap": 2,
+      "art": "art/ocean_hermit_crab.png",
+      "passives": [
+        {
+          "id": "resilient_shell",
+          "name": "Resilient Shell",
+          "trigger": "static",
+          "text": "While this unit is armoured, attacks deal 1 damage less to it on the first hit, to a minimum of 1 damage.",
+          "effects": [
+            {
+              "type": "reduceDamage",
+              "amount": 1,
+              "target": "self",
+              "from": "attack",
+              "per": "attack",
+              "minDamage": 1,
+              "if": "self.hasArmour"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "spiked_shell",
+          "name": "Spiked Shell",
+          "cost": 1,
+          "target": "self",
+          "text": "Armour up to 6. This unit can't use the universal move action for the rest of the turn (it may still move other ways).",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 6
+            },
+            {
+              "type": "barUniversalMove",
+              "target": "self",
+              "duration": "thisTurn"
+            }
+          ]
+        },
+        {
+          "id": "armoured_roll",
+          "name": "Armoured Roll",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "requires": "self.hasArmour",
+          "text": "Use this ability only if this unit is armoured. Deals damage equal to the amount of armour on this unit and applies knockback 1. Then, if the target moved, move this unit onto the tile it left.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": {
+                "formula": "self.armour"
+              },
+              "hits": 1
+            },
+            {
+              "type": "knockback",
+              "target": "hitUnit",
+              "distance": 1
+            },
+            {
+              "type": "move",
+              "target": "self",
+              "tile": "targetFormerTile",
+              "if": "targetMovedAway"
+            }
+          ]
+        },
+        {
+          "id": "lopsided_pincers",
+          "name": "Lopsided Pincers",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 3 damage. Hits again for 2 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 1,
+              "extraHit": {
+                "amount": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ocean_starfish",
+      "set": "Harsher Horizons",
+      "name": "Ocean Starfish",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 18,
+      "ap": 2,
+      "art": "art/ocean_starfish.png",
+      "passives": [
+        {
+          "id": "rapid_regrowth",
+          "name": "Rapid Regrowth",
+          "trigger": "ownTurnStart",
+          "text": "At the start of your turn, if this unit is damaged, it heals up to 3 damage.",
+          "effects": [
+            {
+              "type": "heal",
+              "target": "self",
+              "amount": 3,
+              "if": "self.hasDamage"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "suction_grab",
+          "name": "Suction Grab",
+          "cost": 1,
+          "straightLine": true,
+          "target": "direction",
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "1-2",
+          "targetText": "straight line, targets first unit",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Deals 3 damage. Pull the target 1 tile toward this unit. Use only once per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 1,
+              "area": "firstUnitInStraightLine"
+            },
+            {
+              "type": "pull",
+              "target": "hitUnit",
+              "distance": 1
+            }
+          ]
+        },
+        {
+          "id": "smothering_cling",
+          "name": "Smothering Cling",
+          "cost": 2,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 6 damage. The target cannot move during its controller's next turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1
+            },
+            {
+              "type": "cannotMove",
+              "target": "hitUnit",
+              "duration": "controllersNextTurn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "desert_scarab",
+      "set": "Harsher Horizons",
+      "name": "Desert Scarab",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 18,
+      "ap": 2,
+      "art": "art/desert_scarab.png",
+      "passives": [
+        {
+          "id": "sacred_shell",
+          "name": "Sacred Shell",
+          "trigger": "static",
+          "text": "This unit takes 1 damage less from attacks on the first hit, to a minimum of 1 damage.",
+          "effects": [
+            {
+              "type": "reduceDamage",
+              "amount": 1,
+              "target": "self",
+              "from": "attack",
+              "per": "attack",
+              "minDamage": 1
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "dung_roll",
+          "name": "Dung Roll",
+          "cost": 1,
+          "target": "self",
+          "text": "Choose a surrounding tile. If a unit is on it, deal 5 damage to it if it is an enemy unit, then apply knockback 1 to it. Then, if the tile is empty, move this unit onto it.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1,
+              "target": "unitOnChosenTile",
+              "if": "targetIsEnemy"
+            },
+            {
+              "type": "knockback",
+              "target": "unitOnChosenTile",
+              "distance": 1
+            },
+            {
+              "type": "move",
+              "target": "self",
+              "tile": "chosenTile",
+              "if": "tileEmpty"
+            }
+          ]
+        },
+        {
+          "id": "gift_of_the_oasis",
+          "name": "Gift of the Oasis",
+          "cost": 1,
+          "target": "self",
+          "text": "Choose this unit or a surrounding friendly unit. That unit armours up to 5.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "selfOrSurroundingFriendly",
+              "upTo": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "desert_scorpion",
+      "set": "Harsher Horizons",
+      "name": "Desert Scorpion",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 15,
+      "ap": 2,
+      "art": "art/desert_scorpion.png",
+      "passives": [
+        {
+          "id": "ambush_predator",
+          "name": "Ambush Predator",
+          "trigger": "self.movesOrIsPlacedOnOwnTurn",
+          "text": "When this unit moves or is placed during its turn, its next attack deals an additional 3 damage on the first hit.",
+          "effects": [
+            {
+              "type": "buffNextAttack",
+              "target": "self",
+              "addDamage": {
+                "amount": 3,
+                "scope": "firstHit"
+              }
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "sand_burrow",
+          "name": "Sand Burrow",
+          "cost": 1,
+          "target": "self",
+          "text": "If this unit is armoured, choose an empty tile within range 1-3. Place this unit on that tile. If this unit is not armoured, it armours up to 4 instead.",
+          "effects": [
+            {
+              "type": "place",
+              "target": "self",
+              "tile": "chosenEmptyTileInRange",
+              "range": [
+                1,
+                3
+              ],
+              "if": "self.hasArmour"
+            },
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 4,
+              "if": "self.noArmour"
+            }
+          ]
+        },
+        {
+          "id": "lethal_stinger",
+          "name": "Lethal Stinger",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 5 damage. If this unit is armoured, the target cannot move during its controller's next turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1
+            },
+            {
+              "type": "cannotMove",
+              "target": "hitUnit",
+              "duration": "controllersNextTurn",
+              "if": "self.hasArmour"
             }
           ]
         }

@@ -460,6 +460,24 @@ export function getMagicalOmnipresenceHexes(
  * (its movedDirectionsThisTurn already including it): the last two moves in the same direction grant the buff.
  * Returns the unit (with the buff if granted) and the passive's name when it was newly granted.
  */
+/**
+ * "When this unit moves or is placed during its turn, its next attack deals an additional 3 damage on the first hit" (e.g.
+ * Ambush Predator): a passive with trigger 'self.movesOrIsPlacedOnOwnTurn' and a 'buffNextAttack' effect. Call with the
+ * unit taking the turn after it moves or is placed. Doesn't stack: a bonus from the same passive still waiting stays.
+ */
+export function applyMoveOrPlaceBuff(unit: BattlefieldUnit): { unit: BattlefieldUnit; granted: string | null } {
+  for (const p of getUnitPassives(unit)) {
+    if (p.trigger !== 'self.movesOrIsPlacedOnOwnTurn') continue;
+    const eff: any = (p.effects || []).find((e: any) => e.type === 'buffNextAttack');
+    if (!eff) continue;
+    if (unit.nextAttackBonus?.source === p.name) return { unit, granted: null };
+    const amount = typeof eff.addDamage?.amount === 'number' ? eff.addDamage.amount : 0;
+    const scope = eff.addDamage?.scope === 'firstHit' ? 'firstHit' : 'allHits';
+    return { unit: { ...unit, nextAttackBonus: { amount, scope, source: p.name } }, granted: p.name };
+  }
+  return { unit, granted: null };
+}
+
 export function applyStraightLineMoveBuff(unit: BattlefieldUnit): { unit: BattlefieldUnit; granted: string | null } {
   const dirs = unit.movedDirectionsThisTurn || [];
   if (dirs.length < 2 || dirs[dirs.length - 1] !== dirs[dirs.length - 2]) return { unit, granted: null };

@@ -550,6 +550,18 @@ export function getAttackFreeMovePassive(
   return null;
 }
 
+/**
+ * "When this unit kills another unit, it may move 1 tile for free" (e.g. Oceanic Predator): a passive with trigger
+ * 'self.killsUnit' and a free move, offered after an ability of this unit kills a unit other than itself.
+ */
+export function getKillFreeMovePassive(unit: BattlefieldUnit | null | undefined): { name: string } | null {
+  for (const p of getUnitPassives(unit)) {
+    if (p.trigger !== 'self.killsUnit') continue;
+    if ((p.effects || []).some((e: any) => e.type === 'move' && e.target === 'self' && e.free)) return { name: p.name };
+  }
+  return null;
+}
+
 /** How many times this unit attacked the given unit earlier this turn, with any attack (from usedOnTargets). */
 export function countAttacksOnUnitThisTurn(unit: BattlefieldUnit, targetInstanceId: string): number {
   return Object.values(unit.usedOnTargets || {}).reduce((n, ids) => n + ids.filter((id) => id === targetInstanceId).length, 0);

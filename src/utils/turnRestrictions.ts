@@ -363,6 +363,10 @@ export function applyCannotMove(
     const earlier = caster?.usedOnTargets?.[String(ability?.baseAbilityId || ability?.id)] || [];
     if (!earlier.includes(target.instanceId)) return target;
   }
+  // "If this unit is armoured, the target cannot move during its controller's next turn" (e.g. Lethal Stinger)
+  if (eff?.if === 'self.hasArmour' && !(caster && caster.armour > 0)) return target;
+  // (a condition not known here never applies it)
+  if (eff?.if && eff.if !== 'thisAbilityUsedOnTargetEarlierThisTurn' && eff.if !== 'self.hasArmour') return target;
   return addStatus(target, CANNOT_MOVE);
 }
 
@@ -644,6 +648,22 @@ export function getMustMoveFirstBlock(
   const hex = Object.keys(board).find((h) => board[h].instanceId === unit.instanceId);
   if (!hex || !getSurroundingHexes(hex).some((h) => !board[h])) return null;
   return `${unit.card.name} started its turn on a scorched tile: it must move before it can do anything else.`;
+}
+
+/**
+ * "This unit can't use the universal move action for the rest of the turn (it may still move other ways)" (e.g. Spiked
+ * Shell): { type: 'barUniversalMove', target: 'self' } on an ability this unit has used this turn (its uses this turn are
+ * kept until it next takes a turn). Free moves and abilities that move it are still allowed. The ability's name, or null.
+ */
+export function getUniversalMoveBar(unit: BattlefieldUnit | null | undefined): string | null {
+  if (!unit) return null;
+  const counts = unit.usedTurnCounts || {};
+  const ab = [...(unit.card.abilities || []), ...(unit.grantedAbilities || [])].find(
+    (a) =>
+      ((a.id && counts[a.id]) || (a.name && counts[a.name])) &&
+      ((a.effects || []) as any[]).some((e) => e.type === 'barUniversalMove' && (e.target === 'self' || !e.target))
+  );
+  return ab ? ab.name : null;
 }
 
 /** AP cost of the universal move action for this unit right now. */

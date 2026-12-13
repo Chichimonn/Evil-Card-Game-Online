@@ -332,7 +332,8 @@ function targetConditionHolds(
 /**
  * A damage amount written as a formula in card data ({ formula }), e.g. 'self.armour' (Fortified Blows: "damage equal to
  * this unit's armour"), 'armourRemoved' (Telekinetic Rend: "1 damage per point of armour removed this way"),
- * 'lowestPerHitDamage(promotedCard.attacks)' and 'max(1, 7 - firstHitAmount)' (Bladefury), 'floor(target.armour / 2)'.
+ * 'lowestPerHitDamage(promotedCard.attacks)' and 'max(1, 7 - firstHitAmount)' (Bladefury), 'floor(target.armour / 2)',
+ * 'lowestPerHitDamage(target.card.attacks)' (Blood Sport).
  * Numbers, + - * /, brackets, max/min/floor and these names. An unknown name is 0.
  */
 export function evalDamageFormula(formula: string, vars: Record<string, number>): number {
@@ -445,8 +446,33 @@ function getFormulaVars(
     // the Illusory Walls it kills, counted before they go)
     ...friendlyTokenCounts(attacker),
     armourRemoved,
-    'lowestPerHitDamage(promotedCard.attacks)': getLowestPerHitDamageFromPromotedCards(attacker?.promotedCards, 0).lowestDmg
+    'lowestPerHitDamage(promotedCard.attacks)': getLowestPerHitDamageFromPromotedCards(attacker?.promotedCards, 0).lowestDmg,
+    // The same, from the target's own card (e.g. Blood Sport: 0 when it has no attack)
+    'lowestPerHitDamage(target.card.attacks)': getLowestPerHitDamageFromPromotedCards(target ? [target.card] : [], 0).lowestDmg
   };
+}
+
+/**
+ * "Then, if the target did not die, it deals damage to this unit equal to ..." (e.g. Blood Sport): { type:
+ * 'damageFromTarget', amount (a number or a formula), if?: 'targetSurvived' }. Damage the target deals to the attacker
+ * (an enemy unit's damage, not an attack), worked out once the attack has landed. 0 when there is none.
+ */
+export function getDamageFromTarget(
+  ability: CardAbility | null | undefined,
+  attacker: BattlefieldUnit | null | undefined,
+  target: BattlefieldUnit | null | undefined,
+  targetDefeated: boolean
+): number {
+  const eff: any = ((ability?.effects || []) as any[]).find((e) => e.type === 'damageFromTarget');
+  if (!eff || !ability || !target) return 0;
+  if (eff.if === 'targetSurvived' && targetDefeated) return 0;
+  const amount =
+    typeof eff.amount === 'number'
+      ? eff.amount
+      : eff.amount && typeof eff.amount.formula === 'string'
+        ? evalFormulaAmount(eff.amount, getFormulaVars(ability, attacker, target))
+        : 0;
+  return Math.max(0, amount);
 }
 
 /**

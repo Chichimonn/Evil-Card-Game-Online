@@ -160,7 +160,7 @@ import {
   getAttachBonuses,
   getAttachMaxHpBonus,
 } from './utils/fairyAttachments';
-import { getAbilityHitStructure, executeSequentialHits, AttackExecutionOptions, AttackHit, getAbilitySelfDamage, applyAttackerBonusPassives, reduceNonAttackDamage, getFalloffDamageBase } from './utils/attackLogic';
+import { getAbilityHitStructure, executeSequentialHits, AttackExecutionOptions, AttackHit, getAbilitySelfDamage, applyAttackerBonusPassives, reduceNonAttackDamage, getFalloffDamageBase, getDamageFromTarget } from './utils/attackLogic';
 import {
   MultiStageState,
   MultiStageTargetInfo,
@@ -193,7 +193,8 @@ import {
   getTramplingMove,
   getMoveOverTokenPassive,
   getFirstMoveBonus,
-  applyStraightLineMoveBuff
+  applyStraightLineMoveBuff,
+  applyMoveOrPlaceBuff
 } from './utils/movementAbilities';
 import {
   isChargeFlightAbility,
@@ -271,6 +272,7 @@ import {
   canChooseUnitForTurn,
   expireTurnRestrictions,
   getUniversalMoveCost,
+  getUniversalMoveBar,
   MOVE_TAX,
   MOVE_TAX_REST_OF_TURN,
   isUnitMovementDisabled,
@@ -340,7 +342,8 @@ import {
   getAfterAttackMove,
   logMoveDirections,
   getMovedThroughUnitArmour,
-  getDrawReplacement
+  getDrawReplacement,
+  getKillFreeMovePassive
 } from './utils/triggeredPassives';
 import { withEntryDirection, getLastMoveDirection } from './utils/moveDirection';
 import { evalAttackerCondition, markDamageCapUsed, attackBypassesAllArmour, evalDamageFormula, formulaDamageExceedsMax } from './utils/attackLogic';
@@ -2214,7 +2217,23 @@ export default function App() {
         next = applyMoveTriggers(next, locker.instanceId, steps, lockerHex, true, turnPlayer);
       }
     }
+    // "When this unit moves ... during its turn, its next attack deals an additional N damage" (e.g. Ambush Predator)
+    next = applyOwnTurnMoveOrPlaceBuff(next, moverInstanceId, turnPlayer);
     return next;
+  };
+
+  // The unit taking the turn, moved or placed (see applyMoveOrPlaceBuff): its "next attack" bonus, on the board given
+  const applyOwnTurnMoveOrPlaceBuff = (
+    board: Record<string, BattlefieldUnit>,
+    instanceId: string,
+    turnPlayer: PlayerId = activePlayer
+  ): Record<string, BattlefieldUnit> => {
+    const h = Object.keys(board).find((k) => board[k].instanceId === instanceId);
+    if (!h || board[h].owner !== turnPlayer || activeTurnUnit?.instanceId !== instanceId) return board;
+    const { unit, granted } = applyMoveOrPlaceBuff(board[h]);
+    if (!granted) return board;
+    showNotification(`${unit.card.name}'s ${granted}: its next attack is empowered!`);
+    return { ...board, [h]: unit };
   };
 
   // Switch Turn to Other Player (Rule 6) with pause and overlap transition
@@ -2958,12 +2977,23 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unitsOnBoard]);
 
-  // 'self.takesDamage' draws (e.g. Blood Sage's Sanguine Offering: "The first time this unit takes damage during each of
-  // its controller's turns, draw 1 card."): read from the board, so any source of damage counts (attacks, its own
+  // 'self.takesDamage' draws (e.g. Blood Sage's Sanguine Offering: "The first time this unit takes damage from an enemy
+  // unit each turn, draw 1 card."; limits.fromEnemyUnit, see enemyDealtDamageRef): read from the board, so any source of damage counts (attacks, its own
   // abilities, auras, splashes, scorched tiles, reflected or retaliating damage, ...). Taking damage is gaining damage
   // counters (a hit its armour soaks up entirely is not damage taken). Limited by the turn number (both players' turns
   // count): once per turn, and with limits.onlyOnControllersTurn only on its controller's turns.
   const lastDamageRef = useRef<Record<string, number>>({});
+  // Units dealt damage by an enemy unit on their own side's turn (an enemy's damage back at the attacker: retaliation,
+  // Ready Stance, reflection, Blood Sport), for "takes damage from an enemy unit" (limits.fromEnemyUnit, e.g. Sanguine
+  // Offering). On the other player's turn every damage a unit takes counts as from an enemy unit. Cleared as the damage
+  // is seen, and when the turn passes.
+  const enemyDealtDamageRef = useRef<Set<string>>(new Set());
+  const markDamageFromEnemy = (instanceId: string | undefined) => {
+    if (instanceId) enemyDealtDamageRef.current.add(instanceId);
+  };
+  useEffect(() => {
+    enemyDealtDamageRef.current.clear();
+  }, [activePlayer]);
   useEffect(() => {
     const prev = lastDamageRef.current;
     const now: Record<string, number> = {};
@@ -2973,6 +3003,8 @@ export default function App() {
     const draws: { hex: string; key: string; unit: BattlefieldUnit; amount: number; name: string }[] = [];
     Object.entries(unitsOnBoard).forEach(([hex, u]) => {
       if (!(u.instanceId in prev) || u.damageCounters <= prev[u.instanceId]) return;
+      const fromEnemy = u.owner !== activePlayer || enemyDealtDamageRef.current.has(u.instanceId);
+      enemyDealtDamageRef.current.delete(u.instanceId);
       getUnitPassives(u).forEach((p) => {
         if (p.trigger !== 'self.takesDamage') return;
         const draw: any = (p.effects || []).find((e: any) => e.type === 'draw');
@@ -2981,6 +3013,7 @@ export default function App() {
         const limited = Boolean(p.limits?.oncePerPlayerTurn || p.limits?.oncePerTurn);
         if (limited && u.passiveTurnMarks?.[key] === turnCount) return;
         if (p.limits?.onlyOnControllersTurn && u.owner !== activePlayer) return;
+        if (p.limits?.fromEnemyUnit && !fromEnemy) return;
         draws.push({ hex, key, unit: u, amount: draw.amount || 1, name: p.name });
       });
     });
@@ -3214,6 +3247,8 @@ export default function App() {
     // (a free move waiting to be taken, e.g. Talon Swoop's, needs no AP: the unit may have none left)
     const isFreeMove = Boolean(pendingFreeMove && pendingFreeMove.unitInstanceId === unit.instanceId);
     if (!isFreeMove && unit.currentAp < getUniversalMoveCost(unit, unitsOnBoard)) return [];
+    // (barred from the universal move this turn, e.g. Spiked Shell: a free move is another way of moving)
+    if (!isFreeMove && getUniversalMoveBar(unit)) return [];
     if (activeAbility) return []; // Suppress movement tiles while targeting an ability
 
     let moveHexes: string[] = [];
@@ -3297,6 +3332,11 @@ export default function App() {
       showNotification("Magical Omnipresence: This unit may only move once per turn (already moved this turn).");
       return;
     }
+    const moveBar = getUniversalMoveBar(activeTurnUnit);
+    if (moveBar) {
+      showNotification(`${moveBar}: ${activeTurnUnit.card.name} can't use the universal move action for the rest of the turn.`);
+      return;
+    }
     const moveCost = getUniversalMoveCost(activeTurnUnit, unitsOnBoard);
     if (activeTurnUnit.currentAp < moveCost) {
       showNotification(`Not enough AP to move (Requires ${moveCost} AP).`);
@@ -3341,6 +3381,7 @@ export default function App() {
       gamePhase === 'playing' &&
       !isUnitMovementDisabled(activeTurnUnit) &&
       canOmnipresenceUnitMove(activeTurnUnit) &&
+      !getUniversalMoveBar(activeTurnUnit) &&
       activeTurnUnit.currentAp >= getUniversalMoveCost(activeTurnUnit, unitsOnBoard);
     if (!canMoveAgain) {
       moveRunRef.current = null;
@@ -5117,6 +5158,8 @@ export default function App() {
   // Damage dealt back to the acting unit by a multi-step attack's target (Ready Stance, Reflective Armour)
   const applyRecoilToActiveUnit = (amount: number) => {
     if (!activeTurnUnit || amount <= 0) return;
+    // (the target's damage back: an enemy unit's)
+    markDamageFromEnemy(activeTurnUnit.instanceId);
     let armour = activeTurnUnit.armour;
     let counters = activeTurnUnit.damageCounters;
     const absorbed = Math.min(armour, amount);
@@ -6025,6 +6068,7 @@ export default function App() {
             unitsOnBoard
           });
           const dealtBack = reflectedExec.hitResults.reduce((sum, h) => sum + h.damage, 0);
+          if (dealtBack > 0 && tgt.owner !== activeTurnUnit.owner) markDamageFromEnemy(activeTurnUnit.instanceId);
           if (dealtBack > 0) {
             multiDamageEvents.push({
               hexId: activeTurnUnitHex,
@@ -6139,6 +6183,7 @@ export default function App() {
           unitsOnBoard
         });
         const dealtBack = reflectedExec.hitResults.reduce((sum, h) => sum + h.damage, 0);
+        if (dealtBack > 0 && tgt.owner !== activeTurnUnit.owner) markDamageFromEnemy(activeTurnUnit.instanceId);
         if (dealtBack > 0) {
           multiDamageEvents.push({
             hexId: activeTurnUnitHex,
@@ -6285,6 +6330,7 @@ export default function App() {
       summaries.push(`${activeTurnUnit.card.name} healed ${Math.min(ownHeal, c.damageCounters)}`);
     }
     const multiSelfDmg = getAbilitySelfDamage(ability, activeTurnUnit) + multiRecoil;
+    if (multiRecoil > 0) markDamageFromEnemy(activeTurnUnit.instanceId);
     if (multiRecoil > 0) summaries.push(`${multiRecoil} damage dealt back to ${activeTurnUnit.card.name}`);
     if (multiSelfDmg > 0 && nextBoard[activeTurnUnitHex]) {
       multiDamageEvents.push({
@@ -10537,6 +10583,7 @@ export default function App() {
               );
               const attackerDamageDealt = reflectedExec.hitResults.reduce((sum, h) => sum + h.damage, 0);
               const attackerDefeated = reflectedExec.isDefeated;
+              if (attackerDamageDealt > 0 && targetUnit.owner !== activeTurnUnit.owner) markDamageFromEnemy(activeTurnUnit.instanceId);
 
               // Knockback handling on attacker if ability has knockback and attacker survived
               let knockbackTiles = getAbilityKnockbackTiles(activeAbility);
@@ -10720,6 +10767,7 @@ export default function App() {
 
           const attackerDamageDealt = reflectedExec.hitResults.reduce((sum, h) => sum + h.damage, 0);
           const attackerDefeated = reflectedExec.isDefeated;
+          if (attackerDamageDealt > 0 && targetUnit.owner !== activeTurnUnit.owner) markDamageFromEnemy(activeTurnUnit.instanceId);
 
           // Knockback handling on attacker if ability has knockback and attacker survived
           let knockbackTiles = getAbilityKnockbackTiles(activeAbility);
@@ -11161,7 +11209,11 @@ export default function App() {
         playCardDrawSound();
 
         const selfDamage = getAbilitySelfDamage(activeAbility, activeTurnUnit);
-        const totalRecoil = selfDamage + readyStanceReturn + retaliationReturn;
+        // "Then, if the target did not die, it deals damage to this unit equal to ..." (e.g. Blood Sport)
+        const targetBacklash = isFeedingFrenzy ? 0 : getDamageFromTarget(activeAbility, activeTurnUnit, targetUnit, isDefeated);
+        // (the target's damage back, when it's an enemy: an enemy unit's damage, see enemyDealtDamageRef)
+        if (!isFriendlyTarget && readyStanceReturn + retaliationReturn + targetBacklash > 0) markDamageFromEnemy(activeTurnUnit.instanceId);
+        const totalRecoil = selfDamage + readyStanceReturn + retaliationReturn + targetBacklash;
         // Passives that armour this unit whenever it attacks (e.g. Steal Plate); the armour comes before any recoil
         const onAttackArmour = getOnAttackSelfArmour(activeTurnUnit, targetUnit.armour > 0);
         let casterDefeated = false;
@@ -11655,11 +11707,11 @@ export default function App() {
               });
             }
           }
-          if (casterTookDamage || readyStanceReturn > 0 || retaliationReturn > 0) {
+          if (casterTookDamage || readyStanceReturn > 0 || retaliationReturn > 0 || targetBacklash > 0) {
             stdDamageEvents.push({
               hexId: activeTurnUnitHex,
               damagedUnitOwner: activeTurnUnit.owner,
-              damageAmount: selfDamage + readyStanceReturn + retaliationReturn,
+              damageAmount: selfDamage + readyStanceReturn + retaliationReturn + targetBacklash,
               nonAttack: true
             });
           }
@@ -11837,7 +11889,16 @@ export default function App() {
               next[hexId] = { ...u, hexId };
               riderNotes.push(`${u.card.name} was placed on ${hexId}`);
             }
-          } else if (followEff && followEff.type === 'move' && !next[hexId]) {
+          } else if (
+            followEff &&
+            followEff.type === 'move' &&
+            !next[hexId] &&
+            // 'targetMoved' (e.g. Flattening Roll: "...if it is no longer there"): whenever the tile is free, the target
+            // gone from it by any means. 'targetMovedAway' ("Then, if the target moved, move this unit onto the tile it
+            // left", e.g. Armoured Roll): only when the target is still in play on another tile (not when it died there)
+            (followEff.if !== 'targetMovedAway' || Boolean(hexOf(riderTargetId) && hexOf(riderTargetId) !== hexId)) &&
+            (!followEff.if || followEff.if === 'targetMoved' || followEff.if === 'targetMovedAway')
+          ) {
             const cHex = hexOf(riderAttacker.instanceId);
             if (cHex && !isUnitMovementDisabled(next[cHex])) {
               const u = next[cHex];
@@ -11998,6 +12059,9 @@ export default function App() {
           } else {
             notif += ` 🛡️ ${targetUnit.card.name}'s ${targetUnit.readyStance?.sourceAbilityName || 'Ready Stance'} prevented ${readyStancePrevented} damage and dealt ${readyStanceReturn} back to ${activeTurnUnit.card.name}${casterDefeated ? ' (Defeated!)' : ''}.`;
           }
+        }
+        if (targetBacklash > 0) {
+          notif += ` 🩸 ${activeAbility.name}: ${targetUnit.card.name} dealt ${targetBacklash} damage back to ${activeTurnUnit.card.name}${casterDefeated ? ' (Defeated!)' : ''}.`;
         }
         if (retaliationReturn > 0) {
           notif += ` 💎 ${targetUnit.card.name}'s ${retaliation.sources.join(' & ')} dealt ${retaliationReturn} damage back to ${activeTurnUnit.card.name}${casterDefeated ? ' (Defeated!)' : ''}.`;
@@ -12204,7 +12268,9 @@ export default function App() {
                 turnCount
               )
             : null;
-        const freeMoveSource = afterMoveHolds ? activeAbility.name : passiveMove?.name;
+        // "When this unit kills another unit, it may move 1 tile for free" (e.g. Oceanic Predator)
+        const killMove = isDefeated && !casterDefeated ? getKillFreeMovePassive(activeTurnUnit) : null;
+        const freeMoveSource = afterMoveHolds ? activeAbility.name : passiveMove?.name || killMove?.name;
         const offersFreeMove = Boolean(freeMoveSource) && !isUnitMovementDisabled(activeTurnUnit) && !activeAbility.inProviderChain;
         if (offersFreeMove) {
           if (passiveMove?.markKey && !afterMoveHolds) {
@@ -13693,6 +13759,33 @@ export default function App() {
         e.target === 'enemyUnitsSurroundingSelf' &&
         all.findIndex((d: any) => d.type === 'damage') > i
     );
+    // "Applies knockback 1 counterclockwise around this unit to all surrounding units. Then, deals ... to each enemy unit
+    // among them" (e.g. Whirlpool Coil): { type: 'knockback', target: 'allUnitsSurroundingSelf', rotation } before the
+    // damage, all units moving at once (as Clockwise Sweep's); the damage follows them ('enemyKnockedBackUnits'), and
+    // how many moved is counted (formula 'unitsMovedDuringThisAbility')
+    let unitsMoved = 0;
+    const preSpin: any = (ability.effects || []).find(
+      (e: any, i: number, all: any[]) =>
+        e.type === 'knockback' &&
+        e.target === 'allUnitsSurroundingSelf' &&
+        e.rotation &&
+        all.findIndex((d: any) => d.type === 'damage') > i
+    );
+    if (preSpin) {
+      const around = getSurroundingHexes(casterHex).filter((h) => board[h]);
+      const ids = around.map((h) => board[h].instanceId);
+      const rot = rotateUnitsAround(board, casterHex, around, preSpin.rotation, (u) => isImmuneToKnockback(u));
+      board = rot.board;
+      rot.moved.forEach(({ to }) => {
+        const u = board[to];
+        if (u) board = applyKnockbackRiders(board, board[casterHex], u.instanceId);
+      });
+      unitsMoved = rot.moved.length;
+      knockedHexes = ids
+        .map((id) => Object.keys(board).find((h) => board[h].instanceId === id))
+        .filter((h): h is string => Boolean(h));
+      if (unitsMoved > 0) moveNote += ` Knocked ${unitsMoved} unit${unitsMoved === 1 ? '' : 's'} ${preSpin.rotation === 'clockwise' ? 'clockwise' : 'counter-clockwise'}.`;
+    }
     if (preKnockback) {
       const around = getSurroundingHexes(casterHex).filter((h) => board[h] && board[h].owner !== activePlayer);
       const ids = around.map((h) => board[h].instanceId);
@@ -13712,6 +13805,7 @@ export default function App() {
       apSpent: getApSpent(ability),
       tilesTravelled,
       knockedHexes,
+      unitsMoved,
       targetHexes: extra?.targetHexes,
       previousUses: activeTurnUnit.usedTurnCounts?.[ability.id] || 0
     });
@@ -13949,6 +14043,20 @@ export default function App() {
       });
     }
 
+    // "When this unit kills another unit, it may move 1 tile for free" (e.g. Oceanic Predator): the turn waits for it
+    const areaKillMove =
+      !endsTurn &&
+      !ability.inProviderChain &&
+      res.defeated.some((u) => u.instanceId !== activeTurnUnit.instanceId) &&
+      Object.values(finalUnits).some((u) => u.instanceId === activeTurnUnit.instanceId)
+        ? getKillFreeMovePassive(activeTurnUnit)
+        : null;
+    if (areaKillMove && !isUnitMovementDisabled(activeTurnUnit)) {
+      setPendingFreeMove({ unitInstanceId: activeTurnUnit.instanceId, sourceName: areaKillMove.name });
+      setIsMovingMode(true);
+      showNotification(`${areaKillMove.name}: you may move ${activeTurnUnit.card.name} 1 tile for free (or click Skip).`);
+    }
+
     if (areaLootAmount > 0) {
       triggerLoot(activePlayer, areaLootAmount, areaLootTitle, activeTurnUnit.card.name, {
         unitHex: casterHex,
@@ -13957,6 +14065,7 @@ export default function App() {
       return;
     }
 
+    if (areaKillMove && !isUnitMovementDisabled(activeTurnUnit)) return;
     if ((cost > 0 || endsTurn) && newAp <= 0) switchTurn(false);
   };
   // "Armour up to 4. A friendly unit surrounding this one may also armour up to 3" (e.g. Rally Stance): the upTo of the
@@ -13969,6 +14078,212 @@ export default function App() {
         (who === 'self' ? e.target === 'self' || !e.target : String(e.target || '').startsWith('friendly'))
     );
     return eff ? eff.upTo : 0;
+  };
+  // Abilities that ask for a unit or tile with a board choice when used (target 'self' in their data, so no targeting):
+  //   "Choose this unit or a surrounding friendly unit. That unit armours up to 5" (e.g. Gift of the Oasis):
+  //     { type: 'armour', target: 'selfOrSurroundingFriendly', upTo }
+  //   "If this unit is armoured, choose an empty tile within range 1-3. Place this unit on that tile. If this unit is not
+  //     armoured, it armours up to 4 instead" (e.g. Sand Burrow): { type: 'place', target: 'self', tile:
+  //     'chosenEmptyTileInRange', range: [1, 3], if: 'self.hasArmour' } and { type: 'armour', upTo, if: 'self.noArmour' }
+  //   "Choose a surrounding tile. If a unit is on it, deal 5 damage to it if it is an enemy unit, then apply knockback 1
+  //     to it. Then, if the tile is empty, move this unit onto it" (e.g. Dung Roll): { type: 'damage', target:
+  //     'unitOnChosenTile', if: 'targetIsEnemy' }, { type: 'knockback', target: 'unitOnChosenTile' }, { type: 'move',
+  //     target: 'self', tile: 'chosenTile', if: 'tileEmpty' }
+  // True when the ability was one of these (and has been resolved or is waiting for the choice).
+  const resolveChosenTileAbility = (ability: CardAbility, cost: number): boolean => {
+    const effects = (ability.effects || []) as any[];
+    const caster = activeTurnUnit;
+    const casterHex = activeTurnUnitHex;
+    if (!caster || !casterHex) return false;
+    const giftEff = effects.find((e) => e.type === 'armour' && e.target === 'selfOrSurroundingFriendly' && typeof e.upTo === 'number');
+    const burrowEff = effects.find((e) => e.type === 'place' && e.target === 'self' && e.tile === 'chosenEmptyTileInRange');
+    const rollEff = effects.find((e) => e.type === 'move' && e.target === 'self' && e.tile === 'chosenTile');
+    if (!giftEff && !burrowEff && !rollEff) return false;
+    const newAp = Math.max(0, caster.currentAp - cost);
+    const nextCounts = recordAbilityUse(caster.usedTurnCounts || {}, ability);
+    // The AP and the use, on the caster wherever it is now
+    const spend = (board: Record<string, BattlefieldUnit>) => {
+      const h = Object.keys(board).find((k) => board[k].instanceId === caster.instanceId);
+      return h ? { ...board, [h]: { ...board[h], currentAp: newAp, usedTurnCounts: nextCounts } } : board;
+    };
+    const finish = (isArmourAbility = false) => {
+      setActiveAbility(null);
+      if (isArmourAbility && afterArmourAbilityUsed(caster, ability, newAp)) return;
+      if (cost > 0 && newAp <= 0) switchTurn(false);
+    };
+    const armourUp = (instanceId: string, upTo: number) => {
+      setUnitsOnBoard((prev) => {
+        const h = Object.keys(prev).find((k) => prev[k].instanceId === instanceId);
+        const next = h ? { ...prev, [h]: { ...prev[h], armour: Math.max(prev[h].armour, upTo) } } : prev;
+        return spend(next);
+      });
+      playCardDrawSound();
+    };
+
+    if (giftEff) {
+      const options = [casterHex, ...getSurroundingHexes(casterHex)].filter((h) => {
+        const u = unitsOnBoard[h];
+        return u && u.owner === caster.owner && (h === casterHex || !isImmuneToNonDamageEffects(u));
+      });
+      const apply = (h: string) => {
+        const u = unitsOnBoard[h];
+        if (!u) return;
+        armourUp(u.instanceId, giftEff.upTo);
+        showNotification(`${caster.card.name} used ${ability.name}: ${u.card.name} armoured up to ${giftEff.upTo}. (${cost} AP spent, ${newAp} AP remaining).`);
+        finish(true);
+      };
+      if (options.length === 1) {
+        apply(casterHex);
+        return true;
+      }
+      askCardChoice(
+        {
+          title: ability.name,
+          message: `Choose ${caster.card.name} or a surrounding friendly unit to armour up to ${giftEff.upTo}.`,
+          player: caster.owner,
+          board: 'unit',
+          options: options.map((h) => ({ label: `${unitsOnBoard[h].card.name} (${h})`, value: h, hex: h }))
+        },
+        apply
+      );
+      return true;
+    }
+
+    if (burrowEff) {
+      const otherwise = effects.find((e) => e.type === 'armour' && e.if === 'self.noArmour' && typeof e.upTo === 'number');
+      if (!(caster.armour > 0)) {
+        if (!otherwise) return false;
+        armourUp(caster.instanceId, otherwise.upTo);
+        showNotification(`${caster.card.name} used ${ability.name}: armoured up to ${otherwise.upTo}. (${cost} AP spent, ${newAp} AP remaining).`);
+        finish(true);
+        return true;
+      }
+      const [minR, maxR] = Array.isArray(burrowEff.range) ? burrowEff.range : [1, 1];
+      const tiles = getHexesInRange(casterHex, minR, maxR).filter((h) => !unitsOnBoard[h]);
+      if (tiles.length === 0) {
+        showNotification(`${ability.name}: there is no empty tile within range ${minR}-${maxR} to place ${caster.card.name} on.`);
+        return true;
+      }
+      askCardChoice(
+        {
+          title: ability.name,
+          message: `Choose an empty tile within range ${minR}-${maxR} to place ${caster.card.name} on.`,
+          player: caster.owner,
+          board: 'tile',
+          options: tiles.map((h) => ({ label: h, value: h, hex: h }))
+        },
+        (to) => {
+          setUnitsOnBoard((prev) => {
+            const from = Object.keys(prev).find((k) => prev[k].instanceId === caster.instanceId);
+            if (!from || prev[to]) return spend(prev);
+            let next = { ...prev };
+            const u = next[from];
+            delete next[from];
+            next[to] = { ...u, hexId: to };
+            // (a place, not a move: no move triggers; "moves or is placed" passives still count it, e.g. Ambush Predator)
+            next = applyOwnTurnMoveOrPlaceBuff(next, caster.instanceId);
+            return spend(next);
+          });
+          setActiveTurnUnitHex(to);
+          setSelectedHex(to);
+          playCardDrawSound();
+          showNotification(`${caster.card.name} used ${ability.name}: placed on ${to}. (${cost} AP spent, ${newAp} AP remaining).`);
+          finish();
+        }
+      );
+      return true;
+    }
+
+    // Dung Roll
+    const dmgEff = effects.find((e) => e.type === 'damage' && e.target === 'unitOnChosenTile');
+    const kbEff = effects.find((e) => e.type === 'knockback' && e.target === 'unitOnChosenTile');
+    const tiles = getSurroundingHexes(casterHex);
+    askCardChoice(
+      {
+        title: ability.name,
+        message: `Choose a tile surrounding ${caster.card.name}.`,
+        player: caster.owner,
+        board: 'tile',
+        options: tiles.map((h) => ({ label: unitsOnBoard[h] ? `${unitsOnBoard[h].card.name} (${h})` : h, value: h, hex: h }))
+      },
+      (tile) => {
+        const notes: string[] = [];
+        const there = unitsOnBoard[tile];
+        let defeated = false;
+        if (there && dmgEff && there.owner !== caster.owner && typeof dmgEff.amount === 'number') {
+          const res = applyAttackDamageToHex(tile, dmgEff.amount, ability);
+          defeated = res.isDefeated;
+          notes.push(`dealt ${res.damageDealt} damage to ${there.card.name}${defeated ? ', defeating it' : ''}`);
+          afterAttackUsed(caster, ability);
+        }
+        const kbDist = typeof kbEff?.distance === 'number' ? kbEff.distance : 1;
+        // The knockback, on the unit if it is still on the tile
+        const pushed =
+          there &&
+          kbEff &&
+          !defeated &&
+          !isImmuneToKnockback(there) &&
+          !isImmuneToNonDamageEffects(there, Boolean(dmgEff) && there.owner !== caster.owner)
+            ? getKnockbackDestination(casterHex, tile, kbDist, unitsOnBoard)
+            : null;
+        const pushedAway = Boolean(pushed && pushed.tilesMoved > 0 && pushed.finalHex !== tile);
+        // Then the roll onto the tile, if it is empty now (a move: a unit that can't move stays; scorched tiles burn it)
+        const rolls = (!there || defeated || pushedAway) && !isUnitMovementDisabled(caster);
+        const scorch = rolls && !isImmuneToScorchDamage(caster) ? scorchMoveDamage(caster, [casterHex, tile]) : 0;
+        const scorchAbsorbed = Math.min(caster.armour, scorch);
+        const casterDies = rolls && caster.damageCounters + scorch - scorchAbsorbed >= caster.card.hp;
+        setUnitsOnBoard((prev) => {
+          let next = { ...prev };
+          const u = next[tile];
+          if (pushed && u && there && u.instanceId === there.instanceId) {
+            if (pushedAway) {
+              delete next[tile];
+              next[pushed.finalHex] = { ...u, hexId: pushed.finalHex };
+              next = applyKnockbackRiders(next, caster, u.instanceId);
+            }
+            next = noteKnockback(next, u.instanceId);
+          }
+          const from = Object.keys(next).find((k) => next[k].instanceId === caster.instanceId);
+          if (rolls && from && !next[tile]) {
+            const c = next[from];
+            delete next[from];
+            if (casterDies) {
+              sendToGraveyard([c]);
+              checkVictory(next);
+              return next;
+            }
+            next[tile] = {
+              ...c,
+              hexId: tile,
+              armour: c.armour - scorchAbsorbed,
+              damageCounters: c.damageCounters + scorch - scorchAbsorbed,
+              movedThisTurn: true,
+              movesThisTurn: (c.movesThisTurn || 0) + 1,
+              tilesMovedThisTurn: (c.tilesMovedThisTurn || 0) + 1
+            };
+            next = applyMoveTriggers(next, c.instanceId, [tile], from);
+          }
+          return spend(next);
+        });
+        if (pushedAway && pushed && there) notes.push(`knocked ${there.card.name} back to ${pushed.finalHex}`);
+        if (rolls) {
+          notes.push(`rolled onto ${tile}${scorch > 0 ? `, taking ${scorch} damage from scorched tiles${casterDies ? ' and was defeated' : ''}` : ''}`);
+          if (!casterDies) {
+            setActiveTurnUnitHex(tile);
+            setSelectedHex(tile);
+          }
+        }
+        playCardDrawSound();
+        showNotification(`${caster.card.name} used ${ability.name}${notes.length ? `: ${notes.join(', ')}` : ''}. (${cost} AP spent, ${newAp} AP remaining).`);
+        if (casterDies) {
+          setActiveAbility(null);
+          switchTurn(false);
+          return;
+        }
+        finish();
+      }
+    );
+    return true;
   };
   // Handle Ability Trigger (Works from action panel or directly from standee hover)
   // Abilities bring up range indicator (blue) and spend AP
@@ -14102,6 +14417,7 @@ export default function App() {
         return;
       }
     }
+    if (resolveChosenTileAbility(ability, cost)) return;
     // "Prevent up to N damage ... and deal that much back as a react effect" until the end of the opponent's next turn:
     // Ready Stance (the next melee attack against it), Flawless Parry (the next attack of any kind), read from its
     // setReact effect (preventDamage upTo; a trigger that isn't about melee attacks covers any attack)
@@ -19106,6 +19422,7 @@ export default function App() {
       turn.moves < 6 &&
       !isUnitMovementDisabled(unit) &&
       canOmnipresenceUnitMove(unit) &&
+      !getUniversalMoveBar(unit) &&
       unit.currentAp >= getUniversalMoveCost(unit, unitsOnBoard);
     const action = chooseCpuAction(unit, activeTurnUnitHex, unitsOnBoard, usable, canMove, random);
     if (action.kind === 'end') {
@@ -19198,6 +19515,7 @@ export default function App() {
     const canMove =
       !isUnitMovementDisabled(u) &&
       !(omni && u.movedThisTurn) &&
+      !getUniversalMoveBar(u) &&
       u.currentAp >= getUniversalMoveCost(u, unitsOnBoard) &&
       moveTiles.some((h) => !unitsOnBoard[h]);
     if (canMove) {
@@ -19238,6 +19556,7 @@ export default function App() {
     const taxed = hasColdFeetEffect(u, unitsOnBoard) && !u.movedThisTurn;
     const omni = hasMagicalOmnipresence(u);
     const omniUsed = omni && Boolean(u.movedThisTurn);
+    const moveBar = getUniversalMoveBar(u);
     const moveBlocked = isUnitMovementDisabled(u) || omniUsed;
     // A free move waiting to be taken (e.g. Strike and Withdraw's, after its attack): Move is that move, for no AP
     const freeMovePending = Boolean(pendingFreeMove && pendingFreeMove.unitInstanceId === u.instanceId);
@@ -19250,9 +19569,15 @@ export default function App() {
         : omni
           ? 'Place this unit on any empty tile within range 2. Once per turn.'
           : `Move to an empty surrounding tile.${taxed ? ' (Cold Feet: this first move costs 1 more.)' : ''}`,
-      usable: !locked && !isUnitMovementDisabled(u) && (freeMovePending || (!omniUsed && u.currentAp >= moveCost)),
+      usable: !locked && !isUnitMovementDisabled(u) && (freeMovePending || (!omniUsed && !moveBar && u.currentAp >= moveCost)),
       active: isMovingMode,
-      why: omniUsed ? 'already moved this turn' : moveBlocked ? getMoveBlockedMessage(u) : `needs ${moveCost} AP`,
+      why: omniUsed
+        ? 'already moved this turn'
+        : moveBlocked
+          ? getMoveBlockedMessage(u)
+          : moveBar
+            ? `${moveBar}: can't use the universal move this turn`
+            : `needs ${moveCost} AP`,
       onClick: handleUniversalMoveClick
     });
     // Draw (or Rapid Catalogue, which replaces it, in amber)

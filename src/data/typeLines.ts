@@ -312,4 +312,11 @@ export const TYPE_LINES: Record<string, string> = {
   "kinetic_super_sludge": "Promote an Ooze.", // Kinetic Super-Sludge
   "crossroads_signkeeper": "Promote a Warden.", // Crossroads Signkeeper
   "strongarm_foe_wrangler": "Promote a Warden.", // Strongarm Foe-Wrangler
+
+  // ---- Harsher Horizons ----
+  "ocean_serpent": "Basic Unit.", // Ocean Serpent
+  "ocean_hermit_crab": "Basic Unit.", // Ocean Hermit Crab
+  "ocean_starfish": "Basic Unit.", // Ocean Starfish
+  "desert_scarab": "Basic Unit.", // Desert Scarab
+  "desert_scorpion": "Basic Unit.", // Desert Scorpion
 };
