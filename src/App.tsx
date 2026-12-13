@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+﻿import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { initialCardsData } from './data/cardsData';
 import { CardItem, CardAbility, CardPassive } from './types/card';
@@ -128,7 +128,9 @@ import {
   getMeleeAttackHeal,
   meleeAttackHealFor,
   getFirstDamageHeal,
-  getMeleeHitTrap
+  getMeleeHitTrap,
+  getDamageDealtHeal,
+  damageDealtHealFor
 } from './utils/attackRiders';
 import {
   getUnitPassives,
@@ -768,11 +770,18 @@ export default function App() {
   // Player 1 & Player 2 Deck, Hand, Graveyard
   const [player1Hand, setPlayer1Hand] = useState<CardItem[]>([]);
   const [player1Deck, setPlayer1Deck] = useState<CardItem[]>([]);
-  const [player1Graveyard, setPlayer1Graveyard] = useState<CardItem[]>([]);
+  const [player1Graveyard, setPlayer1GraveyardRaw] = useState<CardItem[]>([]);
 
   const [player2Hand, setPlayer2Hand] = useState<CardItem[]>([]);
   const [player2Deck, setPlayer2Deck] = useState<CardItem[]>([]);
-  const [player2Graveyard, setPlayer2Graveyard] = useState<CardItem[]>([]);
+  const [player2Graveyard, setPlayer2GraveyardRaw] = useState<CardItem[]>([]);
+  // A card that is a copy of another unit's card (e.g. after Perfect Metamorphosis) goes to the graveyard as the card it
+  // really is: every way a card reaches a graveyard goes through these
+  const realCardsOnly = (cards: CardItem[]): CardItem[] => (cards.some((c) => c.realCard) ? cards.map((c) => c.realCard || c) : cards);
+  const setPlayer1Graveyard: typeof setPlayer1GraveyardRaw = (v) =>
+    setPlayer1GraveyardRaw((g) => realCardsOnly(typeof v === 'function' ? v(g) : v));
+  const setPlayer2Graveyard: typeof setPlayer2GraveyardRaw = (v) =>
+    setPlayer2GraveyardRaw((g) => realCardsOnly(typeof v === 'function' ? v(g) : v));
 
   // Selected hand card index for deployment
   const [selectedHandIndex, setSelectedHandIndex] = useState<number | null>(null);
@@ -2180,7 +2189,7 @@ export default function App() {
     }
     const moverNow = next[hex];
     if (!moverNow) return next;
-    next = resolvePassiveDamage(next, getMoveDamage(moverNow, path, next, moverNow.owner === turnPlayer, newDirections));
+    next = resolvePassiveDamage(next, getMoveDamage(moverNow, path, next, moverNow.owner === turnPlayer, newDirections, fromHex));
     // "If the target moves during your opponent's next turn, it takes 6 damage for each tile moved" (e.g. Glue Gun)
     const glue = next[hex]?.moveDamageMark;
     if (glue && glue.duringTurnOf === turnPlayer) {
@@ -5350,7 +5359,7 @@ export default function App() {
       });
       const prevented = tgt.readyStance.preventUpTo - left;
       usedReadyStance = true;
-      readyStanceReturn = isImmuneToReactEffects(activeTurnUnit) ? 0 : prevented;
+      readyStanceReturn = isImmuneToReactEffects(activeTurnUnit) ? 0 : prevented > 0 ? tgt.readyStance.returnDamage ?? prevented : 0;
     }
     // Reflect stances against a targeted hit, as in a single-target attack. Only this hit is affected: the rest of a
     // multi-step attack goes on. Flawless Parry (preventUpTo) prevents up to N, then reflects the hit if the attacker
@@ -5559,10 +5568,14 @@ export default function App() {
     const drainFlatNow = Boolean(drainHeal && drainHeal.flat > 0 && drainUseRef.current !== drainUseKey);
     if (drainFlatNow) drainUseRef.current = drainUseKey;
     const fuelHeal = isOtherUnit && !isHealingHit && damageDealt > 0 ? getFirstDamageHeal(activeTurnUnit, turnCount) : null;
+    // "When this unit deals damage, heal that much damage from it, to a maximum of 2 damage per hit" (e.g. Hemomancy)
+    const hemoHeal =
+      isOtherUnit && !isHealingHit ? damageDealtHealFor(getDamageDealtHeal(activeTurnUnit), exec.hitResults.map((h) => h.damage)) : 0;
     const healAmount =
       (firstHeal ? firstHeal.perHit * exec.hitResults.length : 0) +
       meleeAttackHealFor(drainHeal, exec.hitResults.length, drainFlatNow) +
-      (fuelHeal ? fuelHeal.amount : 0);
+      (fuelHeal ? fuelHeal.amount : 0) +
+      hemoHeal;
     if (healAmount > 0 || fuelHeal) {
       const attackerId = activeTurnUnit.instanceId;
       setUnitsOnBoard((prev) => {
@@ -5993,7 +6006,11 @@ export default function App() {
       // Damage read by the area rules on every chosen tile (e.g. Laser Artillery: 4, then hits again for 3)
       if (
         targets.length > 0 &&
-        ability.effects?.some((e: any) => e.type === 'damage' && (e.area === 'targetTiles' || e.area === 'allUnitsOnPathToEachTargetTile'))
+        ability.effects?.some(
+          (e: any) =>
+            e.type === 'damage' &&
+            ['targetTiles', 'allUnitsOnPathToEachTargetTile', 'movedKnockedBackUnits', 'unmovedKnockedBackUnits'].includes(e.area)
+        )
       ) {
         setMultiStageState(null);
         executeAreaAbility(ability, targets[0], { targetHexes: targets });
@@ -6017,12 +6034,27 @@ export default function App() {
       return;
     }
     const adjust = getPerHitAdjustment(ability, targets.length);
-    const hitSource: CardAbility = (isAnchorSmash(ability) && metadata?.promotedMeleeAbility) || ability;
+    const baseHitSource: CardAbility = (isAnchorSmash(ability) && metadata?.promotedMeleeAbility) || ability;
+    // "You may choose a second target. ... Then, if there is only one target, this attack hits again" (e.g. Double Bite):
+    // a damage effect's hitsIfOnlyOneTarget replaces its hits when a single target was chosen
+    const hitSource: CardAbility =
+      targets.length === 1 && baseHitSource.effects?.some((e: any) => e.type === 'damage' && typeof e.hitsIfOnlyOneTarget === 'number')
+        ? {
+            ...baseHitSource,
+            effects: (baseHitSource.effects || []).map((e: any) =>
+              e.type === 'damage' && typeof e.hitsIfOnlyOneTarget === 'number' ? { ...e, hits: e.hitsIfOnlyOneTarget } : e
+            )
+          }
+        : baseHitSource;
 
     let nextBoard: Record<string, BattlefieldUnit> = { ...unitsOnBoard };
     const defeated: BattlefieldUnit[] = [];
     const summaries: string[] = [];
     const multiDamageEvents: DamageEvent[] = [];
+    // A unit chosen more than once (e.g. Bell's Toll: "each unit takes 5 damage for each time it was chosen") is hit once
+    // per choice, all in one go
+    const timesChosen = targets.reduce<Record<string, number>>((m, h) => ({ ...m, [h]: (m[h] || 0) + 1 }), {});
+    const repeatTargets = Boolean(getMultiTargetSpec(ability, activeTurnUnit)?.repeatable);
     // Damage the targets deal back (Ready Stance, Reflective Armour), applied to the attacker after all hits
     let multiRecoil = 0;
     // Hits landed across all targets (for "per hit" effects like Bloodrush)
@@ -6030,8 +6062,10 @@ export default function App() {
     // (damage dealt to enemy targets, for the ability's own heal below)
     let multiEnemyDamage = 0;
     const multiFirstHeal = getFirstAttackHealPerHit(activeTurnUnit);
+    // (the damage of every hit, for "heal that much damage, to a maximum of 2 per hit", e.g. Hemomancy)
+    const multiHitDamages: number[] = [];
 
-    targets.forEach((hex) => {
+    (repeatTargets ? [...new Set(targets)] : targets).forEach((hex) => {
       const tgt = unitsOnBoard[hex];
       if (!tgt) return;
 
@@ -6212,7 +6246,10 @@ export default function App() {
       const scry = !isFriendlyTarget ? getTargetedScryPassive(tgt, isMeleeHit, turnCount) : null;
       const startArmour = tgt.armour + (scry?.armour || 0);
       const structure = getAbilityHitStructure(hitSource, activeTurnUnit, tgt);
-      let hits: AttackHit[] = structure.hits.map((h) => ({
+      const baseHits = repeatTargets
+        ? Array.from({ length: timesChosen[hex] || 1 }, () => structure.hits).flat().map((h, i) => ({ ...h, hitIndex: i + 1 }))
+        : structure.hits;
+      let hits: AttackHit[] = baseHits.map((h) => ({
         ...h,
         damage: Math.max(1, h.damage + adjust)
       }));
@@ -6225,7 +6262,8 @@ export default function App() {
           return { ...h, damage: h.damage - cut };
         });
         usedReadyStance = true;
-        if (!isImmuneToReactEffects(activeTurnUnit)) multiRecoil += tgt.readyStance.preventUpTo - left;
+        const stancePrevented = tgt.readyStance.preventUpTo - left;
+        if (!isImmuneToReactEffects(activeTurnUnit) && stancePrevented > 0) multiRecoil += tgt.readyStance.returnDamage ?? stancePrevented;
       }
       // Armour a surrounding friendly unit shares with the target (e.g. Battered Shield): used after its own
       const usable = isFriendlyTarget || ability.effects?.some((e: any) => e.type === 'damage' && e.bypassArmour)
@@ -6244,6 +6282,7 @@ export default function App() {
       Object.assign(nextBoard, settled.units);
       const dealt = exec.hitResults.reduce((sum, h) => sum + h.damage, 0);
       multiHitsLanded += exec.hitResults.length;
+      multiHitDamages.push(...exec.hitResults.map((h) => h.damage));
       if (!isFriendlyTarget) multiEnemyDamage += dealt;
       if (!isFriendlyTarget) {
         // (its own armour goes first, before any a surrounding unit shares with it)
@@ -6303,6 +6342,14 @@ export default function App() {
       const c = nextBoard[activeTurnUnitHex];
       nextBoard[activeTurnUnitHex] = { ...c, damageCounters: Math.max(0, c.damageCounters - multiHeal) };
       summaries.push(`${multiFirstHeal!.name} healed ${Math.min(multiHeal, c.damageCounters)}`);
+    }
+    // "When this unit deals damage, heal that much damage from it, to a maximum of 2 damage per hit" (e.g. Hemomancy)
+    const multiHemo = getDamageDealtHeal(activeTurnUnit);
+    const multiHemoHeal = damageDealtHealFor(multiHemo, multiHitDamages);
+    if (multiHemoHeal > 0 && nextBoard[activeTurnUnitHex]) {
+      const c = nextBoard[activeTurnUnitHex];
+      nextBoard[activeTurnUnitHex] = { ...c, damageCounters: Math.max(0, c.damageCounters - multiHemoHeal) };
+      summaries.push(`${multiHemo!.name} healed ${Math.min(multiHemoHeal, c.damageCounters)}`);
     }
     // "When this unit uses a melee attack, it heals 3 damage" (e.g. Draining Touch): once for the whole attack
     const multiDrain = isMeleeAttackAbility(ability) && multiHitsLanded > 0 ? getMeleeAttackHeal(activeTurnUnit) : null;
@@ -7564,8 +7611,17 @@ export default function App() {
     }
 
     // Generic multi-target abilities: only collect targets here; damage resolves on Confirm
-    const multiSpec = getMultiTargetSpec(ability);
+    const multiSpec = getMultiTargetSpec(ability, activeTurnUnit);
     if (multiSpec) {
+      // (a unit may be chosen again when choices repeat, e.g. Bell's Toll)
+      if (multiSpec.repeatable) {
+        if (multiSpec.max !== null && targets.length >= multiSpec.max) {
+          showNotification(`${ability.name}: all ${multiSpec.max} choices are made. Confirm, or Cancel to start over.`);
+          return;
+        }
+        setMultiStageState({ ...multiStageState, targets: [...targets, hexId] });
+        return;
+      }
       if (targets.includes(hexId)) {
         setMultiStageState({ ...multiStageState, targets: targets.filter((h) => h !== hexId) });
         return;
@@ -8092,7 +8148,7 @@ export default function App() {
       }
     }
 
-    // 5. Spirit Away (Tempest Roc)
+    // 5. Spirit Away (Great Heron Roc)
     if (abilityId === 'spirit_away') {
       if (stage === 1) {
         const clickedUnit = unitsOnBoard[hexId];
@@ -8114,7 +8170,7 @@ export default function App() {
         });
         setActiveTurnUnitHex(hexId);
         setSelectedHex(hexId);
-        showNotification(`Tempest Roc flew to ${hexId} via Spirit Away!`);
+        showNotification(`${activeTurnUnit.card.name} flew to ${hexId} via Spirit Away!`);
         finishMultiStageAbility(hexId);
         return;
       }
@@ -8141,7 +8197,7 @@ export default function App() {
             targets: [carriedHex, destHex],
             metadata: { carriedUnitHex: carriedHex }
           });
-          showNotification(`Spirit Away (Stage 3): Flew to ${destHex}. Now click an empty tile surrounding Tempest Roc to place ${carriedUnit.card.name}.`);
+          showNotification(`Spirit Away (Stage 3): Flew to ${destHex}. Now click an empty tile surrounding ${activeTurnUnit.card.name} to place ${carriedUnit.card.name}.`);
           return;
         }
         finishMultiStageAbility(destHex);
@@ -8161,7 +8217,7 @@ export default function App() {
             return next;
           });
         }
-        showNotification(`Tempest Roc completed Spirit Away! Flew to ${destHex} and placed ${carriedUnit?.card.name || 'unit'} on ${placeHex}!`);
+        showNotification(`${activeTurnUnit.card.name} completed Spirit Away! Flew to ${destHex} and placed ${carriedUnit?.card.name || 'unit'} on ${placeHex}!`);
         finishMultiStageAbility(destHex);
         return;
       }
@@ -9336,7 +9392,8 @@ export default function App() {
       // Subcase 3.1: Token creation abilities, from their createToken effect (Stone Wall, Build Structure, Pitch Camp,
       // Mushroom Sprouting): the token comes from the card data's token list, and the effect's `if` limits how many of
       // yours may already be in play ('noFriendlyToken:X' = none, 'friendlyTokensAtMost:X:N' = N or fewer)
-      const createTokenEff: any = activeAbility.effects?.find((e: any) => e.type === 'createToken');
+      // (a token left behind on the tile this unit leaves goes with its placement below, e.g. Substitution)
+      const createTokenEff: any = activeAbility.effects?.find((e: any) => e.type === 'createToken' && e.tile !== 'tileLeftBySelf');
       if (createTokenEff) {
         const tokenId: string = createTokenEff.token;
         const tokenDef = (cardsData.tokens || []).find((t) => t.id === tokenId);
@@ -9732,10 +9789,28 @@ export default function App() {
         const placementEndsTurn =
           Boolean(activeAbility.effects?.some((e: any) => e.type === 'endTurn')) ||
           (activeAbility.text || '').toLowerCase().includes("unit's turn ends");
+        // "On the tile it left, create an Illusory Wall token" (e.g. Substitution): { type: 'createToken', token, tile:
+        // 'tileLeftBySelf' }, the token from the card data's token list, yours
+        const leftTokenEff: any = activeAbility.effects?.find((e: any) => e.type === 'createToken' && e.tile === 'tileLeftBySelf');
+        const leftTokenDef = leftTokenEff ? (cardsData.tokens || []).find((t) => t.id === leftTokenEff.token) : undefined;
+        const leftToken: BattlefieldUnit | null =
+          leftTokenDef && !isDefeated
+            ? {
+                instanceId: newInstanceId(`token_${leftTokenDef.id}`),
+                card: { ...leftTokenDef, type: 'token' },
+                owner: activePlayer,
+                hexId: activeTurnUnitHex,
+                damageCounters: 0,
+                armour: 0,
+                currentAp: 0,
+                promotedCards: []
+              }
+            : null;
 
         setUnitsOnBoard((prev) => {
           const next = { ...prev };
           delete next[activeTurnUnitHex];
+          if (leftToken) next[activeTurnUnitHex] = leftToken;
           if (isDefeated) {
             if (activeTurnUnit.card.type !== 'token') {
               if (activeTurnUnit.owner === 'player1') {
@@ -9795,7 +9870,7 @@ export default function App() {
                   .map((e) => `; ${e.passive.name}: ${e.passive.text}`)
                   .join('')
               : ''
-          }${placementEndsTurn && !isDefeated ? '. Its turn ends' : ''}${isDefeated ? ' (Defeated!)' : ''} (${cost} AP spent).`
+          }${leftToken ? `; it left a ${leftToken.card.name} token on ${activeTurnUnitHex}` : ''}${placementEndsTurn && !isDefeated ? '. Its turn ends' : ''}${isDefeated ? ' (Defeated!)' : ''} (${cost} AP spent).`
         );
 
         if (isDefeated) {
@@ -11040,7 +11115,10 @@ export default function App() {
             );
           }
         }
-        const readyStanceReturn = isImmuneToReactEffects(activeTurnUnit) ? 0 : readyStancePrevented;
+        const readyStanceReturn =
+          isImmuneToReactEffects(activeTurnUnit) || readyStancePrevented <= 0
+            ? 0
+            : targetUnit.readyStance?.returnDamage ?? readyStancePrevented;
         newArmour = exec.finalArmour;
         if (sharedArmourAmount > 0) {
           // The target's own armour goes first; the rest of the armour lost comes off the sharing unit
@@ -11203,6 +11281,13 @@ export default function App() {
           firstAttackHeal ? { name: firstAttackHeal.name, amount: firstAttackHeal.perHit * multiHitRecords.length } : null,
           drainingHeal ? { name: drainingHeal.name, amount: meleeAttackHealFor(drainingHeal, multiHitRecords.length) } : null,
           firstDamageHeal ? { name: firstDamageHeal.name, amount: firstDamageHeal.amount } : null,
+          // "When this unit deals damage, heal that much damage from it, to a maximum of 2 per hit" (e.g. Hemomancy)
+          !isFeedingFrenzy && getDamageDealtHeal(activeTurnUnit)
+            ? {
+                name: getDamageDealtHeal(activeTurnUnit)!.name,
+                amount: damageDealtHealFor(getDamageDealtHeal(activeTurnUnit), multiHitRecords.map((h) => h.damage))
+              }
+            : null,
           abilityHeal > 0 ? { name: activeAbility.name, amount: abilityHeal } : null
         ].filter((h): h is { name: string; amount: number } => Boolean(h && h.amount > 0));
         const bloodrushHeal = attackHealSources.reduce((sum, h) => sum + h.amount, 0);
@@ -11284,6 +11369,10 @@ export default function App() {
           if (armourEff) {
             if (typeof armourEff.amount === 'object' && armourEff.amount !== null && typeof (armourEff.amount as any).perAP === 'number') {
               finalCasterArmour += (armourEff.amount as any).perAP * getApSpent(activeAbility);
+            } else if (typeof (armourEff.amount as any)?.perHitAgainstArmour === 'number') {
+              // "For each hit against armour, this unit gains 1 armour" (e.g. Undersea Trident): hits that met armour
+              finalCasterArmour +=
+                (armourEff.amount as any).perHitAgainstArmour * multiHitRecords.filter((h) => h.armourAbsorbed > 0).length;
             } else if (typeof armourEff.amount === 'number') {
               finalCasterArmour += armourEff.amount;
             } else if (typeof (armourEff.amount as any)?.formula === 'string') {
@@ -13159,14 +13248,15 @@ export default function App() {
       }
     }
 
-    // "Any time this unit moves on its turn, it may move an additional tile in a different direction" (e.g. Slithering
-    // Advance): offered after each move, through the same optional extra-move prompt. The extra tile doesn't offer another.
+    // "Any time this unit spends AP to move on its turn, it may move an additional tile in a different direction" (e.g.
+    // Slithering Advance): offered after each paid move, through the same optional extra-move prompt. The extra tile
+    // doesn't offer another.
     const slither = getUnitPassives(currentUnit).find(
       (p) =>
-        p.trigger === 'self.movesOnOwnTurn' &&
+        (p.trigger === 'self.spendsApToMove' || p.trigger === 'self.movesOnOwnTurn') &&
         (p.effects || []).some((e: any) => e.type === 'move' && e.direction === 'different' && e.extraTiles)
     );
-    if (slither && !isDefeatedByScorch) {
+    if (slither && (slither.trigger === 'self.movesOnOwnTurn' || moveCost > 0) && !isDefeatedByScorch) {
       const sameDirection = getSameDirectionNextHex(fromHexId, toHexId);
       const slitherChoices = getSurroundingHexes(toHexId).filter(
         (h) => h !== sameDirection && (!unitsOnBoard[h] || h === fromHexId)
@@ -13750,6 +13840,28 @@ export default function App() {
       });
       if (pulled.length > 0) moveNote += ` Pulled ${pulled.length} enemy unit(s) in.`;
     }
+    // "Pulls units on the path 1 tile closer to this unit" (e.g. Call of the Void: "Range 2, straight line"): { type:
+    // 'pull', target: 'unitsInStraightLineToTarget', distance }, every unit in the line toward the target, out to the
+    // ability's range, nearest first (so a unit further out can follow into the tile the nearer one left). A pull is a
+    // non-damage effect: an enemy immune to those, or one that can't be moved by others, stays.
+    const linePull: any = (ability.effects || []).find((e: any) => e.type === 'pull' && e.target === 'unitsInStraightLineToTarget');
+    if (linePull) {
+      const reach = ability.range?.[1] ?? ability.range?.[0] ?? 1;
+      const line = (getAllStraightLinesFromHex(casterHex).find((l) => l.includes(targetHex)) || []).slice(0, reach);
+      let pulledCount = 0;
+      line.forEach((h) => {
+        const u = board[h];
+        if (!u) return;
+        if ((u.owner !== activePlayer && isImmuneToNonDamageEffects(u)) || cannotBeMovedByOthers(u)) return;
+        const dest = getPullDestination(casterHex, h, typeof linePull.distance === 'number' ? linePull.distance : 1, board);
+        if (dest === h) return;
+        board = { ...board };
+        delete board[h];
+        board[dest] = { ...u, hexId: dest };
+        pulledCount += 1;
+      });
+      if (pulledCount > 0) moveNote += ` Pulled ${pulledCount} unit${pulledCount === 1 ? '' : 's'} closer.`;
+    }
     // Knockback before the damage (e.g. Sludge Wave: "Apply knockback 1 to all surrounding enemy units, then deal 3
     // damage to them"): the damage follows the units to where they land
     let knockedHexes: string[] | undefined;
@@ -13763,27 +13875,41 @@ export default function App() {
     // among them" (e.g. Whirlpool Coil): { type: 'knockback', target: 'allUnitsSurroundingSelf', rotation } before the
     // damage, all units moving at once (as Clockwise Sweep's); the damage follows them ('enemyKnockedBackUnits'), and
     // how many moved is counted (formula 'unitsMovedDuringThisAbility')
+    // Also around the target tile ('allUnitsSurroundingTargetTile', e.g. Intense Whirlpool: "Apply knockback 1
+    // counterclockwise around the target tile to all units surrounding it"), and only the units on the chosen target
+    // tiles around this unit ('unitsOnTargetTiles', e.g. Sea-Current Sweep). Which of them moved and which didn't is
+    // kept for areas 'movedKnockedBackUnits' / 'unmovedKnockedBackUnits' ("8 damage to each of those units that moved
+    // and 10 damage to each one that did not move").
     let unitsMoved = 0;
+    let movedHexes: string[] | undefined;
+    let unmovedHexes: string[] | undefined;
     const preSpin: any = (ability.effects || []).find(
       (e: any, i: number, all: any[]) =>
         e.type === 'knockback' &&
-        e.target === 'allUnitsSurroundingSelf' &&
+        (e.target === 'allUnitsSurroundingSelf' || e.target === 'allUnitsSurroundingTargetTile' || e.target === 'unitsOnTargetTiles') &&
         e.rotation &&
         all.findIndex((d: any) => d.type === 'damage') > i
     );
     if (preSpin) {
-      const around = getSurroundingHexes(casterHex).filter((h) => board[h]);
+      const centre = preSpin.target === 'allUnitsSurroundingTargetTile' ? targetHex : casterHex;
+      const around =
+        preSpin.target === 'unitsOnTargetTiles'
+          ? (extra?.targetHexes || []).filter((h) => board[h] && h !== casterHex && getHexDistance(casterHex, h) === 1)
+          : getSurroundingHexes(centre).filter((h) => board[h] && h !== casterHex);
       const ids = around.map((h) => board[h].instanceId);
-      const rot = rotateUnitsAround(board, casterHex, around, preSpin.rotation, (u) => isImmuneToKnockback(u));
+      const rot = rotateUnitsAround(board, centre, around, preSpin.rotation, (u) => isImmuneToKnockback(u));
       board = rot.board;
       rot.moved.forEach(({ to }) => {
         const u = board[to];
         if (u) board = applyKnockbackRiders(board, board[casterHex], u.instanceId);
       });
       unitsMoved = rot.moved.length;
+      const movedTo = new Set(rot.moved.map((m) => m.to));
       knockedHexes = ids
         .map((id) => Object.keys(board).find((h) => board[h].instanceId === id))
         .filter((h): h is string => Boolean(h));
+      movedHexes = knockedHexes.filter((h) => movedTo.has(h));
+      unmovedHexes = knockedHexes.filter((h) => !movedTo.has(h));
       if (unitsMoved > 0) moveNote += ` Knocked ${unitsMoved} unit${unitsMoved === 1 ? '' : 's'} ${preSpin.rotation === 'clockwise' ? 'clockwise' : 'counter-clockwise'}.`;
     }
     if (preKnockback) {
@@ -13805,6 +13931,8 @@ export default function App() {
       apSpent: getApSpent(ability),
       tilesTravelled,
       knockedHexes,
+      movedHexes,
+      unmovedHexes,
       unitsMoved,
       targetHexes: extra?.targetHexes,
       previousUses: activeTurnUnit.usedTurnCounts?.[ability.id] || 0
@@ -13829,6 +13957,14 @@ export default function App() {
         if (!u || u.instanceId === activeTurnUnit.instanceId || u.statuses?.includes(MOVE_TAX)) return;
         finalUnits[h] = { ...u, statuses: [...(u.statuses || []), MOVE_TAX] };
       });
+    }
+    // "...the unit on the target tile must pay an additional 1AP the first time it moves" (e.g. Scorching Sands):
+    // { type: 'increaseMoveCost', target: 'unitOnTargetTile' }, the same first-move tax, if a unit is still there
+    if (ability.effects?.some((e: any) => e.type === 'increaseMoveCost' && e.target === 'unitOnTargetTile')) {
+      const u = finalUnits[targetHex];
+      if (u && u.instanceId !== activeTurnUnit.instanceId && !u.statuses?.includes(MOVE_TAX)) {
+        finalUnits[targetHex] = { ...u, statuses: [...(u.statuses || []), MOVE_TAX] };
+      }
     }
     // "...and knockback 1 each unit hit" (e.g. Thrash and Flail): push every surviving unit hit away from the caster,
     // nearest first so units further out don't block the ones behind them
@@ -13893,8 +14029,12 @@ export default function App() {
     const areaFirstAttackHeal = getFirstAttackHealPerHit(activeTurnUnit);
     // "When this unit uses a melee attack, it heals 3 damage" (e.g. Draining Touch), once for the whole attack
     const areaDrain = isMeleeAttackAbility(ability) && (res.hitsLanded || 0) > 0 ? getMeleeAttackHeal(activeTurnUnit) : null;
+    // "When this unit deals damage, heal that much damage from it, to a maximum of 2 damage per hit" (e.g. Hemomancy)
+    const areaHemoHeal = damageDealtHealFor(getDamageDealtHeal(activeTurnUnit), res.hitDamages || []);
     const areaHeal =
-      (areaFirstAttackHeal ? areaFirstAttackHeal.perHit * (res.hitsLanded || 0) : 0) + meleeAttackHealFor(areaDrain, res.hitsLanded || 0);
+      (areaFirstAttackHeal ? areaFirstAttackHeal.perHit * (res.hitsLanded || 0) : 0) +
+      meleeAttackHealFor(areaDrain, res.hitsLanded || 0) +
+      areaHemoHeal;
     if (caster) {
       // e.g. Human Cannonball: "...but it cannot move until the end of your opponent's next turn"
       finalUnits[casterHex] = applySelfCannotMove(
@@ -14098,7 +14238,13 @@ export default function App() {
     const giftEff = effects.find((e) => e.type === 'armour' && e.target === 'selfOrSurroundingFriendly' && typeof e.upTo === 'number');
     const burrowEff = effects.find((e) => e.type === 'place' && e.target === 'self' && e.tile === 'chosenEmptyTileInRange');
     const rollEff = effects.find((e) => e.type === 'move' && e.target === 'self' && e.tile === 'chosenTile');
-    if (!giftEff && !burrowEff && !rollEff) return false;
+    // "Remove all armour from this unit. It becomes a copy of another non-token unit you control, except it still has 3AP
+    // and this ability (Its card is treated as that of the top card of that unit indefinitely). Use only if this unit has
+    // less damage on it than the copied unit's HP" (e.g. Perfect Metamorphosis): { type: 'becomeCopy', target:
+    // 'chosenFriendlyNonTokenUnit', keepAp, keepThisAbility, if: 'self.damageLessThanChosenUnitHp' } and a removeArmour
+    // 'all' on itself
+    const copyEff = effects.find((e) => e.type === 'becomeCopy' && e.target === 'chosenFriendlyNonTokenUnit');
+    if (!giftEff && !burrowEff && !rollEff && !copyEff) return false;
     const newAp = Math.max(0, caster.currentAp - cost);
     const nextCounts = recordAbilityUse(caster.usedTurnCounts || {}, ability);
     // The AP and the use, on the caster wherever it is now
@@ -14119,6 +14265,75 @@ export default function App() {
       });
       playCardDrawSound();
     };
+
+    if (copyEff) {
+      const options = Object.keys(unitsOnBoard).filter((h) => {
+        const u = unitsOnBoard[h];
+        if (!u || h === casterHex || u.owner !== caster.owner || u.card.type === 'token' || u.card.isWall) return false;
+        return copyEff.if !== 'self.damageLessThanChosenUnitHp' || caster.damageCounters < u.card.hp;
+      });
+      if (options.length === 0) {
+        showNotification(
+          `${ability.name}: no other non-token unit you control can be copied${
+            copyEff.if === 'self.damageLessThanChosenUnitHp' ? ` (it needs more HP than the ${caster.damageCounters} damage on ${caster.card.name})` : ''
+          }.`
+        );
+        return true;
+      }
+      const removesArmour = effects.some((e) => e.type === 'removeArmour' && e.target === 'self' && e.amount === 'all');
+      const apply = (h: string) => {
+        // (nothing is spent until a unit is clicked)
+        if (h === 'cancel') {
+          setActiveAbility(null);
+          showNotification(`${ability.name} cancelled.`);
+          return;
+        }
+        const model = unitsOnBoard[h];
+        if (!model) return;
+        // The card it copies (the top card of that unit, as printed there, even if that unit is itself a copy), with this
+        // unit's own AP and this ability kept; the card it really is stays with it for the graveyard
+        const realCard = caster.card.realCard || caster.card;
+        const copied: CardItem = {
+          ...model.card,
+          ...(typeof copyEff.keepAp === 'number' ? { ap: copyEff.keepAp } : {}),
+          abilities: copyEff.keepThisAbility
+            ? [
+                ...(model.card.abilities || []).filter((a) => a.id !== ability.id),
+                // (as printed on its card, not this use's adjusted cost)
+                caster.card.abilities?.find((a) => a.id === ability.id) || ability
+              ]
+            : model.card.abilities,
+          realCard
+        };
+        setUnitsOnBoard((prev) => {
+          const ch = Object.keys(prev).find((k) => prev[k].instanceId === caster.instanceId);
+          if (!ch) return spend(prev);
+          return spend({ ...prev, [ch]: { ...prev[ch], card: copied, ...(removesArmour ? { armour: 0 } : {}) } });
+        });
+        playCardDrawSound();
+        showNotification(
+          `🎭 ${caster.card.name} used ${ability.name}${removesArmour ? ', removed all its armour,' : ''} and became a copy of ${model.card.name} (keeping ${
+            typeof copyEff.keepAp === 'number' ? `${copyEff.keepAp} AP and ` : ''
+          }${ability.name}). (${cost} AP spent, ${newAp} AP remaining).`
+        );
+        finish();
+      };
+      askCardChoice(
+        {
+          title: ability.name,
+          message: `Choose another non-token unit you control for ${caster.card.name} to become a copy of.`,
+          player: caster.owner,
+          // (the units are clicked on the board; only Cancel is a button)
+          board: 'unit',
+          options: [
+            ...options.map((h) => ({ label: `${unitsOnBoard[h].card.name} (${h})`, value: h, hex: h })),
+            { label: 'Cancel', value: 'cancel' }
+          ]
+        },
+        apply
+      );
+      return true;
+    }
 
     if (giftEff) {
       const options = [casterHex, ...getSurroundingHexes(casterHex)].filter((h) => {
@@ -14488,18 +14703,31 @@ export default function App() {
       const preventEff: any = (react?.effects || []).find((e: any) => e.type === 'preventDamage');
       const preventUpTo = typeof preventEff?.upTo === 'number' ? preventEff.upTo : 0;
       const anyAttack = !String(react?.trigger || '').toLowerCase().includes('melee');
+      // "If you do, this unit deals 4 damage to the attacker twice" (e.g. Defensive Coil): a set amount back
+      const returnEff: any = (react?.effects || []).find(
+        (e: any) => e.type === 'damage' && e.target === 'attacker' && typeof e.amount === 'number'
+      );
+      const returnDamage = returnEff ? returnEff.amount * (typeof returnEff.hits === 'number' ? returnEff.hits : 1) : undefined;
       setUnitsOnBoard((prev) => ({
         ...prev,
         [activeTurnUnitHex!]: {
           ...activeTurnUnit,
-          readyStance: { sourceAbilityName: ability.name, preventUpTo, expiresOnTurnEndFor: opponent, ...(anyAttack ? { anyAttack: true } : {}) },
+          readyStance: {
+            sourceAbilityName: ability.name,
+            preventUpTo,
+            expiresOnTurnEndFor: opponent,
+            ...(anyAttack ? { anyAttack: true } : {}),
+            ...(returnDamage !== undefined ? { returnDamage } : {})
+          },
           currentAp: newAp,
           usedTurnCounts: newCounts
         }
       }));
       playCardDrawSound();
       showNotification(
-        `${activeTurnUnit.card.name} used ${ability.name}: the next ${anyAttack ? 'attack' : 'melee attack'} against it has up to ${preventUpTo} damage prevented and dealt back.`
+        `${activeTurnUnit.card.name} used ${ability.name}: the next ${anyAttack ? 'attack' : 'melee attack'} against it has up to ${preventUpTo} damage prevented${
+          returnDamage !== undefined ? `, and then it deals ${returnDamage} damage back` : ' and dealt back'
+        }.`
       );
       if (ability.effects?.some((e: any) => e.type === 'endTurn') || (cost > 0 && newAp <= 0)) {
         switchTurn(false);
@@ -18017,9 +18245,12 @@ export default function App() {
       if (kHex && lantern) {
         next = {
           ...next,
-          [kHex]: { ...next[kHex], soulCards: [...(next[kHex].soulCards || []), ...claimed.map((u) => ({ card: u.card, owner: u.owner }))] }
+          [kHex]: {
+            ...next[kHex],
+            soulCards: [...(next[kHex].soulCards || []), ...claimed.map((u) => ({ card: u.card.realCard || u.card, owner: u.owner }))]
+          }
         };
-        queueMicrotask(() => claimed.forEach((u) => takeCardFromGraveyard(u.owner, u.card.id)));
+        queueMicrotask(() => claimed.forEach((u) => takeCardFromGraveyard(u.owner, (u.card.realCard || u.card).id)));
         showNotification(`🏮 ${killer.card.name}'s ${lantern.name}: ${claimed.map((u) => u.card.name).join(', ')} placed under it.`);
       }
     }

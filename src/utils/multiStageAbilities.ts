@@ -1,4 +1,4 @@
-import { CardAbility } from '../types/card';
+﻿import { CardAbility } from '../types/card';
 import { BattlefieldUnit, PlayerId } from '../types/game';
 import {
   getHexDistance,
@@ -10,6 +10,7 @@ import {
 } from './hexGridMath';
 import { getPathSpec, getNextPathHexes, formatPath, validatePath, getChargeLineMove, getChargeLineChoices } from './paths';
 import { hasFeedingFrenzy } from './unitPassives';
+import { getCardsUnder } from './fairyAttachments';
 import { isFlowingStanceActive, getEffectiveAbilityRange } from './flowingStance';
 import {
   isChargeFlightAbility,
@@ -77,6 +78,22 @@ export interface MultiTargetSpec {
   // ...or tiles each in a straight line from this unit, no two in the same line (e.g. Tentacle Slam: "up to 3 tile
   // targets, straight lines")
   tilesInDifferentStraightLines?: boolean;
+  // The same unit may be chosen more than once, each choice counting again (e.g. Bell's Toll: "You may choose the same
+  // unit any number of times. Then, each unit takes 5 damage for each time it was chosen")
+  repeatable?: boolean;
+  // Any unit, friend or foe (e.g. Bell's Toll: "choose a unit within range 1-3")
+  anyUnit?: boolean;
+}
+
+/**
+ * A counted maximum number of targets (targetCount.max as an object), for the unit using it:
+ * { perCardUnderSelf, exceptPromotedCard } (e.g. Bell's Toll: "For each card underneath this one other than the promoted
+ * card, choose a unit"). Without a unit it is unknown (null).
+ */
+function resolveCountedMax(max: any, caster?: BattlefieldUnit | null): number | null {
+  if (!caster || typeof max?.perCardUnderSelf !== 'number') return null;
+  const under = getCardsUnder(caster).length - (max.exceptPromotedCard ? 1 : 0);
+  return Math.max(0, max.perCardUnderSelf * under);
 }
 
 /**
@@ -120,7 +137,7 @@ export function isAnchorSmash(ability: CardAbility | null | undefined): boolean 
   return Boolean(getAddedTargets(ability));
 }
 
-export function getMultiTargetSpec(ability: CardAbility | null | undefined): MultiTargetSpec | null {
+export function getMultiTargetSpec(ability: CardAbility | null | undefined, caster?: BattlefieldUnit | null): MultiTargetSpec | null {
   if (!ability) return null;
   const added = getAddedTargets(ability);
   if (added) return { max: 1 + added.max, minRange: 1, maxRange: 1 };
@@ -136,6 +153,7 @@ export function getMultiTargetSpec(ability: CardAbility | null | undefined): Mul
   let max: number | null;
   if (tc === 'any') max = null;
   else if (typeof tc === 'object' && typeof tc.max === 'number') max = tc.max;
+  else if (typeof tc === 'object' && tc.max && typeof tc.max === 'object') max = resolveCountedMax(tc.max, caster) ?? 0;
   else if (typeof tc === 'object' && typeof tc.exactly === 'number') {
     // "N tile targets each surrounding at least 1 other" (e.g. Colossal Hedgehog)
     const melee = ability.tags?.includes('melee');
@@ -162,8 +180,9 @@ export function getMultiTargetSpec(ability: CardAbility | null | undefined): Mul
   const lineTargets = typeof tc === 'object' && tc.firstUnitInEachStraightLine ? { firstUnitPerLine: true } : {};
   // "Up to 3 targets each adjacent to at least 1 other" (e.g. Wound-Up Swipe), units or tiles
   const adjacent = typeof tc === 'object' && tc.eachSurroundingAnother ? { eachSurroundingAnother: true } : {};
+  const repeats = typeof tc === 'object' && tc.repeatable ? { repeatable: true, anyUnit: true } : {};
   if (Array.isArray(range) && range.length > 0) {
-    return { max, minRange: range[0], maxRange: range[1] ?? range[0], ...tileTargets, ...lineTargets, ...adjacent };
+    return { max, minRange: range[0], maxRange: range[1] ?? range[0], ...tileTargets, ...lineTargets, ...adjacent, ...repeats };
   }
   const melee = ability.tags?.includes('melee') || (ability as any).target === 'surroundingEnemyUnits';
   return melee ? { max, minRange: 1, maxRange: 1 } : { max, minRange: 1, maxRange: 2 };
@@ -496,10 +515,10 @@ export function getMultiStageTargetInfo(
     };
   }
   // Generic multi-target mode (Multi-Head Lash, Multishot, Anchor Smash, Greatcleave, Rally Stance, ...)
-  const mtSpec = getMultiTargetSpec(ability);
+  const mtSpec = getMultiTargetSpec(ability, casterUnit);
   if (mtSpec) {
     const friendly = mtSpec.side === 'friendly';
-    const canTargetFriendly = friendly || hasFeedingFrenzy(casterUnit);
+    const canTargetFriendly = friendly || mtSpec.anyUnit || hasFeedingFrenzy(casterUnit);
     const effectiveMaxRange = mtSpec.maxRange + bonusRange;
     // (one line each: the first unit along every straight line, if it is within range)
     const firstOnLines = mtSpec.firstUnitPerLine
@@ -532,6 +551,26 @@ export function getMultiStageTargetInfo(
     const atMax = mtSpec.max !== null && picked >= mtSpec.max;
     const countLabel = mtSpec.max === null ? `${picked}` : `${picked}/${mtSpec.max}`;
     const who = mtSpec.tiles ? 'tiles' : mtSpec.firstUnitPerLine ? 'the first unit on different straight lines' : friendly ? 'friendly units' : 'enemy targets';
+    // Choosing the same unit again counts again (e.g. Bell's Toll): every unit in range stays clickable until all choices
+    // are made, and Cancel starts over
+    if (mtSpec.repeatable) {
+      const counts = targets.reduce<Record<string, number>>((m, h) => ({ ...m, [h]: (m[h] || 0) + 1 }), {});
+      const chosen = Object.entries(counts)
+        .map(([h, n]) => `${unitsOnBoard[h]?.card.name || h}${n > 1 ? ` x${n}` : ''}`)
+        .join(', ');
+      return {
+        validHexes: atMax ? [] : candidates,
+        promptMessage:
+          mtSpec.max === 0
+            ? `${ability.name}: there are no cards under this unit to choose with.`
+            : picked === 0
+            ? `${ability.name}: Choose a unit ${mtSpec.max} time${mtSpec.max === 1 ? '' : 's'} (the same unit may be chosen again). It resolves when you confirm.`
+            : `${ability.name}: ${countLabel} chosen (${chosen}). ${atMax ? 'Confirm' : 'Click more, or confirm'}; Cancel starts over.`,
+        isOptional: picked >= (mtSpec.min ?? 1),
+        finishButtonLabel: `Confirm (${picked})`,
+        isTileTarget: false
+      };
+    }
     return {
       // Selected targets stay clickable so they can be deselected
       validHexes: atMax ? [...targets] : mtSpec.tiles ? [...candidates, ...targets] : candidates,
@@ -640,10 +679,10 @@ export function getMultiStageTargetInfo(
     }
   }
 
-  // 5. Spirit Away (Tempest Roc)
+  // 5. Spirit Away (Great Heron Roc)
   // Stage 1: Choose adjacent unit in range 1 to carry, or click an empty tile in range 1-3 to fly alone
-  // Stage 2: Click empty tile in range 1-3 to move Tempest Roc to (if carrying a unit)
-  // Stage 3: Click an empty tile surrounding Tempest Roc's new position to place the carried unit
+  // Stage 2: Click empty tile in range 1-3 to move this unit to (if carrying a unit)
+  // Stage 3: Click an empty tile surrounding this unit's new position to place the carried unit
   if (abilityId === 'spirit_away') {
     if (stage === 1) {
       const surrUnits = getSurroundingHexes(casterHex).filter(
@@ -661,7 +700,7 @@ export function getMultiStageTargetInfo(
         : 'carried unit';
       return {
         validHexes: emptyInRange,
-        promptMessage: `Spirit Away (Stage 2): Click an empty tile in range 1-${abilityMaxRange + bonusRange} to fly Tempest Roc with ${carriedName}.`,
+        promptMessage: `Spirit Away (Stage 2): Click an empty tile in range 1-${abilityMaxRange + bonusRange} to fly with ${carriedName}.`,
         isTileTarget: true
       };
     } else {
@@ -672,7 +711,7 @@ export function getMultiStageTargetInfo(
         : 'carried unit';
       return {
         validHexes: surrEmpty,
-        promptMessage: `Spirit Away (Stage 3): Click an empty tile surrounding Tempest Roc to place ${carriedName}.`,
+        promptMessage: `Spirit Away (Stage 3): Click an empty tile surrounding this unit to place ${carriedName}.`,
         isTileTarget: true
       };
     }

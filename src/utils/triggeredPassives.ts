@@ -186,6 +186,7 @@ export function getKnockbackRiders(attacker: BattlefieldUnit | null | undefined)
  *   the mover's own 'self.movesExactlyOneTile' (e.g. Sloshing Step) and 'self.movesOnOwnTurn' (e.g. Living Squall:
  *   enemies surrounding the landing tile) damage passives,
  *   enemies' 'enemyMovesOntoTileSurroundingSelf' (e.g. Static Fur: each tile entered next to one of them).
+ *   enemies' 'enemySurroundingSelfMoves' (e.g. Parching Winds: a mover that left a tile surrounding one of them).
  *   the mover's own 'self.movesInNewDirectionThisTurn' (e.g. Conductive Charge: damage to all surrounding units after
  *   the move, once for each direction it moved in for the first time this turn; newDirections says how many).
  * Pass the board with the mover already on its landing tile.
@@ -195,7 +196,8 @@ export function getMoveDamage(
   path: string[],
   board: Record<string, BattlefieldUnit>,
   onOwnTurn: boolean,
-  newDirections = 0
+  newDirections = 0,
+  fromHex?: string
 ): PassiveDamage[] {
   const out: PassiveDamage[] = [];
   const dest = path[path.length - 1];
@@ -236,6 +238,15 @@ export function getMoveDamage(
       if (eff?.if === 'self.hasArmour' && !(u.armour > 0)) return;
       if (eff && path.some((t) => getHexDistance(t, h) === 1)) out.push({ hex: dest, amount: eff.amount, source: p.name });
     });
+    // "Enemy units surrounding this unit take 1 damage when they move" (e.g. Parching Winds): trigger
+    // 'enemySurroundingSelfMoves', for a mover that started its move on a tile surrounding that unit
+    if (fromHex && getHexDistance(fromHex, h) === 1) {
+      getUnitPassives(u).forEach((p) => {
+        if (p.trigger !== 'enemySurroundingSelfMoves') return;
+        const eff: any = (p.effects || []).find((e: any) => e.type === 'damage' && typeof e.amount === 'number');
+        if (eff) out.push({ hex: dest, amount: eff.amount, source: p.name });
+      });
+    }
   });
   return out;
 }

@@ -1,4 +1,4 @@
-import { CardsDataSchema } from '../types/card';
+﻿import { CardsDataSchema } from '../types/card';
 import { annotateEffectSources } from '../utils/effectSources';
 
 export const initialCardsData: CardsDataSchema = {
@@ -4115,77 +4115,6 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "giant_boar", "set": "Realms of Man",
-      "name": "Giant Boar",
-      "type": "unit",
-      "basic": false,
-      "reinforce": {
-        "mode": "tribute",
-        "count": 2,
-        "requirement": []
-      },
-      "hp": 30,
-      "ap": 3,
-      "art": "art/giant_boar.png",
-      "passives": [
-        {
-          "id": "unstoppable_charge",
-          "name": "Unstoppable Charge",
-          "trigger": "self.movedTwoOrMoreTilesInStraightLine",
-          "text": "Whenever this unit moves 2 or more tiles in a straight line during a turn, its next attack deals an additional 1 damage per hit and inflicts knockback 1 on its last hit.",
-          "effects": [
-            {
-              "type": "buffNextAttack",
-              "target": "self",
-              "duration": "thisTurn",
-              "addDamage": {
-                "amount": 1,
-                "scope": "allHits"
-              },
-              "knockbackOnLastHit": 1
-            }
-          ],
-          "script": null
-        }
-      ],
-      "abilities": [
-        {
-          "id": "goring_tusks",
-          "name": "Goring Tusks",
-          "cost": 1,
-          "text": "Deals 4 damage. Hits twice.",
-          "effects": [
-            {
-              "type": "damage",
-              "amount": 4,
-              "hits": 2
-            }
-          ],
-          "tags": [
-            "melee"
-          ]
-        },
-        {
-          "id": "cloven_crash",
-          "name": "Cloven Crash",
-          "cost": 2,
-          "text": "Use this ability only if this unit has moved this turn. Deals 8 damage. Hits twice. The second hit may target a different unit.",
-          "effects": [
-            {
-              "type": "damage",
-              "amount": 8,
-              "hits": 2,
-              "secondHitMayTargetDifferentUnit": true
-            }
-          ],
-          "tags": [
-            "melee"
-          ],
-          "requires": "self.movedThisTurn"
-        }
-      ]
-    },
-    {
       "id": "siege_mammoth", "set": "Realms of Man",
       "name": "Siege Mammoth",
       "type": "unit",
@@ -4364,9 +4293,9 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "spitfire_drake",
+      "id": "great_heron_roc",
       "set": "Realms of Man",
-      "name": "Spitfire Drake",
+      "name": "Great Heron Roc",
       "type": "unit",
       "basic": false,
       "reinforce": {
@@ -4376,103 +4305,11 @@ export const initialCardsData: CardsDataSchema = {
       },
       "hp": 26,
       "ap": 3,
-      "art": "art/spitfire_drake.png",
+      "art": "art/great_heron_roc.png",
       "passives": [
         {
-          "id": "aerial_apex",
-          "name": "Aerial Apex",
-          "trigger": "static",
-          "text": "This unit may move over other units. If this unit moves over another unit, this unit deals all enemy units on its tile 3 damage, then move this unit to an empty surrounding tile for free.",
-          "effects": [
-            {
-              "type": "modifyMove",
-              "target": "self",
-              "moveOverUnits": "any",
-              "relocateToEmptySurroundingTile": true,
-              "onMoveOntoUnit": [
-                {
-                  "type": "damage",
-                  "target": "otherUnitOnTile",
-                  "amount": 3,
-                  "ifOtherIsEnemy": true
-                }
-              ]
-            }
-          ],
-          "script": null
-        }
-      ],
-      "abilities": [
-        {
-          "id": "flaming_dive",
-          "name": "Flaming Dive",
-          "cost": 1,
-          "text": "This attack deals an additional 2 damage if this unit has moved this turn. Deals 7 damage.",
-          "effects": [
-            {
-              "type": "damage",
-              "amount": 7,
-              "hits": 1,
-              "modifiers": [
-                {
-                  "if": "self.movedBeforeDeclaringThisTurn",
-                  "addAmount": 2,
-                  "scope": "firstHit"
-                }
-              ]
-            }
-          ],
-          "tags": [
-            "melee"
-          ]
-        },
-        {
-          "id": "spitfire_landing",
-          "name": "Spitfire Landing",
-          "cost": 2,
-          "tags": [
-            "ranged"
-          ],
-          "text": "Move up to 3 tiles in a straight line for free, then deal 6 damage to all enemy units surrounding this unit.",
-          "effects": [
-            {
-              "type": "move",
-              "target": "self",
-              "distance": {
-                "max": 3
-              },
-              "straightLine": true,
-              "free": true
-            },
-            {
-              "type": "damage",
-              "amount": 6,
-              "hits": 1,
-              "area": "enemyUnitsSurroundingSelf"
-            }
-          ],
-          "script": null
-        }
-      ]
-    },
-    {
-      "id": "tempest_roc",
-      "set": "Realms of Man",
-      "name": "Tempest Roc",
-      "type": "unit",
-      "basic": false,
-      "reinforce": {
-        "mode": "tribute",
-        "count": 2,
-        "requirement": []
-      },
-      "hp": 26,
-      "ap": 3,
-      "art": "art/tempest_roc.png",
-      "passives": [
-        {
-          "id": "gale_wings",
-          "name": "Gale Wings",
+          "id": "buffeting_wings",
+          "name": "Buffeting Wings",
           "trigger": "static",
           "text": "This unit takes 2 damage less from ranged attacks on the first hit, to a minimum of 1 damage.",
           "effects": [
@@ -4720,84 +4557,6 @@ export const initialCardsData: CardsDataSchema = {
             }
           ],
           "script": null
-        }
-      ]
-    },
-    {
-      "id": "octopod_titan",
-      "set": "Realms of Man",
-      "name": "Octopod Titan",
-      "type": "unit",
-      "basic": false,
-      "reinforce": {
-        "mode": "tribute",
-        "count": 2,
-        "requirement": []
-      },
-      "hp": 29,
-      "ap": 3,
-      "art": "art/octopod_titan.png",
-      "passives": [
-        {
-          "id": "cephalopod_reach",
-          "name": "Cephalopod Reach",
-          "trigger": "static",
-          "text": "This unit's melee attacks have Range 1-2.",
-          "effects": [
-            {
-              "type": "modifyRange",
-              "target": "self",
-              "appliesTo": "meleeAttacks",
-              "amount": 1,
-              "setRange": [
-                1,
-                2
-              ]
-            }
-          ],
-          "script": null
-        }
-      ],
-      "abilities": [
-        {
-          "id": "tentacle_drag",
-          "name": "Tentacle Drag",
-          "cost": 1,
-          "text": "Deals 5 damage. If the target is not on a tile surrounding this unit, you may place it on an empty tile surrounding this unit.",
-          "effects": [
-            {
-              "type": "damage",
-              "amount": 5,
-              "hits": 1
-            },
-            {
-              "type": "place",
-              "unit": "hitUnit",
-              "tile": "chosenEmptySurroundingSelf",
-              "optional": true,
-              "if": "!target.isSurroundingSelf"
-            }
-          ],
-          "script": null,
-          "tags": [
-            "melee"
-          ]
-        },
-        {
-          "id": "constrict_and_thrash",
-          "name": "Constrict & Thrash",
-          "cost": 2,
-          "text": "Deals 4 damage. Hits three times.",
-          "effects": [
-            {
-              "type": "damage",
-              "amount": 4,
-              "hits": 3
-            }
-          ],
-          "tags": [
-            "melee"
-          ]
         }
       ]
     },
@@ -7866,8 +7625,8 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "slithering_advance",
           "name": "Slithering Advance",
-          "trigger": "self.movesOnOwnTurn",
-          "text": "Any time this unit moves on its turn, it may move an additional tile in a different direction.",
+          "trigger": "self.spendsApToMove",
+          "text": "Any time this unit spends AP to move on its turn, it may move an additional tile in a different direction.",
           "effects": [
             {
               "type": "move",
@@ -24524,6 +24283,1149 @@ export const initialCardsData: CardsDataSchema = {
           ]
         }
       ]
+    },
+    {
+      "id": "giant_gilded_hog",
+      "set": "Harsher Horizons",
+      "name": "Giant Gilded Hog",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 2,
+        "requirement": [
+          [
+            "Solar"
+          ]
+        ]
+      },
+      "hp": 30,
+      "ap": 3,
+      "art": "art/giant_gilded_hog.png",
+      "passives": [
+        {
+          "id": "unstoppable_charge",
+          "name": "Unstoppable Charge",
+          "trigger": "self.movedTwoOrMoreTilesInStraightLine",
+          "text": "Whenever this unit moves 2 or more tiles in a straight line during a turn, its next attack deals an additional 1 damage per hit and inflicts knockback 1 on its last hit.",
+          "effects": [
+            {
+              "type": "buffNextAttack",
+              "target": "self",
+              "duration": "thisTurn",
+              "addDamage": {
+                "amount": 1,
+                "scope": "allHits"
+              },
+              "knockbackOnLastHit": 1
+            }
+          ],
+          "script": null
+        }
+      ],
+      "abilities": [
+        {
+          "id": "goring_tusks",
+          "name": "Goring Tusks",
+          "cost": 1,
+          "text": "Deals 4 damage. Hits twice.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 2
+            }
+          ],
+          "tags": [
+            "melee"
+          ]
+        },
+        {
+          "id": "cloven_crash",
+          "name": "Cloven Crash",
+          "cost": 2,
+          "text": "Use this ability only if this unit has moved this turn. Deals 8 damage. Hits twice. The second hit may target a different unit.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 8,
+              "hits": 2,
+              "secondHitMayTargetDifferentUnit": true
+            }
+          ],
+          "tags": [
+            "melee"
+          ],
+          "requires": "self.movedThisTurn"
+        }
+      ]
+    },
+    {
+      "id": "spitfire_drake",
+      "set": "Harsher Horizons",
+      "name": "Spitfire Drake",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 2,
+        "requirement": [
+          [
+            "Drakeling"
+          ]
+        ]
+      },
+      "hp": 26,
+      "ap": 3,
+      "art": "art/spitfire_drake.png",
+      "passives": [
+        {
+          "id": "aerial_apex",
+          "name": "Aerial Apex",
+          "trigger": "static",
+          "text": "This unit may move over other units. If this unit moves over another unit, this unit deals all enemy units on its tile 3 damage, then move this unit to an empty surrounding tile for free.",
+          "effects": [
+            {
+              "type": "modifyMove",
+              "target": "self",
+              "moveOverUnits": "any",
+              "relocateToEmptySurroundingTile": true,
+              "onMoveOntoUnit": [
+                {
+                  "type": "damage",
+                  "target": "otherUnitOnTile",
+                  "amount": 3,
+                  "ifOtherIsEnemy": true
+                }
+              ]
+            }
+          ],
+          "script": null
+        }
+      ],
+      "abilities": [
+        {
+          "id": "flaming_dive",
+          "name": "Flaming Dive",
+          "cost": 1,
+          "text": "This attack deals an additional 2 damage if this unit has moved this turn. Deals 7 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 7,
+              "hits": 1,
+              "modifiers": [
+                {
+                  "if": "self.movedBeforeDeclaringThisTurn",
+                  "addAmount": 2,
+                  "scope": "firstHit"
+                }
+              ]
+            }
+          ],
+          "tags": [
+            "melee"
+          ]
+        },
+        {
+          "id": "spitfire_landing",
+          "name": "Spitfire Landing",
+          "cost": 2,
+          "tags": [
+            "ranged"
+          ],
+          "text": "Move up to 3 tiles in a straight line for free, then deal 6 damage to all enemy units surrounding this unit.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "distance": {
+                "max": 3
+              },
+              "straightLine": true,
+              "free": true
+            },
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1,
+              "area": "enemyUnitsSurroundingSelf"
+            }
+          ],
+          "script": null
+        }
+      ]
+    },
+    {
+      "id": "octopod_titan",
+      "set": "Harsher Horizons",
+      "name": "Octopod Titan",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 2,
+        "requirement": [
+          [
+            "Ocean"
+          ]
+        ]
+      },
+      "hp": 28,
+      "ap": 3,
+      "art": "art/octopod_titan.png",
+      "passives": [
+        {
+          "id": "cephalopod_reach",
+          "name": "Cephalopod Reach",
+          "trigger": "static",
+          "text": "This unit's melee attacks have Range 1-2.",
+          "effects": [
+            {
+              "type": "modifyRange",
+              "target": "self",
+              "appliesTo": "meleeAttacks",
+              "amount": 1,
+              "setRange": [
+                1,
+                2
+              ]
+            }
+          ],
+          "script": null
+        }
+      ],
+      "abilities": [
+        {
+          "id": "tentacle_drag",
+          "name": "Tentacle Drag",
+          "cost": 1,
+          "text": "Deals 6 damage. If the target is not on a tile surrounding this unit, you may place it on an empty tile surrounding this unit.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1
+            },
+            {
+              "type": "place",
+              "unit": "hitUnit",
+              "tile": "chosenEmptySurroundingSelf",
+              "optional": true,
+              "if": "!target.isSurroundingSelf"
+            }
+          ],
+          "script": null,
+          "tags": [
+            "melee"
+          ]
+        },
+        {
+          "id": "constrict_and_thrash",
+          "name": "Constrict & Thrash",
+          "cost": 2,
+          "text": "Deals 5 damage. Hits three times.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 3
+            }
+          ],
+          "tags": [
+            "melee"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sanguine_purifier",
+      "set": "Harsher Horizons",
+      "name": "Sanguine Purifier",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Blood"
+          ]
+        ]
+      },
+      "hp": 24,
+      "ap": 3,
+      "art": "art/sanguine_purifier.png",
+      "passives": [
+        {
+          "id": "hemomancy",
+          "name": "Hemomancy",
+          "trigger": "self.dealsDamage",
+          "text": "When this unit deals damage, heal that much damage from it, to a maximum of 2 damage per hit.",
+          "effects": [
+            {
+              "type": "heal",
+              "target": "self",
+              "amount": {
+                "damageDealtPerHit": true,
+                "maxPerHit": 2
+              }
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "ripper_blade",
+          "name": "Ripper Blade",
+          "cost": 1,
+          "text": "Deals 7 damage. Bypasses up to 2 armour.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 7,
+              "hits": 1
+            },
+            {
+              "type": "bypassArmourUpTo",
+              "amount": 2
+            }
+          ],
+          "tags": [
+            "melee"
+          ]
+        },
+        {
+          "id": "sadistic_shred",
+          "name": "Sadistic Shred",
+          "cost": 2,
+          "text": "Deals 4 damage, hits 3 times.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 3
+            }
+          ],
+          "tags": [
+            "melee"
+          ]
+        },
+        {
+          "id": "reap_iron",
+          "name": "Reap Iron",
+          "cost": 3,
+          "text": "Deals 9 damage to each surrounding unit. This unit armours up to the number of units dealt damage this way.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 9,
+              "hits": 1,
+              "area": "allUnitsSurroundingSelf"
+            },
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": {
+                "perUnitDamaged": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "master_of_disguise",
+      "set": "Harsher Horizons",
+      "name": "Master of Disguise",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Illusion"
+          ]
+        ]
+      },
+      "hp": 19,
+      "ap": 3,
+      "art": "art/master_of_disguise.png",
+      "passives": [
+        {
+          "id": "persistent_mask",
+          "name": "Persistent Mask",
+          "trigger": "turnStart",
+          "text": "As long as this unit is named Master of Disguise, at the start of each player's turn, armour up to 4.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 4
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "substitution",
+          "name": "Substitution",
+          "tagNote": "Empty Tile Target",
+          "cost": 1,
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3",
+          "target": "emptyTile",
+          "targetText": "empty tile target",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Place this unit on the target tile. On the tile it left, create an Illusory Wall token. Use only once per turn.",
+          "effects": [
+            {
+              "type": "place",
+              "target": "self",
+              "tile": "target"
+            },
+            {
+              "type": "createToken",
+              "token": "illusory_wall",
+              "tile": "tileLeftBySelf"
+            }
+          ]
+        },
+        {
+          "id": "panic_jab",
+          "name": "Panic Jab",
+          "cost": 1,
+          "text": "Deals 5 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1
+            }
+          ],
+          "tags": [
+            "melee"
+          ]
+        },
+        {
+          "id": "perfect_metamorphosis",
+          "name": "Perfect Metamorphosis",
+          "cost": 3,
+          "target": "self",
+          "text": "Remove all armour from this unit. It becomes a copy of another non-token unit you control, except it still has 3AP and this ability (Its card is treated as that of the top card of that unit indefinitely). Use only if this unit has less damage on it than the copied unit's HP.",
+          "effects": [
+            {
+              "type": "removeArmour",
+              "target": "self",
+              "amount": "all"
+            },
+            {
+              "type": "becomeCopy",
+              "target": "chosenFriendlyNonTokenUnit",
+              "keepAp": 3,
+              "keepThisAbility": true,
+              "if": "self.damageLessThanChosenUnitHp"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "afterlife_reaper",
+      "set": "Harsher Horizons",
+      "name": "Afterlife Reaper",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Soul"
+          ]
+        ]
+      },
+      "hp": 23,
+      "ap": 3,
+      "art": "art/afterlife_reaper.png",
+      "passives": [
+        {
+          "id": "soul_harvest",
+          "name": "Soul Harvest",
+          "trigger": "self.killsUnit",
+          "text": "Whenever this unit kills another unit, instead of putting that unit's card in its owner's graveyard, place it under this card instead. When this unit dies, place all of the cards under it in their owner's graveyards as well.",
+          "effects": [
+            {
+              "type": "placeKilledUnitUnder",
+              "onDeath": "cardsUnderToOwnersGraveyards"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "reapers_scythe",
+          "name": "Reaper's Scythe",
+          "cost": 1,
+          "tagNote": "3 Tile Targets, Each Surrounding at Least 1 Other",
+          "target": "tile",
+          "targetText": "3 tile targets each surrounding at least 1 other",
+          "targetCount": {
+            "exactly": 3,
+            "eachSurroundingAnother": true
+          },
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Deals 7 damage to each unit on a target tile. Use only once each turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 7,
+              "hits": 1,
+              "area": "targetTiles"
+            }
+          ],
+          "tags": [
+            "melee"
+          ]
+        },
+        {
+          "id": "call_of_the_void",
+          "name": "Call of the Void",
+          "cost": 1,
+          "straightLine": true,
+          "target": "direction",
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "2",
+          "targetText": "straight line",
+          "text": "Pulls units on the path 1 tile closer to this unit. Then, if a unit on the path is surrounding this one, deals 5 damage to that unit.",
+          "effects": [
+            {
+              "type": "pull",
+              "target": "unitsInStraightLineToTarget",
+              "distance": 1
+            },
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1,
+              "area": "tileSurroundingSelfInLineToTarget"
+            }
+          ]
+        },
+        {
+          "id": "bells_toll",
+          "name": "Bell's Toll",
+          "cost": 3,
+          "isMultiStage": true,
+          "target": "unit",
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3",
+          "targetCount": {
+            "max": {
+              "perCardUnderSelf": 1,
+              "exceptPromotedCard": true
+            },
+            "repeatable": true
+          },
+          "text": "For each card underneath this one other than the promoted card, choose a unit within range 1-3. You may choose the same unit any number of times. Then, each unit takes 5 damage for each time it was chosen.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "smoke_bomb_lobber",
+      "set": "Harsher Horizons",
+      "name": "Smoke-Bomb Lobber",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Smokescreen"
+          ]
+        ]
+      },
+      "hp": 22,
+      "ap": 3,
+      "art": "art/smoke_bomb_lobber.png",
+      "passives": [
+        {
+          "id": "hazy_silhouette",
+          "name": "Hazy Silhouette",
+          "trigger": "static",
+          "text": "Ranged attacks against this target deal 2 damage less on the first hit, to a minimum of 1 damage.",
+          "effects": [
+            {
+              "type": "reduceDamage",
+              "amount": 2,
+              "target": "self",
+              "from": "rangedAttack",
+              "per": "attack",
+              "minDamage": 1
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "smoke_bomb",
+          "name": "Smoke Bomb",
+          "tagNote": "Tile Target",
+          "cost": 1,
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "1-2",
+          "target": "tile",
+          "targetText": "tile target",
+          "limits": {
+            "maxPerTurn": 2
+          },
+          "text": "Units on or surrounding the target tile deal 3 damage less on the first hit of each ranged attack during your opponent's next turn, to a minimum of 1 damage. If this effect would stack, those units take 3 damage instead. Use up to twice per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 1,
+              "area": "targetTileAndSurrounding",
+              "if": "target.hasRangedFirstHitReductionFromThisAbility"
+            },
+            {
+              "type": "reduceDamageDealt",
+              "area": "targetTileAndSurrounding",
+              "appliesTo": "rangedAttacks",
+              "scope": "firstHit",
+              "amount": 3,
+              "minDamage": 1,
+              "duration": "untilEndOfOpponentNextTurn"
+            }
+          ]
+        },
+        {
+          "id": "shield_bash",
+          "name": "Shield Bash",
+          "cost": 1,
+          "text": "Deals damage equal to the amount of armour on this unit. Then, armour up to 5.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": {
+                "formula": "self.armour"
+              },
+              "hits": 1
+            },
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 5
+            }
+          ],
+          "tags": [
+            "melee"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "twinheaded_ancient_snake",
+      "set": "Harsher Horizons",
+      "name": "Twinheaded Ancient Snake",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Serpent"
+          ]
+        ]
+      },
+      "hp": 22,
+      "ap": 3,
+      "art": "art/twinheaded_ancient_snake.png",
+      "passives": [
+        {
+          "id": "slithering_advance",
+          "name": "Slithering Advance",
+          "trigger": "self.spendsApToMove",
+          "text": "Any time this unit spends AP to move on its turn, it may move an additional tile in a different direction.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "extraTiles": 1,
+              "direction": "different",
+              "optional": true
+            }
+          ],
+          "script": null
+        }
+      ],
+      "abilities": [
+        {
+          "id": "double_bite",
+          "name": "Double Bite",
+          "cost": 1,
+          "text": "You may choose a second target. Deals 4 damage to each target. Then, if there is only one target, this attack hits again. Use up to twice per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "hitsIfOnlyOneTarget": 2
+            }
+          ],
+          "isMultiStage": true,
+          "target": "enemyUnit",
+          "targetCount": {
+            "max": 2,
+            "distinct": true
+          },
+          "limits": {
+            "maxPerTurn": 2
+          },
+          "tags": [
+            "melee"
+          ]
+        },
+        {
+          "id": "defensive_coil",
+          "name": "Defensive Coil",
+          "cost": 2,
+          "target": "self",
+          "text": "Until the end of your opponent's next turn, the next time this unit would take damage from a melee attack, prevent up to 6 damage. If you do, this unit deals 4 damage to the attacker twice as a react effect.",
+          "effects": [
+            {
+              "type": "setReact",
+              "duration": "untilEndOfOpponentNextTurn",
+              "once": true,
+              "trigger": "self.wouldTakeDamageFromMeleeAttack",
+              "effects": [
+                {
+                  "type": "preventDamage",
+                  "target": "self",
+                  "upTo": 6
+                },
+                {
+                  "type": "damage",
+                  "target": "attacker",
+                  "amount": 4,
+                  "hits": 2,
+                  "if": "damagePrevented"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "coral_reef_captain",
+      "set": "Harsher Horizons",
+      "name": "Coral Reef Captain",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Ocean"
+          ]
+        ]
+      },
+      "hp": 23,
+      "ap": 3,
+      "art": "art/coral_reef_captain.png",
+      "passives": [
+        {
+          "id": "reef_barrier",
+          "name": "Reef Barrier",
+          "trigger": "multiple",
+          "text": "At the start of each player's turn, armour up to 1. When a unit damages this unit's armour with a melee attack, this unit deals 2 damage to that unit.",
+          "effects": [
+            {
+              "trigger": "turnStart",
+              "type": "armour",
+              "target": "self",
+              "upTo": 1
+            },
+            {
+              "trigger": "self.armourDamagedByMeleeAttack",
+              "type": "damage",
+              "target": "attacker",
+              "amount": 2
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "undersea_trident",
+          "name": "Undersea Trident",
+          "cost": 1,
+          "text": "Deals 2 damage. Hits 3 times. For each hit against armour, this unit gains 1 armour.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 2,
+              "hits": 3
+            },
+            {
+              "type": "armour",
+              "target": "self",
+              "amount": {
+                "perHitAgainstArmour": 1
+              }
+            }
+          ],
+          "tags": [
+            "melee"
+          ]
+        },
+        {
+          "id": "intense_whirlpool",
+          "name": "Intense Whirlpool",
+          "tagNote": "Tile Target",
+          "cost": 2,
+          "range": [
+            2,
+            3
+          ],
+          "rangeText": "2-3",
+          "target": "tile",
+          "targetText": "tile target",
+          "text": "Apply knockback 1 counterclockwise around the target tile to all units surrounding it. Then, deal 8 damage to all units on or surrounding the target tile, minus the number of units that moved this way.",
+          "effects": [
+            {
+              "type": "knockback",
+              "target": "allUnitsSurroundingTargetTile",
+              "distance": 1,
+              "rotation": "counterClockwise"
+            },
+            {
+              "type": "damage",
+              "amount": {
+                "formula": "8 - unitsMovedDuringThisAbility"
+              },
+              "hits": 1,
+              "area": "targetTileAndSurrounding"
+            }
+          ],
+          "tags": [
+            "inspiring"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bluefin_mergorilla",
+      "set": "Harsher Horizons",
+      "name": "Bluefin Mergorilla",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Ocean"
+          ]
+        ]
+      },
+      "hp": 26,
+      "ap": 3,
+      "art": "art/bluefin_mergorilla.png",
+      "passives": [],
+      "abilities": [
+        {
+          "id": "undersea_suplex",
+          "name": "Undersea Suplex",
+          "cost": 1,
+          "text": "Deals 8 damage. Then, if the tile on the opposite side of this unit from the target is empty, place the target there. Use only once per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 8,
+              "hits": 1
+            },
+            {
+              "type": "place",
+              "unit": "hitUnit",
+              "tile": "tileOppositeSelfFromTarget",
+              "if": "tile.isEmpty"
+            }
+          ],
+          "limits": {
+            "oncePerTurn": true
+          },
+          "tags": [
+            "melee"
+          ]
+        },
+        {
+          "id": "conch_hammer",
+          "name": "Conch Hammer",
+          "cost": 1,
+          "text": "Deals 7 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 7,
+              "hits": 1
+            }
+          ],
+          "tags": [
+            "melee"
+          ]
+        },
+        {
+          "id": "sea_current_sweep",
+          "name": "Sea-Current Sweep",
+          "cost": 2,
+          "tagNote": "3 Tile Targets, Each Surrounding at Least 1 Other",
+          "target": "tile",
+          "targetText": "3 tile targets each surrounding at least 1 other",
+          "targetCount": {
+            "exactly": 3,
+            "eachSurroundingAnother": true
+          },
+          "text": "Apply knockback 1 clockwise around this unit to all units on target tiles. Then, deals 8 damage to each of those units that moved and 10 damage to each one that did not move.",
+          "effects": [
+            {
+              "type": "knockback",
+              "target": "unitsOnTargetTiles",
+              "distance": 1,
+              "rotation": "clockwise"
+            },
+            {
+              "type": "damage",
+              "amount": 8,
+              "hits": 1,
+              "area": "movedKnockedBackUnits"
+            },
+            {
+              "type": "damage",
+              "amount": 10,
+              "hits": 1,
+              "area": "unmovedKnockedBackUnits"
+            }
+          ],
+          "tags": [
+            "melee"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sandcroc_jockey",
+      "set": "Harsher Horizons",
+      "name": "Sandcroc Jockey",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Desert"
+          ]
+        ]
+      },
+      "hp": 25,
+      "ap": 3,
+      "art": "art/sandcroc_jockey.png",
+      "passives": [
+        {
+          "id": "still_ambush",
+          "name": "Still Ambush",
+          "trigger": "self.dealsDamage",
+          "text": "If this unit has not moved this turn, when it deals damage to a unit, that unit cannot move during its controller's next turn.",
+          "effects": [
+            {
+              "type": "cannotMove",
+              "target": "damagedUnit",
+              "duration": "controllersNextTurn",
+              "if": "self.hasNotMovedThisTurn"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "jaw_snap",
+          "name": "Jaw Snap",
+          "cost": 1,
+          "text": "Deals 10 damage. Use only once per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 10,
+              "hits": 1
+            }
+          ],
+          "limits": {
+            "oncePerTurn": true
+          },
+          "tags": [
+            "melee"
+          ]
+        },
+        {
+          "id": "claymore_lunge",
+          "name": "Claymore Lunge",
+          "cost": 1,
+          "text": "Deals 6 damage. This unit may move 1 tile for free.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1
+            },
+            {
+              "type": "move",
+              "target": "self",
+              "distance": 1,
+              "free": true,
+              "optional": true,
+              "timing": "afterAttack"
+            }
+          ],
+          "tags": [
+            "melee"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sandstorm_conjurer",
+      "set": "Harsher Horizons",
+      "name": "Sandstorm Conjurer",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Desert"
+          ]
+        ]
+      },
+      "hp": 23,
+      "ap": 3,
+      "art": "art/sandstorm_conjurer.png",
+      "passives": [
+        {
+          "id": "parching_winds",
+          "name": "Parching Winds",
+          "trigger": "enemySurroundingSelfMoves",
+          "text": "Enemy units surrounding this unit take 1 damage when they move.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 1,
+              "hits": 1,
+              "target": "movingUnit"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "sand_lash",
+          "name": "Sand Lash",
+          "cost": 1,
+          "straightLine": true,
+          "target": "direction",
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "1-2",
+          "targetText": "straight line, targets first unit",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Deals 7 damage. Use only once per turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 7,
+              "hits": 1,
+              "area": "firstUnitInStraightLine"
+            }
+          ]
+        },
+        {
+          "id": "dune_mirage",
+          "name": "Dune Mirage",
+          "tagNote": "Empty Tile Target",
+          "cost": 1,
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3",
+          "target": "emptyTile",
+          "targetText": "empty tile target",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Place this unit on the target tile. Use only once per turn.",
+          "effects": [
+            {
+              "type": "place",
+              "target": "self",
+              "tile": "target"
+            }
+          ]
+        },
+        {
+          "id": "scorching_sands",
+          "name": "Scorching Sands",
+          "tagNote": "Tile Target",
+          "cost": 2,
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3",
+          "target": "tile",
+          "targetText": "tile target",
+          "text": "Deals 5 damage to units on or surrounding the target tile. Until the end of your opponent's next turn, the unit on the target tile must pay an additional 1AP the first time it moves.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1,
+              "area": "targetTileAndSurrounding"
+            },
+            {
+              "type": "increaseMoveCost",
+              "target": "unitOnTargetTile",
+              "amount": 1,
+              "scope": "firstMoveOfTurn",
+              "duration": "untilEndOfOpponentNextTurn"
+            }
+          ]
+        }
+      ]
     }
   ]
 };
@@ -24549,7 +25451,9 @@ export const RENAMED_CARD_IDS: Record<string, string> = {
   swashbuckle_plunderer: 'ocean_plunderer', // Swashbuckle Plunderer became Ocean Plunderer
   sloshing_ooze: 'ocean_wave_ooze', // Sloshing Ooze became Ocean Wave Ooze
   packhunter_wildcat: 'desert_pack_wildcat', // Packhunter Wildcat became Desert Pack Wildcat
-  fateweaver_sage: 'illusion_sage' // Fateweaver Sage became Illusion Sage
+  fateweaver_sage: 'illusion_sage', // Fateweaver Sage became Illusion Sage
+  tempest_roc: 'great_heron_roc', // Tempest Roc became Great Heron Roc
+  giant_boar: 'giant_gilded_hog' // Giant Boar became Giant Gilded Hog
 };
 
 export const resolveCardId = (id: string): string => RENAMED_CARD_IDS[id] || id;

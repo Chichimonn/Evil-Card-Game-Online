@@ -57,6 +57,13 @@ const SUPPORTED_AREAS = [
   'knockedBackUnits',
   // Every tile chosen as a target (e.g. Colossal Hedgehog)
   'targetTiles',
+  // Of the units an earlier rotation knockback of this ability reached, those that moved and those that didn't (e.g.
+  // Sea-Current Sweep: "8 damage to each of those units that moved and 10 damage to each one that did not move")
+  'movedKnockedBackUnits',
+  'unmovedKnockedBackUnits',
+  // The tile next to this unit in the straight line toward the target (e.g. Call of the Void: "if a unit on the path is
+  // surrounding this one, deals 5 damage to that unit")
+  'tileSurroundingSelfInLineToTarget',
   // Every tile in a straight line from this unit up to each chosen target tile, that tile included (e.g. Tentacle Slam:
   // "up to 3 tile targets, straight lines | Deals 9 damage to all units along a path")
   'allUnitsOnPathToEachTargetTile',
@@ -116,7 +123,13 @@ function getAreaHexes(
   casterHex: string,
   targetHex: string,
   path?: string[],
-  opts?: { knockedHexes?: string[]; targetHexes?: string[]; units?: Record<string, BattlefieldUnit> }
+  opts?: {
+    knockedHexes?: string[];
+    movedHexes?: string[];
+    unmovedHexes?: string[];
+    targetHexes?: string[];
+    units?: Record<string, BattlefieldUnit>;
+  }
 ): { hexes: string[]; enemyOnly: boolean } {
   const ranged = area.match(RANGE_AREA);
   if (ranged) {
@@ -144,6 +157,14 @@ function getAreaHexes(
       return { hexes: opts?.knockedHexes ?? [], enemyOnly: false };
     case 'enemyKnockedBackUnits':
       return { hexes: opts?.knockedHexes ?? [], enemyOnly: true };
+    case 'tileSurroundingSelfInLineToTarget': {
+      const line = getAllStraightLinesFromHex(casterHex).find((l) => l.includes(targetHex));
+      return { hexes: line && line[0] ? [line[0]] : [], enemyOnly: false };
+    }
+    case 'movedKnockedBackUnits':
+      return { hexes: opts?.movedHexes ?? [], enemyOnly: false };
+    case 'unmovedKnockedBackUnits':
+      return { hexes: opts?.unmovedHexes ?? [], enemyOnly: false };
     case 'targetUnit':
       return { hexes: [targetHex], enemyOnly: false };
     case 'targetTiles':
@@ -204,6 +225,7 @@ export interface AreaAttackResult {
   logMessages: string[];
   damageEvents: DamageEvent[];
   hitsLanded: number; // hits that landed on units, across every unit hit (for "per hit" effects like Bloodrush)
+  hitDamages: number[]; // the damage of each hit that landed on another unit (e.g. Hemomancy: "to a maximum of 2 per hit")
   hitHexes: string[]; // tiles of the units the area hit that are still on the board (e.g. for area knockback)
   scorchHexes: string[]; // tiles to scorch: where a unit was dealt damage by an effect with scorchHitTiles (e.g. Chain-Lantern Combo)
 }
@@ -225,6 +247,8 @@ export function resolveAreaAttack(
     apSpent?: number;
     tilesTravelled?: number; // e.g. Super Jump: "damage equal to twice the number of tiles travelled"
     knockedHexes?: string[]; // where the units an earlier knockback pushed now are (area 'knockedBackUnits')
+    movedHexes?: string[]; // of those, the ones that moved (area 'movedKnockedBackUnits')
+    unmovedHexes?: string[]; // and the ones that didn't (area 'unmovedKnockedBackUnits')
     unitsMoved?: number; // how many units moved during this ability so far (formula 'unitsMovedDuringThisAbility')
     targetHexes?: string[]; // every chosen target tile (area 'targetTiles')
     previousUses?: number; // how many times this ability was already used this turn (amount modifiers perPreviousUseThisTurn)
@@ -242,6 +266,7 @@ export function resolveAreaAttack(
   let totalDamage = 0;
   let unitsHit = 0;
   let hitsLanded = 0;
+  const hitDamages: number[] = [];
   const hitHexes = new Set<string>();
   // "Damage equal to this unit's remaining health" (e.g. Explode) is its health when the ability starts
   const casterHpAtStart = units[casterHex].card.hp - units[casterHex].damageCounters;
@@ -264,6 +289,9 @@ export function resolveAreaAttack(
     // "12 damage ... minus the number of tiles on the path", this unit's own tile counted (e.g. Complete Circuit)
     const loop = typeof v?.formula === 'string' ? v.formula.match(/^\s*(\d+)\s*-\s*pathTilesIncludingSelf\s*$/) : null;
     if (loop) return Math.max(0, parseInt(loop[1], 10) - ((path?.length || 0) + 1));
+    // "8 damage ..., minus the number of units that moved this way" (e.g. Intense Whirlpool)
+    const lessMoved = typeof v?.formula === 'string' ? v.formula.match(/^\s*(\d+)\s*-\s*unitsMovedDuringThisAbility\s*$/) : null;
+    if (lessMoved) return Math.max(0, parseInt(lessMoved[1], 10) - (opts?.unitsMoved ?? 0));
     if (v === 'totalHealed') return healedTotal;
     // "...plus an additional damage for each armour removed from surrounding units this way" (e.g. Chemical Rinse):
     // { formula: 'armourRemoved', plus }, the armour an earlier removeArmour effect took off every unit it reached
@@ -279,6 +307,9 @@ export function resolveAreaAttack(
     if (hexId === casterHex && isImmuneToOwnAbilityDamage(u)) return;
     // Units it leaves out (e.g. Death Wail: "that are not Apparitions")
     if (Array.isArray(effect.excludeTokens) && effect.excludeTokens.includes(u.card.id)) return;
+    // "If this effect would stack, those units take 3 damage instead" (e.g. Smoke Bomb): only units that already have
+    // the reduction from this ability
+    if (effect.if === 'target.hasRangedFirstHitReductionFromThisAbility' && u.rangedFirstHitReduction?.source !== ability.name) return;
     // Feeding Frenzy turns hits on allies into heals, a non-damage effect: an immune ally (Machine Heart) is unaffected
     if (u.owner === owner && hexId !== casterHex && hasFeedingFrenzy(working[casterHex]) && isImmuneToNonDamageEffects(u)) return;
     // "9 damage, minus their range from this unit" (e.g. Death Wail); "1 damage less for each time it was previously
@@ -377,6 +408,7 @@ export function resolveAreaAttack(
     unitsHit += 1;
     if (dmgDealt > 0 && hexId !== casterHex) otherUnitsDamaged += 1;
     hitsLanded += exec.hitResults.length;
+    if (hexId !== casterHex) hitDamages.push(...exec.hitResults.map((h) => h.damage));
     if (!exec.isDefeated && hexId !== casterHex) hitHexes.add(hexId);
     if (u.owner !== owner) enemiesHit.add(u.instanceId);
 
@@ -443,6 +475,8 @@ export function resolveAreaAttack(
       } else if (knownAreas(eff)) {
         const { hexes, enemyOnly } = getAreaHexes(eff.area, casterHex, targetHex, path, {
           knockedHexes: opts?.knockedHexes,
+          movedHexes: opts?.movedHexes,
+          unmovedHexes: opts?.unmovedHexes,
           targetHexes: opts?.targetHexes,
           units: working
         });
@@ -484,6 +518,21 @@ export function resolveAreaAttack(
         working[h] = { ...u, damageCounters: Math.max(0, u.damageCounters - amount) };
       });
       logMessages.push(`healed ${healedHexesNote(amount, healedSelf, eff)}`);
+    } else if (eff.type === 'reduceDamageDealt' && eff.appliesTo === 'rangedAttacks' && eff.scope === 'firstHit' && knownAreas(eff)) {
+      // "Units on or surrounding the target tile deal 3 damage less on the first hit of each ranged attack during your
+      // opponent's next turn, to a minimum of 1 damage" (e.g. Smoke Bomb): a non-damage effect, so a unit immune to those
+      // (Machine Heart) is unaffected. A unit that already has it from this ability keeps it (it doesn't stack): the
+      // ability's damage effect with if 'target.hasRangedFirstHitReductionFromThisAbility' hit those units instead.
+      const { hexes, enemyOnly } = getAreaHexes(eff.area, casterHex, targetHex, path, { units: working });
+      let reduced = 0;
+      hexes.forEach((h) => {
+        const u = working[h];
+        if (!u || (enemyOnly && u.owner === owner) || isImmuneToNonDamageEffects(u)) return;
+        if (u.rangedFirstHitReduction?.source === ability.name) return;
+        working[h] = { ...u, rangedFirstHitReduction: { amount: eff.amount, source: ability.name } };
+        reduced += 1;
+      });
+      logMessages.push(`${reduced} unit(s) will deal ${eff.amount} less on the first hit of ranged attacks`);
     } else if (eff.type === 'removeArmour' && typeof eff.area === 'string' && knownAreas(eff)) {
       // "Remove up to 4 armour from all surrounding units (including friendly units)" (e.g. Chemical Rinse): a
       // non-damage effect, so a unit immune to those (Machine Heart) keeps its armour
@@ -504,6 +553,13 @@ export function resolveAreaAttack(
       const u = working[casterHex];
       if (u) working[casterHex] = { ...u, armour: u.armour + eff.amount };
       logMessages.push(`gained ${eff.amount} armour`);
+    } else if (eff.type === 'armour' && eff.target === 'self' && typeof eff.upTo?.perUnitDamaged === 'number') {
+      // "This unit armours up to the number of units dealt damage this way" (e.g. Reap Iron): other units this ability
+      // has dealt damage to so far
+      const upTo = eff.upTo.perUnitDamaged * otherUnitsDamaged;
+      const u = working[casterHex];
+      if (u && u.armour < upTo) working[casterHex] = { ...u, armour: upTo };
+      logMessages.push(`armoured up to ${upTo}`);
     } else if (eff.type === 'armour' && eff.target === 'self' && typeof eff.upTo === 'number') {
       // "...then armour up to N" (e.g. Lunar Eclipse, Gelatinous Bounce)
       const u = working[casterHex];
@@ -527,6 +583,7 @@ export function resolveAreaAttack(
     logMessages,
     damageEvents,
     hitsLanded,
+    hitDamages,
     hitHexes: [...hitHexes].filter((h) => working[h]),
     scorchHexes
   };

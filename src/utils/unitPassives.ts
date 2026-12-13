@@ -438,6 +438,15 @@ export function getTargetedRetaliation(
         return;
       }
       if (e.type !== 'damage' || e.target !== 'attacker' || typeof e.amount !== 'number') return;
+      // "When a unit damages this unit's armour with a melee attack, this unit deals 2 damage to that unit" (e.g. Reef
+      // Barrier): a set amount, trigger 'self.armourDamagedByMeleeAttack' (its own armour, as above)
+      if ((e.trigger || p.trigger) === 'self.armourDamagedByMeleeAttack') {
+        if (!isRangedAttack && (opts?.armourLost || 0) > 0) {
+          result.amount += e.amount * (typeof e.hits === 'number' ? e.hits : 1);
+          result.sources.push(p.name);
+        }
+        return;
+      }
       // A passive that works "as a react effect" (e.g. Blinding Brilliance) doesn't reach an attacker immune to them
       if (e.asReact && ((opts?.attacker && isImmuneToReactEffects(opts.attacker)) || unit.statuses?.includes('cannot_use_reacts'))) return;
       const trig = e.trigger || p.trigger;

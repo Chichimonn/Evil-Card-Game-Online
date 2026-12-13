@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Each card's type line as the card text database words it (e.g. "Basic Unit.", "Promote a Knight.", "Fusion: 1 Mage +
  * 1 Plunderer.", "Tribute 2: At least 1 Flaming."), shown under the name on the card face. Display only: how a card is
  * reinforced is read from its `reinforce` data. A card missing here shows a type line made from that data instead.
@@ -61,14 +61,11 @@ export const TYPE_LINES: Record<string, string> = {
   "corsair_saboteur": "Promote a Plunderer.", // Corsair Saboteur
   "grandfather_oracle": "Promote a Sage.", // Grandfather Oracle
   "frenzied_burster": "Promote a Basic Unit.", // Frenzied Burster
-  "giant_boar": "Tribute 2.", // Giant Boar
   "siege_mammoth": "Tribute 2.", // Siege Mammoth
   "savage_grizzly": "Tribute 2.", // Savage Grizzly
-  "spitfire_drake": "Tribute 2.", // Spitfire Drake
-  "tempest_roc": "Tribute 2.", // Tempest Roc
+  "great_heron_roc": "Tribute 2.", // Great Heron Roc
   "corrosive_wyvern": "Tribute 2.", // Corrosive Wyvern
   "carapace_crusher": "Tribute 2.", // Carapace Crusher
-  "octopod_titan": "Tribute 2.", // Octopod Titan
   "marsh_hydra": "Tribute 2.", // Marsh Hydra
   "gateway_guardians": "Fusion: 2 Knights.", // Gateway Guardians
   "drakerider_paladin": "Fusion: 2 Knights.", // Drakerider Paladin
@@ -319,4 +316,16 @@ export const TYPE_LINES: Record<string, string> = {
   "ocean_starfish": "Basic Unit.", // Ocean Starfish
   "desert_scarab": "Basic Unit.", // Desert Scarab
   "desert_scorpion": "Basic Unit.", // Desert Scorpion
+  "giant_gilded_hog": "Tribute 2: At least 1 Solar.", // Giant Gilded Hog
+  "spitfire_drake": "Tribute 2: At least 1 Drakeling.", // Spitfire Drake
+  "octopod_titan": "Tribute 2: At least 1 Ocean.", // Octopod Titan
+  "sanguine_purifier": "Promote a Blood.", // Sanguine Purifier
+  "master_of_disguise": "Promote an Illusion.", // Master of Disguise
+  "afterlife_reaper": "Promote a Soul.", // Afterlife Reaper
+  "smoke_bomb_lobber": "Promote a Smokescreen.", // Smoke-Bomb Lobber
+  "twinheaded_ancient_snake": "Promote a Serpent.", // Twinheaded Ancient Snake
+  "coral_reef_captain": "Promote an Ocean.", // Coral Reef Captain
+  "bluefin_mergorilla": "Promote an Ocean.", // Bluefin Mergorilla
+  "sandcroc_jockey": "Promote a Desert.", // Sandcroc Jockey
+  "sandstorm_conjurer": "Promote a Desert.", // Sandstorm Conjurer
 };

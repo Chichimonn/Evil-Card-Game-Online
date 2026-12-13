@@ -724,6 +724,10 @@ export function expireTurnRestrictions(
       next[hex] = { ...(next[hex] || u), meleeFirstHitReduction: undefined };
       changed = true;
     }
+    if (u.owner === player && u.rangedFirstHitReduction) {
+      next[hex] = { ...(next[hex] || u), rangedFirstHitReduction: undefined };
+      changed = true;
+    }
     // "If it takes the next turn" (Flame Blast) lapses once its controller's turn ends
     if (u.owner === player && u.damageOnTakingTurn) {
       next[hex] = { ...(next[hex] || u), damageOnTakingTurn: undefined };

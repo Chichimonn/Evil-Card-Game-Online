@@ -39,7 +39,15 @@ export interface BattlefieldUnit {
   attacksUsedThisTurn?: number;
   // "Prevent up to N damage ... and deal that much back" (Ready Stance: the next melee attack; anyAttack: the next attack
   // of any kind, e.g. Flawless Parry), until expiresOnTurnEndFor's turn ends
-  readyStance?: { sourceAbilityName: string; preventUpTo: number; expiresOnTurnEndFor: PlayerId; anyAttack?: boolean } | null;
+  // (returnDamage: a set amount dealt back instead of the damage prevented, e.g. Defensive Coil: "deals 4 damage to the
+  // attacker twice")
+  readyStance?: {
+    sourceAbilityName: string;
+    preventUpTo: number;
+    expiresOnTurnEndFor: PlayerId;
+    anyAttack?: boolean;
+    returnDamage?: number;
+  } | null;
   lockedIn?: boolean;
   bonusRangeThisTurn?: number;
   turnStartingAp?: number;
@@ -77,6 +85,8 @@ export interface BattlefieldUnit {
   } | null;
   damageOnTakingTurn?: number; // e.g. Flame Blast: takes this much damage if it takes its controller's next turn; cleared when that turn ends
   attackWard?: { amount: number; source: string }; // e.g. Moonlight Ward: prevent up to this much of the next attack's damage; lapses when its opponent's turn ends
+  // e.g. Smoke Bomb: its ranged attacks deal this much less on the first hit, to a minimum of 1; cleared when its owner's turn ends
+  rangedFirstHitReduction?: { amount: number; source: string };
   meleeFirstHitReduction?: { amount: number; source: string }; // e.g. Blade Breaker: its melee attacks deal this much less on the first hit; cleared when its owner's turn ends
   firstHitReduction?: number; // e.g. Predictive Strike: this unit's attacks deal this much less on the first hit; cleared when its owner's turn ends
   knockbackImmuneThisTurn?: boolean; // e.g. Hold the Gate chosen, Brace for Impact: cleared when a turn of its opponent ends

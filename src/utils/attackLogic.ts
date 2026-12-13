@@ -860,6 +860,16 @@ export function applyAttackerBonusPassives(
       : `-${meleeReduction.amount} (${meleeReduction.source})`;
   }
 
+  // "...deal 3 damage less on the first hit of each ranged attack ..., to a minimum of 1 damage" (e.g. Smoke Bomb)
+  const rangedReduction = attacker.rangedFirstHitReduction;
+  if (rangedReduction && isRangedAttackAbility(ability) && hits[0] && !hits[0].appliedBonuses?.includes('ranged_first_hit_reduction')) {
+    hits[0].damage = Math.max(Math.min(hits[0].damage, 1), hits[0].damage - rangedReduction.amount);
+    hits[0].appliedBonuses = [...(hits[0].appliedBonuses || []), 'ranged_first_hit_reduction'];
+    hits[0].conditionalNote = hits[0].conditionalNote
+      ? `${hits[0].conditionalNote}, -${rangedReduction.amount} (${rangedReduction.source})`
+      : `-${rangedReduction.amount} (${rangedReduction.source})`;
+  }
+
   const reduction = attacker.firstHitReduction || 0;
   if (reduction > 0 && hits[0] && !hits[0].appliedBonuses?.includes('first_hit_reduction')) {
     hits[0].damage = Math.max(0, hits[0].damage - reduction);

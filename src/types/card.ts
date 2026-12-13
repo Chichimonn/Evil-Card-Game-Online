@@ -116,6 +116,9 @@ export interface CardItem {
   // Sitting out for now: kept in the card data (and found by id, e.g. on the board), but not in the gallery, the
   // Deckbuilder, deck choices or the Endless computer's units (see playableCardList in App)
   sittingOut?: boolean;
+  // A unit's card that is a copy of another unit's card (e.g. Perfect Metamorphosis): the card it really is, which is
+  // what goes to the graveyard (see the graveyard setters in App)
+  realCard?: CardItem;
   [key: string]: unknown;
 }
 

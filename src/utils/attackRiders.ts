@@ -81,6 +81,25 @@ export function getFirstDamageHeal(
   return null;
 }
 
+/**
+ * "When this unit deals damage, heal that much damage from it, to a maximum of 2 damage per hit" (e.g. Hemomancy):
+ * trigger 'self.dealsDamage', a self heal { amount: { damageDealtPerHit: true, maxPerHit } }. Damage to armour counts
+ * (armour is HP padding).
+ */
+export function getDamageDealtHeal(unit: BattlefieldUnit | null | undefined): { maxPerHit: number; name: string } | null {
+  for (const p of getUnitPassives(unit)) {
+    if (p.trigger !== 'self.dealsDamage') continue;
+    const eff: any = (p.effects || []).find((e: any) => e.type === 'heal' && e.amount?.damageDealtPerHit);
+    if (eff) return { maxPerHit: typeof eff.amount.maxPerHit === 'number' ? eff.amount.maxPerHit : Infinity, name: p.name };
+  }
+  return null;
+}
+/** The heal from getDamageDealtHeal for hits that dealt these amounts of damage. */
+export function damageDealtHealFor(heal: { maxPerHit: number } | null, hitDamages: number[]): number {
+  if (!heal) return 0;
+  return hitDamages.reduce((s, d) => s + Math.min(Math.max(0, d), heal.maxPerHit), 0);
+}
+
 /** "When this unit is hit by a melee attack, the attacker cannot move during your opponent's next turn" (e.g. Trapping Teeth). */
 export function getMeleeHitTrap(unit: BattlefieldUnit | null | undefined): string | null {
   for (const p of getUnitPassives(unit)) {
