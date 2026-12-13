@@ -7,6 +7,7 @@ import { CardItem } from '../types/card';
  */
 export const CLASSES = [
   'Fighter', // crimson
+  'Blood', // dark red
   'Flaming', // red
   'Wildcat', // red-orange
   'Desert', // sandy beige
@@ -17,14 +18,18 @@ export const CLASSES = [
   'Lightning', // yellow
   'Ooze', // chartreuse
   'Plant', // green
+  'Serpent', // dark green
   'Drakeling', // emerald
   'Alien', // teal
+  'Illusion', // dark turquoise
   'Ghost', // cyan
+  'Soul', // bright blue
   'Frozen', // ice blue
   'Nimbus', // sky blue
   'Ocean', // ocean blue
   'Knight', // steel blue
   'Warden', // dark grey
+  'Smokescreen', // near-black grey
   'Lunar', // midnight blue
   'Mage', // indigo
   'Assassin', // violet
