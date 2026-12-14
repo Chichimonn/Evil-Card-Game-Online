@@ -1340,7 +1340,7 @@ export function getAbilityHitStructure(
   // Data-driven modifiers on the attacker's movement and this ability's earlier uses this turn:
   //   { if: 'self.hasNotMovedThisTurn', addAmount }                   (e.g. Flatten Foe)
   //   { if: 'self.hasArmour', addAmount }                             (e.g. Deft Skewer)
-  //   { addAmount: { perTileMovedThisTurn: N } }                      (e.g. Lance Thrust, Freezing Crash)
+  //   { addAmount: { perTileMovedThisTurn: N } }                      (e.g. Pike Thrust, Freezing Crash)
   //   { addAmount: { perPreviousUseThisTurn: N }, minAmount }         (e.g. Controlled Burn: -2 per earlier use)
   {
     const actualAttacker = attacker || options?.attacker;

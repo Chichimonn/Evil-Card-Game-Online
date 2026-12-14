@@ -7229,8 +7229,8 @@ export const initialCardsData: CardsDataSchema = {
       ],
       "abilities": [
         {
-          "id": "chilling_lance",
-          "name": "Chilling Lance",
+          "id": "chilling_hammer",
+          "name": "Chilling Hammer",
           "cost": 1,
           "tags": [
             "melee"
@@ -7369,8 +7369,8 @@ export const initialCardsData: CardsDataSchema = {
       ],
       "abilities": [
         {
-          "id": "lance_thrust",
-          "name": "Lance Thrust",
+          "id": "pike_thrust",
+          "name": "Pike Thrust",
           "cost": 1,
           "tags": [
             "melee"
@@ -7990,7 +7990,7 @@ export const initialCardsData: CardsDataSchema = {
         { "id": "snowy_haymaker", "name": "Snowy Haymaker", "cost": 1, "tags": ["melee"], "limits": { "oncePerTurn": true },
           "text": "Deals 9 damage. This unit takes 2 damage. Use only once per turn.",
           "effects": [{ "type": "damage", "amount": 9, "hits": 1 }, { "type": "damage", "target": "self", "amount": 2, "hits": 1 }] },
-        { "id": "ice_block_throw", "name": "Ice Block Throw", "cost": 2, "range": [1, 3], "rangeText": "1-3", "target": "unit",
+        { "id": "conifer_tree_throw", "name": "Conifer Tree Throw", "cost": 2, "range": [1, 3], "rangeText": "1-3", "target": "unit",
           "text": "Deals 11 damage.",
           "effects": [{ "type": "damage", "amount": 11, "hits": 1 }] },
         { "id": "avalanche", "name": "Avalanche", "cost": 3, "tags": ["melee"], "target": "unit",
@@ -24575,8 +24575,8 @@ export const initialCardsData: CardsDataSchema = {
       ],
       "abilities": [
         {
-          "id": "ripper_blade",
-          "name": "Ripper Blade",
+          "id": "ripper_club",
+          "name": "Ripper Club",
           "cost": 1,
           "text": "Deals 7 damage. Bypasses up to 2 armour.",
           "effects": [

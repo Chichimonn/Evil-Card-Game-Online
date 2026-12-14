@@ -7184,7 +7184,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [multiStageState, activeTurnUnitHex]);
 
-  // Tiles moved this turn from any move source (e.g. Lance Thrust's "for each tile this unit has moved"): a turn player's unit that
+  // Tiles moved this turn from any move source (e.g. Pike Thrust's "for each tile this unit has moved"): a turn player's unit that
   // changed tile adds the distance, unless the move already counted its own path length (curved paths, e.g. Spitfire)
   const lastUnitTilesRef = useRef<Record<string, { hex: string; cardId: string; tiles: number }>>({});
   useEffect(() => {
