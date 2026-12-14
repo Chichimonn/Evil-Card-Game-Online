@@ -197,8 +197,13 @@ export function applySelfUntargetable(caster: BattlefieldUnit, ability: CardAbil
  * 'self', duration: 'untilEndOfOpponentNextTurn', passive }. Kept in timedPassives, read like its own (getUnitPassives).
  */
 export function applySelfTimedPassives(caster: BattlefieldUnit, ability: CardAbility | null | undefined): BattlefieldUnit {
+  // ("For the rest of the turn" (e.g. Primate Strength): duration 'thisTurn', until its controller's turn ends)
   const grants = ((ability?.effects || []) as any[]).filter(
-    (e) => e.type === 'grantPassive' && e.target === 'self' && e.passive && e.duration === 'untilEndOfOpponentNextTurn'
+    (e) =>
+      e.type === 'grantPassive' &&
+      e.target === 'self' &&
+      e.passive &&
+      (e.duration === 'untilEndOfOpponentNextTurn' || e.duration === 'thisTurn')
   );
   if (grants.length === 0) return caster;
   const opponent: PlayerId = caster.owner === 'player1' ? 'player2' : 'player1';
@@ -208,7 +213,7 @@ export function applySelfTimedPassives(caster: BattlefieldUnit, ability: CardAbi
     // (used again: the newer one replaces it)
     timedPassives: [
       ...(caster.timedPassives || []).filter((t) => !ids.has(t.passive.id)),
-      ...grants.map((g) => ({ passive: g.passive, expiresOnTurnEndFor: opponent }))
+      ...grants.map((g) => ({ passive: g.passive, expiresOnTurnEndFor: g.duration === 'thisTurn' ? caster.owner : opponent }))
     ]
   };
 }
@@ -515,6 +520,24 @@ export function isUnitMovementDisabled(
  * when: 'targetTakesNextTurn'. A 'firstUnitHitByThisAbilityEachTurn' target only counts on the ability's first use
  * this turn (a provider's later uses already drop that rider). Doesn't stack: the larger amount stays.
  */
+/**
+ * "If the target unit is chosen to take the next turn, it must move, if able, before it can choose any other actions"
+ * (e.g. Smother with Clouds): { type: 'mustMoveFirst', target: 'target', when: 'targetTakesNextTurn', ifAble: true }. The
+ * target gets MUST_MOVE_FIRST, which only matters on the turn it takes and lapses when its controller's turn ends (see
+ * expireTurnRestrictions), so only on an enemy unit, whose controller has the next turn.
+ */
+export function applyMustMoveFirst(
+  target: BattlefieldUnit,
+  ability: CardAbility | null | undefined,
+  caster?: BattlefieldUnit | null
+): BattlefieldUnit {
+  const eff = ((ability?.effects || []) as any[]).find(
+    (e) => e.type === 'mustMoveFirst' && (e.target === 'target' || e.target === 'hitUnit') && e.when === 'targetTakesNextTurn'
+  );
+  if (!eff || (caster && caster.owner === target.owner)) return target;
+  return addStatus(target, MUST_MOVE_FIRST);
+}
+
 export function applyDamageOnTakingTurn(
   target: BattlefieldUnit,
   ability: CardAbility | null | undefined,
@@ -622,7 +645,7 @@ export function applyAbilityStatuses(
   lastTurnUnitIds: Record<PlayerId, string | null>,
   caster?: BattlefieldUnit | null
 ): BattlefieldUnit {
-  return applyMoveDamageMark(applyAttackerSingleTargetReduction(applyLockStep(applyAttackerMark(applyDamageOnTakingTurn(applyFirstHitReduction(
+  return applyMustMoveFirst(applyMoveDamageMark(applyAttackerSingleTargetReduction(applyLockStep(applyAttackerMark(applyDamageOnTakingTurn(applyFirstHitReduction(
     applyCannotMove(
       applyCannotPromoteOrFuse(
         applyMoveTax(applyActionTax(applyTurnDenial(target, ability, lastTurnUnitIds), ability), ability),
@@ -632,7 +655,7 @@ export function applyAbilityStatuses(
       caster
     ),
     ability
-  ), ability, caster), ability, caster), ability, caster), ability, caster), ability, caster);
+  ), ability, caster), ability, caster), ability, caster), ability, caster), ability, caster), ability, caster);
 }
 
 /**
@@ -647,7 +670,8 @@ export function getMustMoveFirstBlock(
   if (isUnitMovementDisabled(unit) || unit.currentAp < getUniversalMoveCost(unit, board)) return null;
   const hex = Object.keys(board).find((h) => board[h].instanceId === unit.instanceId);
   if (!hex || !getSurroundingHexes(hex).some((h) => !board[h])) return null;
-  return `${unit.card.name} started its turn on a scorched tile: it must move before it can do anything else.`;
+  // (from a scorched tile, e.g. Unbearable Heat, or an enemy's ability, e.g. Smother with Clouds)
+  return `${unit.card.name} must move before it can do anything else this turn.`;
 }
 
 /**

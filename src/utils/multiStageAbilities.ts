@@ -208,6 +208,17 @@ export function getPerHitAdjustment(ability: CardAbility, targetCount: number): 
 }
 
 /**
+ * "Choose up to 1 unit target within range 1 of this unit (friendly or enemy). Move this unit to the target tile. Then, if
+ * a unit was targeted, you may place it on an empty tile surrounding this unit" (e.g. Spirit Away, Charged Delivery):
+ * { type: 'chooseUnit', within: 'range1OfSelf' }, a move to the target tile and a place of the chosen unit. One with a
+ * damage effect too (e.g. Charged Delivery: "Then, deals 4 damage to all surrounding enemy units") resolves it as an area
+ * ability once the unit is carried (see executeAreaAbility's carry).
+ */
+export function isCarryAbility(ability: CardAbility | null | undefined): boolean {
+  return Boolean(ability?.effects?.some((e: any) => e.type === 'chooseUnit' && e.within === 'range1OfSelf'));
+}
+
+/**
  * Returns true if an ability is one of the multi-stage or multi-target abilities
  */
 export function isMultiStageAbility(ability: CardAbility | null | undefined): boolean {
@@ -223,7 +234,6 @@ export function isMultiStageAbility(ability: CardAbility | null | undefined): bo
     'tactical_swap',
     'nexus_displacement',
     'grappling_hook',
-    'spirit_away',
     'multi_head_lash',
     'multishot',
     'umbral_flail',
@@ -683,7 +693,7 @@ export function getMultiStageTargetInfo(
   // Stage 1: Choose adjacent unit in range 1 to carry, or click an empty tile in range 1-3 to fly alone
   // Stage 2: Click empty tile in range 1-3 to move this unit to (if carrying a unit)
   // Stage 3: Click an empty tile surrounding this unit's new position to place the carried unit
-  if (abilityId === 'spirit_away') {
+  if (isCarryAbility(ability)) {
     if (stage === 1) {
       const surrUnits = getSurroundingHexes(casterHex).filter(
         (h) => unitsOnBoard[h] && h !== casterHex
@@ -691,7 +701,7 @@ export function getMultiStageTargetInfo(
       const emptyInRange = getHexesInRange(casterHex, 1, abilityMaxRange + bonusRange).filter((h) => !unitsOnBoard[h]);
       return {
         validHexes: [...surrUnits, ...emptyInRange],
-        promptMessage: `Spirit Away (Stage 1): Click an adjacent unit to carry, or click an empty tile in range 1-${abilityMaxRange + bonusRange} to fly alone.`
+        promptMessage: `${ability.name} (Stage 1): Click an adjacent unit to carry, or click an empty tile in range 1-${abilityMaxRange + bonusRange} to go alone.`
       };
     } else if (stage === 2) {
       const emptyInRange = getHexesInRange(casterHex, 1, abilityMaxRange + bonusRange).filter((h) => !unitsOnBoard[h]);
@@ -700,19 +710,23 @@ export function getMultiStageTargetInfo(
         : 'carried unit';
       return {
         validHexes: emptyInRange,
-        promptMessage: `Spirit Away (Stage 2): Click an empty tile in range 1-${abilityMaxRange + bonusRange} to fly with ${carriedName}.`,
+        promptMessage: `${ability.name} (Stage 2): Click an empty tile in range 1-${abilityMaxRange + bonusRange} to go to with ${carriedName}.`,
         isTileTarget: true
       };
     } else {
       const destinationHex = targets[1];
-      const surrEmpty = getSurroundingHexes(destinationHex).filter((h) => !unitsOnBoard[h]);
+      // (the tile this unit left counts as empty: one that moves only at the end, e.g. Charged Delivery, is still on it)
+      const surrEmpty = getSurroundingHexes(destinationHex).filter((h) => !unitsOnBoard[h] || h === casterHex);
       const carriedName = metadata?.carriedUnitHex
         ? unitsOnBoard[metadata.carriedUnitHex]?.card.name || 'carried unit'
         : 'carried unit';
       return {
         validHexes: surrEmpty,
-        promptMessage: `Spirit Away (Stage 3): Click an empty tile surrounding this unit to place ${carriedName}.`,
-        isTileTarget: true
+        promptMessage: `${ability.name} (Stage 3): Click an empty tile surrounding this unit to place ${carriedName}, or leave it where it is.`,
+        isTileTarget: true,
+        // ("you may place it")
+        isOptional: true,
+        finishButtonLabel: 'Leave it there'
       };
     }
   }

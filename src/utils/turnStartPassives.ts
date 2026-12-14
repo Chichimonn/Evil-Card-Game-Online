@@ -1,5 +1,6 @@
 import { BattlefieldUnit, PlayerId } from '../types/game';
 import { getUnitPassives } from './unitPassives';
+import { getSurroundingHexes } from './hexGridMath';
 
 export interface TurnStartPassivesResult {
   updatedUnits: Record<string, BattlefieldUnit>;
@@ -84,7 +85,19 @@ export function applyTurnStartPassives(
       const isOwnTurnOnly =
         trigger === 'ownturnstart' || (text.includes('start of your turn') && !text.includes('each'));
       if (isOwnTurnOnly && unit.owner !== turnPlayer) return;
-      const effectApplies = (eTrig: string) => eTrig !== 'ownturnstart' || unit.owner === turnPlayer;
+      // "...if this unit has at least 2 friendly units surrounding it" (e.g. Simian Hierarch): an effect's if
+      // 'self.friendlyUnitsSurroundingAtLeast:N', counted as the turn starts. Any other condition never applies here.
+      const conditionHolds = (cond: unknown): boolean => {
+        if (cond === undefined || cond === null) return true;
+        const m = typeof cond === 'string' ? cond.match(/^self\.friendlyUnitsSurroundingAtLeast:(\d+)$/) : null;
+        if (!m) return false;
+        const friends = getSurroundingHexes(hexId).filter((h) => units[h] && units[h].owner === unit.owner && units[h].instanceId !== unit.instanceId);
+        return friends.length >= parseInt(m[1], 10);
+      };
+      const effectApplies = (eTrig: string, e?: any) =>
+        (eTrig !== 'ownturnstart' || unit.owner === turnPlayer) && (e?.if === undefined || conditionHolds(e.if));
+      // (a passive whose effects all have a condition that doesn't hold does nothing, not even from its text)
+      if (effects.length > 0 && effects.every((e: any) => e.if !== undefined && !conditionHolds(e.if))) return;
 
       // User instruction: Allow turnstart passives to take effect when EACH turn starts
       // (their player's and the opponent's) if they do not already.
@@ -95,7 +108,7 @@ export function applyTurnStartPassives(
       const armourEffect = effects.find((e: any) => {
         if (e.type !== 'armour') return false;
         const eTrig = (e.trigger || '').toLowerCase();
-        if (!effectApplies(eTrig)) return false;
+        if (!effectApplies(eTrig, e)) return false;
         if (eTrig === 'turnstart' || eTrig === 'ownturnstart') return true;
         if (!e.trigger && (trigger === 'turnstart' || trigger === 'ownturnstart' || trigger === 'multiple' || isTurnStartPassive)) {
           return true;
@@ -136,7 +149,7 @@ export function applyTurnStartPassives(
       const healEffect = effects.find((e: any) => {
         if (e.type !== 'heal') return false;
         const eTrig = (e.trigger || '').toLowerCase();
-        if (!effectApplies(eTrig)) return false;
+        if (!effectApplies(eTrig, e)) return false;
         if (eTrig === 'turnstart' || eTrig === 'ownturnstart') return true;
         if (!e.trigger && (trigger === 'turnstart' || trigger === 'ownturnstart' || trigger === 'multiple' || isTurnStartPassive)) {
           return true;

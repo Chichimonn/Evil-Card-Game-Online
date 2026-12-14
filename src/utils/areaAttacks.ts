@@ -300,6 +300,9 @@ export function resolveAreaAttack(
   };
 
   const scorchHexes: string[] = [];
+  // Whether this ability deals damage to more than one unit (e.g. for Sanded Skin: "if it is not the only unit taking
+  // damage"), from where its damage effects land as it starts
+  let multipleUnitsDamaged = false;
   const hitUnit = (hexId: string, effect: any): { defeated: boolean; hitsUsed: number } | void => {
     const u = working[hexId];
     if (!u) return;
@@ -352,7 +355,8 @@ export function resolveAreaAttack(
       ability,
       attackerHex: casterHex,
       targetHex: hexId,
-      unitsOnBoard: working
+      unitsOnBoard: working,
+      multipleUnitsDamaged
     };
     // A conditional extra hit only when its condition holds against this unit (e.g. Borrowed Blaster: from the tile behind it)
     // ("...and hits those units again for damage equal to the number of units that moved during this ability", e.g.
@@ -446,6 +450,31 @@ export function resolveAreaAttack(
 
   const knownAreas = (eff: any) =>
     SUPPORTED_AREAS.includes(eff.area) || PATH_AREAS.includes(eff.area) || isTokenArea(eff.area) || isRangeArea(eff.area);
+
+  {
+    const damaged = new Set<string>();
+    for (const eff of (ability.effects || []) as any[]) {
+      if (eff.type !== 'damage') continue;
+      if (!eff.area) {
+        if (!eff.target && targetHex !== casterHex && units[targetHex]) damaged.add(targetHex);
+      } else if (eff.area === 'firstUnitOnPathCarryOver') {
+        const first = (path ?? []).find((h) => units[h] && h !== casterHex);
+        if (first) damaged.add(first);
+      } else if (knownAreas(eff)) {
+        const { hexes, enemyOnly } = getAreaHexes(eff.area, casterHex, targetHex, path, {
+          knockedHexes: opts?.knockedHexes,
+          movedHexes: opts?.movedHexes,
+          unmovedHexes: opts?.unmovedHexes,
+          targetHexes: opts?.targetHexes,
+          units
+        });
+        hexes.forEach((h) => {
+          if (units[h] && !(enemyOnly && units[h].owner === owner)) damaged.add(h);
+        });
+      }
+    }
+    multipleUnitsDamaged = damaged.size > 1;
+  }
 
   for (const eff of (ability.effects || []) as any[]) {
     if (eff.type === 'damage') {

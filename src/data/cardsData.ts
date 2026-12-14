@@ -4249,20 +4249,25 @@ export const initialCardsData: CardsDataSchema = {
           "id": "relentless_claws",
           "name": "Relentless Claws",
           "cost": 1,
-          "text": "Deals 3 damage. Hits three times. Use only once per turn.",
+          "text": "Deals 3 damage. Hits three times. Deals 1 damage less per hit for each time this ability was already used this turn, to a minimum of 1 damage per hit.",
           "effects": [
             {
               "type": "damage",
               "amount": 3,
-              "hits": 3
+              "hits": 3,
+              "modifiers": [
+                {
+                  "addAmount": {
+                    "perPreviousUseThisTurn": -1
+                  },
+                  "minAmount": 1
+                }
+              ]
             }
           ],
           "tags": [
             "melee"
-          ],
-          "limits": {
-            "oncePerTurn": true
-          }
+          ]
         },
         {
           "id": "reckless_leap",
@@ -25422,6 +25427,431 @@ export const initialCardsData: CardsDataSchema = {
               "amount": 1,
               "scope": "firstMoveOfTurn",
               "duration": "untilEndOfOpponentNextTurn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "thunderstorm_roc",
+      "set": "Harsher Horizons",
+      "name": "Thunderstorm Roc",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 2,
+        "requirement": [
+          [
+            "Lightning"
+          ]
+        ]
+      },
+      "hp": 24,
+      "ap": 3,
+      "art": "art/thunderstorm_roc.png",
+      "passives": [],
+      "abilities": [
+        {
+          "id": "arcing_talons",
+          "name": "Arcing Talons",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 4 damage. Hits again for 3 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "extraHit": {
+                "amount": 3
+              }
+            }
+          ]
+        },
+        {
+          "id": "focused_bolt",
+          "name": "Focused Bolt",
+          "cost": 2,
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "1-2",
+          "target": "unit",
+          "text": "Deals 9 damage. If the target took the last turn, your opponent cannot choose it to take their next turn unless it is their last non-token unit (they must choose a different non-token unit if able).",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 9,
+              "hits": 1
+            },
+            {
+              "type": "denyTurnSelection",
+              "target": "hitUnit",
+              "if": "target.tookLastTurn",
+              "duration": "opponentNextTurnChoice",
+              "exception": "targetIsLastNonTokenUnit"
+            }
+          ]
+        },
+        {
+          "id": "charged_delivery",
+          "name": "Charged Delivery",
+          "tagNote": "Empty Tile Target",
+          "isMultiStage": true,
+          "cost": 2,
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "1-2",
+          "target": "emptyTile",
+          "targetText": "empty tile target",
+          "text": "Choose up to 1 unit target within range 1 of this unit (friendly or enemy). Move this unit to the target tile. Then, if a unit was targeted, you may place it on an empty tile surrounding this unit. Then, deals 4 damage to all surrounding enemy units.",
+          "effects": [
+            {
+              "type": "chooseUnit",
+              "id": "carriedUnit",
+              "count": {
+                "max": 1
+              },
+              "within": "range1OfSelf",
+              "allegiance": "any"
+            },
+            {
+              "type": "move",
+              "target": "self",
+              "tile": "target"
+            },
+            {
+              "type": "place",
+              "unit": "carriedUnit",
+              "tile": "chosenEmptySurroundingSelf",
+              "optional": true,
+              "if": "carriedUnit.chosen"
+            },
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1,
+              "area": "enemyUnitsSurroundingSelf"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "leviathan_of_lonely_clouds",
+      "set": "Harsher Horizons",
+      "name": "Leviathan of Lonely Clouds",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 2,
+        "requirement": [
+          [
+            "Nimbus"
+          ]
+        ]
+      },
+      "hp": 28,
+      "ap": 3,
+      "art": "art/leviathan_of_lonely_clouds.png",
+      "passives": [
+        {
+          "id": "lighter_than_air",
+          "name": "Lighter than Air",
+          "trigger": "static",
+          "text": "This unit may move over other units. If this unit moves over another unit, move it to an empty surrounding tile for free.",
+          "effects": [
+            {
+              "type": "modifyMove",
+              "target": "self",
+              "moveOverUnits": "any",
+              "relocateToEmptySurroundingTile": true,
+              "onMoveOntoUnit": []
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "body_slam",
+          "name": "Body Slam",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 6 damage. If this attack leaves this unit at 0AP, it deals an additional 2 damage and applies knockback 1.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 6,
+              "hits": 1,
+              "modifiers": [
+                {
+                  "addAmount": 2,
+                  "if": "self.apAfterCostAtMost:0"
+                }
+              ]
+            },
+            {
+              "type": "knockback",
+              "distance": 1,
+              "if": "self.apAfterCostAtMost:0"
+            }
+          ]
+        },
+        {
+          "id": "ride_the_zephyr",
+          "name": "Ride the Zephyr",
+          "cost": 1,
+          "text": "Move this unit up to 3 tiles in a straight line for free.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "distance": {
+                "max": 3
+              },
+              "straightLine": true,
+              "free": true
+            }
+          ]
+        },
+        {
+          "id": "smother_with_clouds",
+          "name": "Smother with Clouds",
+          "cost": 1,
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3",
+          "target": "enemyUnit",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "If the target unit is chosen to take the next turn, it must move, if able, before it can choose any other actions. Use only once each turn.",
+          "effects": [
+            {
+              "type": "mustMoveFirst",
+              "target": "target",
+              "when": "targetTakesNextTurn",
+              "ifAble": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "silverglow_ape_chieftain",
+      "set": "Harsher Horizons",
+      "name": "Silverglow Ape Chieftain",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 2,
+        "requirement": [
+          [
+            "Lunar"
+          ]
+        ]
+      },
+      "hp": 26,
+      "ap": 3,
+      "art": "art/silverglow_ape_chieftain.png",
+      "passives": [
+        {
+          "id": "simian_hierarch",
+          "name": "Simian Hierarch",
+          "trigger": "turnStart",
+          "text": "At the start of each turn, if this unit has at least 2 friendly units surrounding it, heal up to 2 damage from this unit and it armours up to 2.",
+          "effects": [
+            {
+              "type": "heal",
+              "target": "self",
+              "amount": 2,
+              "if": "self.friendlyUnitsSurroundingAtLeast:2"
+            },
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 2,
+              "if": "self.friendlyUnitsSurroundingAtLeast:2"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "regal_tail",
+          "name": "Regal Tail",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 5 damage. This unit may move 1 tile for free.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1
+            },
+            {
+              "type": "move",
+              "target": "self",
+              "distance": 1,
+              "free": true,
+              "optional": true,
+              "timing": "afterAttack"
+            }
+          ]
+        },
+        {
+          "id": "primate_strength",
+          "name": "Primate Strength",
+          "cost": 1,
+          "target": "self",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "For the rest of the turn, this unit's attacks hit again, except the extra hit can only deal a maximum of 5 damage each time. Use only once per turn.",
+          "effects": [
+            {
+              "type": "grantPassive",
+              "target": "self",
+              "duration": "thisTurn",
+              "passive": {
+                "id": "primate_strength_extra_hit",
+                "name": "Primate Strength",
+                "trigger": "static",
+                "text": "For the rest of the turn, this unit's attacks hit again (the extra hit deals at most 5 damage).",
+                "effects": [
+                  {
+                    "type": "extraHit",
+                    "amount": {
+                      "repeatLastHit": true,
+                      "max": 5
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "double_arm_hammer",
+          "name": "Double Arm Hammer",
+          "cost": 2,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 14 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 14,
+              "hits": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ravenous_sandshark",
+      "set": "Harsher Horizons",
+      "name": "Ravenous Sandshark",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 2,
+        "requirement": [
+          [
+            "Desert"
+          ]
+        ]
+      },
+      "hp": 26,
+      "ap": 3,
+      "art": "art/ravenous_sandshark.png",
+      "passives": [
+        {
+          "id": "sanded_skin",
+          "name": "Sanded Skin",
+          "trigger": "static",
+          "text": "If this unit would take damage, if it is not the only unit taking damage, reduce that damage by 1.",
+          "effects": [
+            {
+              "type": "reduceDamage",
+              "target": "self",
+              "amount": 1,
+              "from": "any",
+              "if": "notOnlyUnitTakingDamage"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "gnashing_teeth",
+          "name": "Gnashing Teeth",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 3 damage. Hits twice. This attack deals an additional 1 damage per hit to units that this unit has already attacked this turn.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 2,
+              "modifiers": [
+                {
+                  "addAmount": 1,
+                  "if": "target.attackedBySelfThisTurn"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dune_burst",
+          "name": "Dune Burst",
+          "cost": 2,
+          "isMultiStage": true,
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3",
+          "target": "unit",
+          "targetText": "push the target, then take its place",
+          "text": "Apply knockback 1 to the target in the direction of your choice. If the target was moved this way, place this unit on the tile where it was, then it deals 12 damage to the target.",
+          "effects": [
+            {
+              "type": "knockback",
+              "target": "target",
+              "distance": 1,
+              "direction": "chosen"
+            },
+            {
+              "type": "place",
+              "target": "self",
+              "tile": "targetPreviousTile",
+              "if": "targetMoved"
+            },
+            {
+              "type": "damage",
+              "amount": 12,
+              "hits": 1,
+              "if": "targetMoved"
             }
           ]
         }

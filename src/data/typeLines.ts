@@ -328,4 +328,8 @@ export const TYPE_LINES: Record<string, string> = {
   "bluefin_mergorilla": "Promote an Ocean.", // Bluefin Mergorilla
   "sandcroc_jockey": "Promote a Desert.", // Sandcroc Jockey
   "sandstorm_conjurer": "Promote a Desert.", // Sandstorm Conjurer
+  "thunderstorm_roc": "Tribute 2: At least 1 Lightning.", // Thunderstorm Roc
+  "leviathan_of_lonely_clouds": "Tribute 2: At least 1 Nimbus.", // Leviathan of Lonely Clouds
+  "silverglow_ape_chieftain": "Tribute 2: At least 1 Lunar.", // Silverglow Ape Chieftain
+  "ravenous_sandshark": "Tribute 2: At least 1 Desert.", // Ravenous Sandshark
 };

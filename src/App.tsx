@@ -162,7 +162,7 @@ import {
   getAttachBonuses,
   getAttachMaxHpBonus,
 } from './utils/fairyAttachments';
-import { getAbilityHitStructure, executeSequentialHits, AttackExecutionOptions, AttackHit, getAbilitySelfDamage, applyAttackerBonusPassives, reduceNonAttackDamage, getFalloffDamageBase, getDamageFromTarget } from './utils/attackLogic';
+import { getAbilityHitStructure, executeSequentialHits, AttackExecutionOptions, AttackHit, getAbilitySelfDamage, applyAttackerBonusPassives, reduceNonAttackDamage, getFalloffDamageBase, getDamageFromTarget, extraHitConditionHolds } from './utils/attackLogic';
 import {
   MultiStageState,
   MultiStageTargetInfo,
@@ -174,7 +174,8 @@ import {
   getMultiTargetSpec,
   getPerHitAdjustment,
   isAnchorSmash,
-  getAddedTargets
+  getAddedTargets,
+  isCarryAbility
 } from './utils/multiStageAbilities';
 import {
   checkMomentumCharge,
@@ -3735,7 +3736,7 @@ export default function App() {
       if (multiStageState.ability.id === 'realm_warp' && multiStageState.stage === 2 && multiStageState.targets[0]) {
         return getSurroundingHexes(multiStageState.targets[0]);
       }
-      if (multiStageState.ability.id === 'spirit_away' && multiStageState.stage === 3 && multiStageState.targets[1]) {
+      if (isCarryAbility(multiStageState.ability) && multiStageState.stage === 3 && multiStageState.targets[1]) {
         return getSurroundingHexes(multiStageState.targets[1]);
       }
       if (
@@ -6128,7 +6129,8 @@ export default function App() {
             ability,
             attackerHex: activeTurnUnitHex,
             targetHex: hex,
-            unitsOnBoard
+            unitsOnBoard,
+            multipleUnitsDamaged: new Set(targets).size > 1
           });
           const targetDmg = targetExec.hitResults.reduce((sum, h) => sum + h.damage, 0);
           if (targetDmg > 0) {
@@ -6159,7 +6161,8 @@ export default function App() {
             ability,
             attackerHex: activeTurnUnitHex,
             targetHex: hex,
-            unitsOnBoard
+            unitsOnBoard,
+            multipleUnitsDamaged: new Set(targets).size > 1
           });
           const targetDmg = targetExec.hitResults.reduce((sum, h) => sum + h.damage, 0);
           if (targetDmg > 0) {
@@ -6276,7 +6279,8 @@ export default function App() {
         ability,
         attackerHex: activeTurnUnitHex,
         targetHex: hex,
-        unitsOnBoard
+        unitsOnBoard,
+        multipleUnitsDamaged: new Set(targets).size > 1
       });
       const settled = settleSharedArmour(nextBoard, usable, exec.finalArmour);
       Object.assign(nextBoard, settled.units);
@@ -6911,6 +6915,19 @@ export default function App() {
       }
       if (isChargeFlightAbility(multiStageState.ability)) {
         resolveChargeFlightExecution();
+        return;
+      }
+      // "you may place it": leaving the carried unit where it is (e.g. Spirit Away, Charged Delivery)
+      if (isCarryAbility(multiStageState.ability) && multiStageState.stage === 3 && multiStageState.targets[1]) {
+        const carryAbility = multiStageState.ability;
+        const destHex = multiStageState.targets[1];
+        if (carryAbility.effects?.some((e: any) => e.type === 'damage')) {
+          setMultiStageState(null);
+          executeAreaAbility(carryAbility, destHex);
+          return;
+        }
+        finishMultiStageAbility(destHex);
+        showNotification(`${activeTurnUnit?.card.name || 'Unit'} completed ${carryAbility.name}, leaving the carried unit where it was.`);
         return;
       }
       if (multiStageState.ability.id === 'lead_the_charge' && multiStageState.stage === 1) {
@@ -7557,7 +7574,9 @@ export default function App() {
     // Abilities whose only effect on the clicked unit is non-damage (swaps, placements, armour gifts) can't pick another
     // unit, friendly or enemy, that is immune to non-damage effects (Machine Heart)
     // (e.g. Tactical Swap, Nexus Displacement, Spirit Away, Realm Warp, Buddy Tag, Rally Stance: no damage effect at all)
-    const onlyNonDamageOnClicked = !((ability.effects || []) as any[]).some((e: any) => e.type === 'damage');
+    // (carrying a unit is non-damage, even when the ability deals damage afterwards, e.g. Charged Delivery)
+    const onlyNonDamageOnClicked =
+      !((ability.effects || []) as any[]).some((e: any) => e.type === 'damage') || (isCarryAbility(ability) && stage === 1);
     const clickedUnit = unitsOnBoard[hexId];
     if (
       onlyNonDamageOnClicked &&
@@ -8148,8 +8167,12 @@ export default function App() {
       }
     }
 
-    // 5. Spirit Away (Great Heron Roc)
-    if (abilityId === 'spirit_away') {
+    // 5. Carrying a unit (e.g. Spirit Away, Charged Delivery: see isCarryAbility). One that deals damage afterwards
+    // (Charged Delivery) moves nothing until the end, then resolves as an area ability from where it lands, with the
+    // carried unit placed (see executeAreaAbility's carry).
+    if (isCarryAbility(ability)) {
+      const carryRange = Array.isArray(ability.range) && ability.range.length > 0 ? Math.max(...ability.range) : 1;
+      const thenDamages = ((ability.effects || []) as any[]).some((e: any) => e.type === 'damage');
       if (stage === 1) {
         const clickedUnit = unitsOnBoard[hexId];
         if (clickedUnit && hexId !== activeTurnUnitHex) {
@@ -8159,7 +8182,12 @@ export default function App() {
             targets: [hexId],
             metadata: { carriedUnitHex: hexId }
           });
-          showNotification(`Spirit Away (Stage 2): Carried ${clickedUnit.card.name}. Now click an empty tile in range 1-3 to fly to.`);
+          showNotification(`${ability.name} (Stage 2): Carrying ${clickedUnit.card.name}. Now click an empty tile in range 1-${carryRange} to go to.`);
+          return;
+        }
+        if (thenDamages) {
+          setMultiStageState(null);
+          executeAreaAbility(ability, hexId);
           return;
         }
         setUnitsOnBoard((prev) => {
@@ -8170,7 +8198,7 @@ export default function App() {
         });
         setActiveTurnUnitHex(hexId);
         setSelectedHex(hexId);
-        showNotification(`${activeTurnUnit.card.name} flew to ${hexId} via Spirit Away!`);
+        showNotification(`${activeTurnUnit.card.name} moved to ${hexId} via ${ability.name}!`);
         finishMultiStageAbility(hexId);
         return;
       }
@@ -8179,6 +8207,17 @@ export default function App() {
         const destHex = hexId;
         const carriedHex = metadata?.carriedUnitHex!;
         const carriedUnit = unitsOnBoard[carriedHex];
+        if (thenDamages) {
+          const canPlace = getSurroundingHexes(destHex).some((h) => (!unitsOnBoard[h] || h === activeTurnUnitHex) && h !== carriedHex);
+          if (canPlace && carriedUnit) {
+            setMultiStageState({ ...multiStageState, stage: 3, targets: [carriedHex, destHex], metadata: { carriedUnitHex: carriedHex } });
+            showNotification(`${ability.name} (Stage 3): Click an empty tile surrounding ${destHex} to place ${carriedUnit.card.name}, or leave it where it is.`);
+            return;
+          }
+          setMultiStageState(null);
+          executeAreaAbility(ability, destHex);
+          return;
+        }
 
         setUnitsOnBoard((prev) => {
           const next = { ...prev };
@@ -8197,7 +8236,7 @@ export default function App() {
             targets: [carriedHex, destHex],
             metadata: { carriedUnitHex: carriedHex }
           });
-          showNotification(`Spirit Away (Stage 3): Flew to ${destHex}. Now click an empty tile surrounding ${activeTurnUnit.card.name} to place ${carriedUnit.card.name}.`);
+          showNotification(`${ability.name} (Stage 3): Moved to ${destHex}. Now click an empty tile surrounding ${activeTurnUnit.card.name} to place ${carriedUnit.card.name}, or leave it where it is.`);
           return;
         }
         finishMultiStageAbility(destHex);
@@ -8209,6 +8248,11 @@ export default function App() {
         const carriedHex = metadata?.carriedUnitHex!;
         const carriedUnit = unitsOnBoard[carriedHex];
         const destHex = targets[1];
+        if (thenDamages) {
+          setMultiStageState(null);
+          executeAreaAbility(ability, destHex, carriedUnit ? { carry: { fromHex: carriedHex, toHex: placeHex } } : undefined);
+          return;
+        }
         if (carriedUnit) {
           setUnitsOnBoard((prev) => {
             const next = { ...prev };
@@ -8217,7 +8261,7 @@ export default function App() {
             return next;
           });
         }
-        showNotification(`${activeTurnUnit.card.name} completed Spirit Away! Flew to ${destHex} and placed ${carriedUnit?.card.name || 'unit'} on ${placeHex}!`);
+        showNotification(`${activeTurnUnit.card.name} completed ${ability.name}! Moved to ${destHex} and placed ${carriedUnit?.card.name || 'unit'} on ${placeHex}!`);
         finishMultiStageAbility(destHex);
         return;
       }
@@ -10014,7 +10058,9 @@ export default function App() {
               // e.g. Tornado Sphere: "Your opponent cannot choose the target to take their next turn"
               (e.type === 'denyTurnSelection' && e.target !== 'self') ||
               // e.g. Induce Fear: the target gets Mindless during the opponent's next turn
-              (e.type === 'giveMindless' && (e.target === 'hitUnit' || e.target === 'target'))
+              (e.type === 'giveMindless' && (e.target === 'hitUnit' || e.target === 'target')) ||
+              // e.g. Smother with Clouds: if it takes the next turn, it must move first
+              (e.type === 'mustMoveFirst' && e.target === 'target')
           )
         );
       if (isTargetStatusAbility) {
@@ -10050,6 +10096,8 @@ export default function App() {
               ? "your opponent can't choose it to take their next turn unless it is their last non-token unit"
               : activeAbility.effects?.some((e: any) => e.type === 'giveMindless')
               ? "it is Mindless (can't use the Universal Draw Action) during your opponent's next turn"
+              : activeAbility.effects?.some((e: any) => e.type === 'mustMoveFirst')
+              ? 'if it takes the next turn, it must move (if it can) before doing anything else'
               : 'if it takes its next turn, its first action costs 1 more AP'
           }. (${cost} AP spent, ${newAp} AP remaining).`
         );
@@ -10430,6 +10478,9 @@ export default function App() {
               : // "The first time this ability is used each turn, apply knockback 1" (e.g. Gale Shove): this use isn't counted yet
               conditionalKb.if === 'thisAbilityNotUsedEarlierThisTurn'
               ? !(activeTurnUnit.usedTurnCounts?.[String(activeAbility.baseAbilityId || activeAbility.id)] || 0)
+              : // "If this attack leaves this unit at 0AP, ... applies knockback 1" (e.g. Body Slam): its AP less this cost
+              /^self\.apAfterCost/.test(conditionalKb.if)
+              ? extraHitConditionHolds(conditionalKb.if, activeAbility, activeTurnUnit, targetUnit)
               : evalAttackerCondition(
                   conditionalKb.if,
                   activeTurnUnit,
@@ -13690,7 +13741,11 @@ export default function App() {
   };
     // Resolves area abilities (Exploding Fireball, Whirlwind Execution, Acidic Bile, etc.) from card data
     // landHex: where a straight-line move that ends on a unit lands (around it), once chosen (e.g. Aerial Apex)
-    const executeAreaAbility = (ability: CardAbility, targetHex: string, extra?: { path?: string[]; targetHexes?: string[]; landHex?: string }) => {
+    const executeAreaAbility = (
+      ability: CardAbility,
+      targetHex: string,
+      extra?: { path?: string[]; targetHexes?: string[]; landHex?: string; carry?: { fromHex: string; toHex: string } }
+    ) => {
     if (!activeTurnUnit || !activeTurnUnitHex) return;
     const cost = getAbilityApCost(ability);
 
@@ -13815,6 +13870,15 @@ export default function App() {
       moveNote = ` ${selfTileMove.type === 'move' ? 'Moved' : 'Placed'} on ${targetHex}.`;
       casterHex = targetHex;
       if (selfTileMove.type === 'move') board = applyMoveTriggers(board, mover.instanceId, [targetHex], mover.hexId);
+    }
+    // The unit it carried, placed on the empty tile chosen around where it landed (e.g. Charged Delivery: see
+    // isCarryAbility), before the damage
+    if (extra?.carry && board[extra.carry.fromHex] && !board[extra.carry.toHex]) {
+      const carried = board[extra.carry.fromHex];
+      board = { ...board };
+      delete board[extra.carry.fromHex];
+      board[extra.carry.toHex] = { ...carried, hexId: extra.carry.toHex };
+      moveNote += ` Placed ${carried.card.name} on ${extra.carry.toHex}.`;
     }
     // Pulls before the damage (e.g. Eye of the Storm: "Pull all enemy units that are exactly Range 2 from this unit 1
     // tile toward this unit. Then deal 5 damage to all surrounding enemy units")
@@ -15602,9 +15666,13 @@ export default function App() {
       // "Surrounding friendly units may use this unit's armour as their own" (Battered Shield), "this unit cannot move
       // until ..." (e.g. Iceshell Stance), and "cannot be knocked back until the start of your next turn" (e.g. Brace for
       // Impact)
-      const cur = applySelfCannotBeMoved(
-        applySelfKnockbackImmunity(
-          applySelfCannotMove(applySelfArmourShare(prev[casterHexForBuff] || activeTurnUnit, ability), ability),
+      // ...and a passive it gives itself for a while (e.g. Primate Strength: for the rest of the turn)
+      const cur = applySelfTimedPassives(
+        applySelfCannotBeMoved(
+          applySelfKnockbackImmunity(
+            applySelfCannotMove(applySelfArmourShare(prev[casterHexForBuff] || activeTurnUnit, ability), ability),
+            ability
+          ),
           ability
         ),
         ability
@@ -15713,7 +15781,10 @@ export default function App() {
     playCardDrawSound();
     const armourNow = armourAfter(activeTurnUnit.armour);
     showNotification(
-      `${activeTurnUnit.card.name} used ${ability.name}! (${selfHeal ? `healed ${selfHeal.amount}${selfHeal.target === 'self' ? '' : ' (with surrounding friendly units)'}, ` : ''}${blinds ? "surrounding enemies can't use ranged attacks until the end of your opponent's next turn, " : ''}${fogEff ? `your opponent's attacks deal ${fogEff.amount} less next turn, ` : ''}${ability.effects?.some((e: any) => e.type === 'immune' && e.to === 'knockback') ? "can't be knocked back until your next turn, " : ''}${burstDamage > 0 ? `${burstDamage} damage to surrounding enemies, ` : ''}${armourNow !== activeTurnUnit.armour ? `Armour now ${armourNow}, ` : ''}${selfScorch ? 'surrounding tiles scorched, ' : ''}${tokenTax ? `${tokenTaxCount} enemy unit(s) taxed 1AP on their first action, ` : ''}${newReflectStance ? `Reflect Stance active (reflects next ${newReflectStance.triggerType === 'ranged' ? 'ranged attack' : 'attack'}), ` : ''}${cost === 0 ? 'Free ability' : `${cost} AP spent`}, ${newAp} AP remaining).`
+      `${activeTurnUnit.card.name} used ${ability.name}! (${selfHeal ? `healed ${selfHeal.amount}${selfHeal.target === 'self' ? '' : ' (with surrounding friendly units)'}, ` : ''}${blinds ? "surrounding enemies can't use ranged attacks until the end of your opponent's next turn, " : ''}${fogEff ? `your opponent's attacks deal ${fogEff.amount} less next turn, ` : ''}${ability.effects?.some((e: any) => e.type === 'immune' && e.to === 'knockback') ? "can't be knocked back until your next turn, " : ''}${burstDamage > 0 ? `${burstDamage} damage to surrounding enemies, ` : ''}${armourNow !== activeTurnUnit.armour ? `Armour now ${armourNow}, ` : ''}${selfScorch ? 'surrounding tiles scorched, ' : ''}${tokenTax ? `${tokenTaxCount} enemy unit(s) taxed 1AP on their first action, ` : ''}${newReflectStance ? `Reflect Stance active (reflects next ${newReflectStance.triggerType === 'ranged' ? 'ranged attack' : 'attack'}), ` : ''}${((ability.effects || []) as any[])
+        .filter((e) => e.type === 'grantPassive' && e.target === 'self' && e.passive && e.duration === 'thisTurn')
+        .map((e) => `${e.passive.name}: ${e.passive.text}, `)
+        .join('')}${cost === 0 ? 'Free ability' : `${cost} AP spent`}, ${newAp} AP remaining).`
     );
 
     const endsTurn =
@@ -18389,6 +18460,11 @@ export default function App() {
         });
         showNotification(`🔥 ${heat}: ${unit.card.name} started its turn on a scorched tile, so it must move (if it can) before doing anything else.`);
       }
+    }
+    // Already told to move first by an enemy's ability (e.g. Smother with Clouds: "If the target unit is chosen to take
+    // the next turn, it must move, if able, before it can choose any other actions")
+    if (unit.statuses?.includes(MUST_MOVE_FIRST) && getMustMoveFirstBlock(unit, unitsOnBoard)) {
+      showNotification(`☁️ ${unit.card.name} must move (if it can) before doing anything else this turn.`);
     }
     // "When this unit starts its turn, deal 1 damage to this unit and all surrounding units" (e.g. Spinning Start):
     // { trigger: 'self.takesTurn', effects: [{ type: 'damage', area: 'selfAndAllUnitsSurroundingSelf', amount }] }, around

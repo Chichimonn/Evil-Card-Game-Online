@@ -105,6 +105,8 @@ export interface AttackExecutionOptions {
   scorchedTiles?: Record<string, any> | null;
   /** Armour the attack removed from the target before its damage (e.g. Rip and Tear), when the caller knows it */
   armourRemovedBeforeAttack?: number;
+  /** The ability deals damage to more than one unit at once (an area or multi-target attack), e.g. for Sanded Skin */
+  multipleUnitsDamaged?: boolean;
 }
 
 /** Whether the target's tile is scorched right now, with whatever board the caller gave (else the current one). */
@@ -164,12 +166,14 @@ export function extraHitConditionHolds(
   if (cond === 'target.wasAtFullHpBeforeAttack') return target.damageCounters === 0;
   // "If this unit has 2 or more AP remaining after paying this ability's cost" (e.g. Heavy Trunk): the AP it has as the
   // attack is made, less what the ability costs
-  const apAfter = cond.match(/^self\.apAfterCostAtLeast:(\d+)$/);
+  // "If this attack leaves this unit at 0AP" (e.g. Body Slam): 'self.apAfterCostAtMost:0'
+  const apAfter = cond.match(/^self\.apAfterCost(AtLeast|AtMost):(\d+)$/);
   if (apAfter) {
     if (!attacker) return false;
     const cost = typeof ability.cost === 'number' ? ability.cost : Array.isArray(ability.cost) ? ability.cost[0] : 0;
     const paid = typeof ability.selectedCost === 'number' ? ability.selectedCost : cost;
-    return attacker.currentAp - paid >= parseInt(apAfter[1], 10);
+    const left = attacker.currentAp - paid;
+    return apAfter[1] === 'AtLeast' ? left >= parseInt(apAfter[2], 10) : left <= parseInt(apAfter[2], 10);
   }
   if (cond === 'target.onScorchedTile') return isTargetOnScorchedTile(target, options);
   if (!attacker) return false;
@@ -795,10 +799,13 @@ export function applyAttackerBonusPassives(
   // this one" (e.g. Chick and Jockey): { type: 'extraHit', appliesTo: 'ownMeleeAttacks', amount: {
   // perFriendlyUnitSurroundingSelf }, if: 'self.noMeleeAttackYetThisTurn' } (a condition on this unit, or on the target)
   attackerPassives.forEach((p) => {
+    // "For the rest of the turn, this unit's attacks hit again, except the extra hit can only deal a maximum of 5 damage
+    // each time" (e.g. Primate Strength, a passive it gives itself this turn): { type: 'extraHit', amount: {
+    // repeatLastHit: true, max } }, the attack's last hit again, at most max
     const eff: any = (p.effects || []).find(
       (e: any) =>
         e.type === 'extraHit' &&
-        (typeof e.amount === 'number' || typeof e.amount?.perFriendlyUnitSurroundingSelf === 'number') &&
+        (typeof e.amount === 'number' || typeof e.amount?.perFriendlyUnitSurroundingSelf === 'number' || e.amount?.repeatLastHit) &&
         e.if !== 'attackBreaksTargetArmour'
     );
     const key = `extra_hit_${p.id || p.name}`;
@@ -815,6 +822,9 @@ export function applyAttackerBonusPassives(
       const board = options?.unitsOnBoard || getCurrentUnitsOnBoard();
       const friends = getSurroundingHexes(attackerHex).filter((h) => board[h] && board[h].owner === attacker.owner && board[h].instanceId !== attacker.instanceId);
       amount = eff.amount.perFriendlyUnitSurroundingSelf * friends.length;
+    }
+    if (eff.amount?.repeatLastHit) {
+      amount = Math.min(typeof eff.amount.max === 'number' ? eff.amount.max : Infinity, hits[hits.length - 1].damage);
     }
     if (amount <= 0) return;
     hits.push({ hitIndex: hits.length + 1, damage: amount, conditionalNote: p.name, appliedBonuses: [key] });
@@ -878,6 +888,16 @@ export function applyAttackerBonusPassives(
       ? `${hits[0].conditionalNote}, -${reduction} (foreseen)`
       : `-${reduction} (foreseen)`;
   }
+
+  // (an extra hit capped at a maximum stays within it after the bonuses above, e.g. Primate Strength's 5)
+  attackerPassives.forEach((p) => {
+    const eff: any = (p.effects || []).find((e: any) => e.type === 'extraHit' && e.amount?.repeatLastHit && typeof e.amount.max === 'number');
+    if (!eff) return;
+    const key = `extra_hit_${p.id || p.name}`;
+    hits.forEach((h) => {
+      if (h.appliedBonuses?.includes(key)) h.damage = Math.min(h.damage, eff.amount.max);
+    });
+  });
 }
 
 /**
@@ -1392,6 +1412,9 @@ export function getAbilityHitStructure(
       } else if (typeof m.addAmount?.perPreviousUseThisTurn === 'number') {
         const useKey = ability.baseAbilityId || ability.id;
         baseDamage += m.addAmount.perPreviousUseThisTurn * (actualAttacker?.usedTurnCounts?.[useKey] || 0);
+      } else if (typeof m.addAmount === 'number' && typeof m.if === 'string' && /^self\.apAfterCost/.test(m.if)) {
+        // e.g. Body Slam: "If this attack leaves this unit at 0AP, it deals an additional 2 damage"
+        if (extraHitConditionHolds(m.if, ability, actualAttacker, target, options)) add(m, m.addAmount);
       } else if (m.if === 'thisAbilityNotUsedEarlierThisTurn' && typeof m.addAmount === 'number') {
         // e.g. Irradiated Trident: "The first time this ability is used each turn, it deals an additional 1 damage"
         if (!(actualAttacker?.usedTurnCounts?.[ability.baseAbilityId || ability.id] || 0)) baseDamage += m.addAmount;
@@ -1556,6 +1579,9 @@ export function calculateDamageReduction(
     if (cond === '!attacker.behindSelf') return !isAttackFromBehind(options.attackerHex, options.targetHex, target.owner, ability);
     // e.g. Woeful Wings: "Damaged units deal 1 less damage to this unit with attacks on the first hit"
     if (cond === 'attacker.isDamaged') return (options.attacker?.damageCounters || 0) > 0;
+    // "If this unit would take damage, if it is not the only unit taking damage" (e.g. Sanded Skin): an area or
+    // multi-target attack dealing damage to more than one unit
+    if (cond === 'notOnlyUnitTakingDamage') return Boolean(options.multipleUnitsDamaged);
     return false;
   };
   const applyReduction = (e: any, sourceName: string) => {
