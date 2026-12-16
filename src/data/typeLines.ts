@@ -1,6 +1,6 @@
 ﻿/**
- * Each card's type line as the card text database words it (e.g. "Basic Unit.", "Promote a Knight.", "Fusion: 1 Mage +
- * 1 Plunderer.", "Tribute 2: At least 1 Flaming."), shown under the name on the card face. Display only: how a card is
+ * Each card's type line as the card text database words it (e.g. "Basic Unit.", "Promote a Knight.", "Fusion 2: Mage +
+ * Plunderer.", "Tribute 2: At least 1 Flaming."), shown under the name on the card face. Display only: how a card is
  * reinforced is read from its `reinforce` data. A card missing here shows a type line made from that data instead.
  */
 export const TYPE_LINES: Record<string, string> = {
@@ -48,7 +48,7 @@ export const TYPE_LINES: Record<string, string> = {
   "hardened_peacekeeper": "Promote a Knight.", // Hardened Peacekeeper
   "vanguard_commander": "Promote a Knight.", // Vanguard Commander
   "nexus_sorcerer": "Promote a Mage.", // Nexus Sorcerer
-  "catalyst_curator": "Fusion: 2 Mages.", // Catalyst Curator
+  "catalyst_curator": "Fusion 2: Mages.", // Catalyst Curator
   "leyline_invoker": "Promote a Mage.", // Leyline Invoker
   "frostbinder": "Promote a Mage.", // Frostbinder
   "barbarian_tyrant": "Promote a Fighter.", // Barbarian Tyrant
@@ -67,33 +67,33 @@ export const TYPE_LINES: Record<string, string> = {
   "corrosive_wyvern": "Tribute 2.", // Corrosive Wyvern
   "carapace_crusher": "Tribute 2.", // Carapace Crusher
   "marsh_hydra": "Tribute 2.", // Marsh Hydra
-  "gateway_guardians": "Fusion: 2 Knights.", // Gateway Guardians
-  "drakerider_paladin": "Fusion: 2 Knights.", // Drakerider Paladin
-  "animus_twin": "Fusion: 2 Mages.", // Animus Twin
+  "gateway_guardians": "Fusion 2: Knights.", // Gateway Guardians
+  "drakerider_paladin": "Fusion 2: Knights.", // Drakerider Paladin
+  "animus_twin": "Fusion 2: Mages.", // Animus Twin
   "starburst_wizard": "Promote a Mage.", // Starburst Wizard
-  "dawnglow_archer": "Fusion: 2 Fighters.", // Dawnglow Archer
-  "breaker_swordsman": "Fusion: 2 Fighters.", // Breaker Swordsman
-  "blade_singer": "Fusion: 2 Mages and/or Fighters.", // Blade Singer
-  "gemstone_paladin": "Fusion: 2 Mages and/or Knights.", // Gemstone Paladin
-  "hexbinder": "Fusion: 2 Mages and/or Assassins.", // Hexbinder
-  "lobber_gang": "Fusion: 2 Fighters and/or Plunderers.", // Lobber Gang
-  "blind_seer": "Fusion: 2 Fighters and/or Sages.", // Blind Seer
-  "shadowguard": "Fusion: 2 Knights and/or Assassins.", // Shadowguard
-  "dreadnought_privateer": "Fusion: 2 Knights and/or Plunderers.", // Dreadnought Privateer
-  "magnetic_marauder": "Fusion: 1 Mage + 1 Plunderer.", // Magnetic Marauder
-  "harsh_inquisitor": "Fusion: 1 Mage + 1 Assassin.", // Harsh Inquisitor
-  "heavy_cannoneer": "Fusion: 1 Knight + 1 Plunderer.", // Heavy Cannoneer
-  "prismatic_pikemen": "Fusion: 1 Fighter + 1 Mage.", // Prismatic Pikemen
-  "codex_defender": "Fusion: 1 Knight + 1 Sage.", // Codex Defender
-  "sparring_partners": "Fusion: 1 Fighter + 1 Knight.", // Sparring Partners
-  "elite_sniper": "Fusion: 1 Assassin + 1 Fighter.", // Elite Sniper
-  "keeper_of_the_gate": "Fusion: 1 Knight + 1 Sage.", // Keeper of the Gate
+  "dawnglow_archer": "Fusion 2: Fighters.", // Dawnglow Archer
+  "breaker_swordsman": "Fusion 2: Fighters.", // Breaker Swordsman
+  "blade_singer": "Fusion 2: Mages and/or Fighters.", // Blade Singer
+  "gemstone_paladin": "Fusion 2: Mages and/or Knights.", // Gemstone Paladin
+  "hexbinder": "Fusion 2: Mages and/or Assassins.", // Hexbinder
+  "lobber_gang": "Fusion 2: Fighters and/or Plunderers.", // Lobber Gang
+  "blind_seer": "Fusion 2: Fighters and/or Sages.", // Blind Seer
+  "shadowguard": "Fusion 2: Knights and/or Assassins.", // Shadowguard
+  "dreadnought_privateer": "Fusion 2: Knights and/or Plunderers.", // Dreadnought Privateer
+  "magnetic_marauder": "Fusion 2: Mage + Plunderer.", // Magnetic Marauder
+  "harsh_inquisitor": "Fusion 2: Mage + Assassin.", // Harsh Inquisitor
+  "heavy_cannoneer": "Fusion 2: Knight + Plunderer.", // Heavy Cannoneer
+  "prismatic_pikemen": "Fusion 2: Fighter + Mage.", // Prismatic Pikemen
+  "codex_defender": "Fusion 2: Knight + Sage.", // Codex Defender
+  "sparring_partners": "Fusion 2: Fighter + Knight.", // Sparring Partners
+  "elite_sniper": "Fusion 2: Assassin + Fighter.", // Elite Sniper
+  "keeper_of_the_gate": "Fusion 2: Knight + Sage.", // Keeper of the Gate
   "simian_sovereign": "Tribute 3.", // Simian Sovereign
-  "cannon_squadron": "Fusion: 3 Knights and/or Plunderers.", // Cannon Squadron
-  "anima_magi": "Fusion: 3 Mages and/or Sages.", // Anima Magi
-  "renegade_trio": "Fusion: 3 Fighters and/or Assassins.", // Renegade Trio
-  "faceless_king": "Fusion: 3 Basic Units.", // Faceless King
-  "the_cyclotron": "Fusion: 3 Cooks, Engineers, Campers, and/or Correspondents.", // The Cyclotron
+  "cannon_squadron": "Fusion 3: Knights and/or Plunderers.", // Cannon Squadron
+  "anima_magi": "Fusion 3: Mages and/or Sages.", // Anima Magi
+  "renegade_trio": "Fusion 3: Fighters and/or Assassins.", // Renegade Trio
+  "faceless_king": "Fusion 3.", // Faceless King
+  "the_cyclotron": "Fusion 3: Cooks, Engineers, Campers, and/or Correspondents.", // The Cyclotron
 
   // ---- Wrath of the Elements ----
   "frozen_knight": "Basic Unit.", // Frozen Knight
@@ -120,12 +120,12 @@ export const TYPE_LINES: Record<string, string> = {
   "voracious_firemaw": "Tribute 2: At least 1 Flaming.", // Voracious Firemaw
   "bonechiller_greatwurm": "Tribute 2: At least 1 Frozen.", // Bonechiller Greatwurm
   "lumbering_treeback": "Tribute 2: At least 1 Plant.", // Lumbering Treeback
-  "canyonguard_iceberg": "Fusion: 2 Frozen.", // Canyonguard Iceberg
-  "volcanic_tyrant": "Fusion: 2 Flaming.", // Volcanic Tyrant
-  "elder_pine_treant": "Fusion: 2 Plant.", // Elder Pine Treant
-  "direfrost_spectre": "Fusion: 1 Frozen + 1 Assassin.", // Direfrost Spectre
-  "firebrand_raider": "Fusion: 1 Flaming + 1 Plunderer.", // Firebrand Raider
-  "spore_mystic": "Fusion: 1 Plant + 1 Sage.", // Spore Mystic
+  "canyonguard_iceberg": "Fusion 2: Frozens.", // Canyonguard Iceberg
+  "volcanic_tyrant": "Fusion 2: Flamings.", // Volcanic Tyrant
+  "elder_pine_treant": "Fusion 2: Plants.", // Elder Pine Treant
+  "direfrost_spectre": "Fusion 2: Frozen + Assassin.", // Direfrost Spectre
+  "firebrand_raider": "Fusion 2: Flaming + Plunderer.", // Firebrand Raider
+  "spore_mystic": "Fusion 2: Plant + Sage.", // Spore Mystic
 
   // ---- Fury of the Skies ----
   "nimbus_mage": "Basic Unit.", // Nimbus Mage
@@ -161,21 +161,21 @@ export const TYPE_LINES: Record<string, string> = {
   "full_moon_strider": "Promote a Lunar.", // Full-Moon Strider
   "brightwing_phoenix": "Promote a Solar.", // Brightwing Phoenix
   "shimmering_bulwark": "Promote a Solar.", // Shimmering Bulwark
-  "master_of_weather": "Fusion: 1 Lightning + 1 Solar.", // Master of Weather
-  "gelatinous_blimp": "Fusion: 1 Nimbus + 1 Ooze.", // Gelatinous Blimp
-  "rimewind_direwyrm": "Fusion: 1 Drakeling + 1 Frozen.", // Rimewind Direwyrm
-  "biogenic_mass": "Fusion: 1 Ooze + 1 Plant.", // Biogenic Mass
-  "zigzag_cavalry": "Fusion: 1 Lancer + 1 Lightning.", // Zigzag Cavalry
-  "arbiter_of_transience": "Fusion: 1 Solar + 1 Lunar.", // Arbiter of Transience
-  "rampant_weretiger": "Fusion: 1 Lunar + 1 Wildcat.", // Rampant Weretiger
-  "tempest_incarnate": "Fusion: 2 Lightning.", // Tempest Incarnate
-  "blustering_gale_spirit": "Fusion: 2 Nimbus.", // Blustering Gale Spirit
-  "pride_leader_lioness": "Fusion: 2 Wildcat.", // Pride Leader Lioness
-  "primal_elder_drake": "Fusion: 2 Drakeling.", // Primal Elder Drake
-  "sunborn_hierarch": "Fusion: 2 Solar.", // Sunborn Hierarch
-  "nightruler_cobra": "Fusion: 2 Lunar.", // Nightruler Cobra
-  "double_dragoon": "Fusion: 2 Lancer.", // Double Dragoon
-  "phalanx_greatooze": "Fusion: 2 Ooze.", // Phalanx Greatooze
+  "master_of_weather": "Fusion 2: Lightning + Solar.", // Master of Weather
+  "gelatinous_blimp": "Fusion 2: Nimbus + Ooze.", // Gelatinous Blimp
+  "rimewind_direwyrm": "Fusion 2: Drakeling + Frozen.", // Rimewind Direwyrm
+  "biogenic_mass": "Fusion 2: Ooze + Plant.", // Biogenic Mass
+  "zigzag_cavalry": "Fusion 2: Lancer + Lightning.", // Zigzag Cavalry
+  "arbiter_of_transience": "Fusion 2: Solar + Lunar.", // Arbiter of Transience
+  "rampant_weretiger": "Fusion 2: Lunar + Wildcat.", // Rampant Weretiger
+  "tempest_incarnate": "Fusion 2: Lightnings.", // Tempest Incarnate
+  "blustering_gale_spirit": "Fusion 2: Nimbuses.", // Blustering Gale Spirit
+  "pride_leader_lioness": "Fusion 2: Wildcats.", // Pride Leader Lioness
+  "primal_elder_drake": "Fusion 2: Drakelings.", // Primal Elder Drake
+  "sunborn_hierarch": "Fusion 2: Solars.", // Sunborn Hierarch
+  "nightruler_cobra": "Fusion 2: Lunars.", // Nightruler Cobra
+  "double_dragoon": "Fusion 2: Lancers.", // Double Dragoon
+  "phalanx_greatooze": "Fusion 2: Oozes.", // Phalanx Greatooze
   "radiant_shine_avatar": "Tribute 3: At least 1 Solar + 1 Knight.", // Radiant Shine Avatar
   "serene_glow_avatar": "Tribute 3: At least 1 Lunar + 1 Assassin.", // Serene Glow Avatar
 
@@ -204,14 +204,14 @@ export const TYPE_LINES: Record<string, string> = {
   "cackling_puppeteer": "Promote a Ghost.", // Cackling Puppeteer
   "assault_lander": "Promote an Alien.", // Assault Lander
   "soundwave_shock_trooper": "Promote an Alien.", // Soundwave Shock Trooper
-  "ossified_direwyrm": "Fusion: 1 Skeleton + 1 Drakeling.", // Ossified Direwyrm
-  "deadly_brain_symbiote": "Fusion: 1 Alien + 1 Ooze.", // Deadly Brain Symbiote
-  "terrifying_executioner": "Fusion: 1 Assassin + 1 Ghost.", // Terrifying Executioner
-  "skull_union_monarchy": "Fusion: 2 Skeletons + 1 Basic Unit.", // Skull-Union Monarchy
-  "tally_ho_laser_squad": "Fusion: 2 Aliens + 1 Basic Unit.", // Tally-Ho Laser Squad
-  "revenant_trio": "Fusion: 2 Ghosts + 1 Basic Unit.", // Revenant Trio
+  "ossified_direwyrm": "Fusion 2: Skeleton + Drakeling.", // Ossified Direwyrm
+  "deadly_brain_symbiote": "Fusion 2: Alien + Ooze.", // Deadly Brain Symbiote
+  "terrifying_executioner": "Fusion 2: Assassin + Ghost.", // Terrifying Executioner
+  "skull_union_monarchy": "Fusion 3: 2 Skeletons + 1 Basic Unit.", // Skull-Union Monarchy
+  "tally_ho_laser_squad": "Fusion 3: 2 Aliens + 1 Basic Unit.", // Tally-Ho Laser Squad
+  "revenant_trio": "Fusion 3: 2 Ghosts + 1 Basic Unit.", // Revenant Trio
 
-  // ---- Rival Kingdoms ----
+  // ---- Hidden Avatars ----
   "western_wind_avatar": "Tribute 3: At least 1 Lancer + 1 Nimbus.", // Western Wind Avatar
   "crimson_dusk_avatar": "Tribute 3: At least 1 Fighter + 1 Flaming.", // Crimson Dusk Avatar
   "endothermic_geo_vent_avatar": "Tribute 3: At least 1 Alien + 1 Frozen.", // Endothermic Geo-Vent Avatar

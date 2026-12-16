@@ -221,7 +221,7 @@ export function checkFusionMaterials(
       requiredMaterials,
       materialHexes: [],
       validCombinations: [],
-      reason: `Requires ${requiredCount} friendly Basic units on your side of the board (${playerSideDesc}) matching (${requiredMaterials.join(', ')}).`
+      reason: `Requires ${requiredCount} friendly Basic units on your side of the board (${playerSideDesc}) for ${formatFusionRequirements(fusionCard)}.`
     };
   }
 
@@ -335,7 +335,7 @@ export function checkFusionMaterials(
     } else if (adjacencyFailed) {
       failReason = `Material basic units must be on your side of the board and all beside at least one other (adjacent).`;
     } else {
-      failReason = `Requires ${requiredCount} friendly Basic units on your side of the board matching (${requiredMaterials.join(', ')}).`;
+      failReason = `Requires ${requiredCount} friendly Basic units on your side of the board for ${formatFusionRequirements(fusionCard)}.`;
     }
   }
 
@@ -348,18 +348,6 @@ export function checkFusionMaterials(
   };
 }
 
-/**
- * Formats fusion unit card requirements, clearly specifying which types of units are needed
- * and differentiating between separate slots (1 type + 1 other type) and flexible options (and/or).
- *
- * Examples:
- * - Gateway Guardians: "2 Knight"
- * - Blade Singer: "2 Mage and/or Fighter"
- * - Magnetic Marauder: "1 Mage + 1 Plunderer"
- * - Cannon Squadron: "3 Knight and/or Plunderer"
- * - The Cyclotron: "3 Cook, Engineer, Camper, and/or Correspondent"
- * - Faceless King: "3 Any Basic Unit"
- */
 /**
  * A tribute's full requirement, e.g. "Tribute 2, at least 1 Flaming": the count of basic units sacrificed, plus
  * one "at least" per class slot (identical slots are counted together, e.g. "at least 2 Plant").
@@ -376,50 +364,44 @@ export function formatTributeRequirements(card?: CardItem | null): string {
   return [`Tribute ${count}`, ...extras].join(', ');
 }
 
+/**
+ * A fusion's full requirement, worded as the card template does: "Fusion [number]: [requirements]". The number is how many
+ * units are fused; requirements each met by a different unit are joined by " + " (with a number in front only when one of
+ * them needs more than one unit), and a set any combination of which counts is joined by "and/or".
+ *
+ * Examples:
+ * - Gateway Guardians: "Fusion 2: Knights"
+ * - Blade Singer: "Fusion 2: Mages and/or Fighters"
+ * - Magnetic Marauder: "Fusion 2: Mage + Plunderer"
+ * - Skull-Union Monarchy: "Fusion 3: 2 Skeletons + 1 Basic Unit"
+ * - The Cyclotron: "Fusion 3: Cooks, Engineers, Campers, and/or Correspondents"
+ * - Faceless King (any basic units): "Fusion 3"
+ */
 export function formatFusionRequirements(card?: CardItem | null): string {
   if (!card || card.reinforce?.mode !== 'fusion') return '';
-  const rawReq = card.reinforce.requirement || [];
-  const count = card.reinforce.count || 2;
+  const slots = card.reinforce.requirement || [];
+  const count = card.reinforce.count || (slots.length > 1 ? slots.length : 2);
+  const plural = (word: string) => (/(s|x|ch|sh)$/i.test(word) ? `${word}es` : `${word}s`);
+  // A slot's options, e.g. "Mage", "Mages and/or Fighters", "Cooks, Engineers, and/or Campers"
+  const label = (options: string[], many: boolean): string => {
+    const names = options.map((o) => (o === '*' ? 'Basic Unit' : o)).map((o) => (many ? plural(o) : o));
+    if (names.length < 3) return names.join(' and/or ');
+    return `${names.slice(0, -1).join(', ')}, and/or ${names[names.length - 1]}`;
+  };
 
-  // Case 1: Multiple slots in requirement array (e.g. [["Mage"], ["Plunderer"]])
-  // Each slot is a distinct requirement, joined by " + "
-  if (Array.isArray(rawReq) && rawReq.length > 1) {
-    const parts = rawReq.map((slot) => {
-      if (Array.isArray(slot)) {
-        if (slot.length === 1) {
-          const name = slot[0] === '*' ? 'Any Unit' : slot[0];
-          return `1 ${name}`;
-        } else {
-          const names = slot.map((s) => (s === '*' ? 'Any Unit' : s)).join(' or ');
-          return `1 (${names})`;
-        }
-      } else {
-        const name = slot === '*' ? 'Any Unit' : String(slot);
-        return `1 ${name}`;
-      }
-    });
-    return parts.join(' + ');
-  }
-
-  // Case 2: Single slot in requirement array with count (e.g. [["Mage", "Fighter"]], count: 2)
-  if (Array.isArray(rawReq) && rawReq.length === 1) {
-    const slot = rawReq[0];
-    if (Array.isArray(slot)) {
-      if (slot.length === 1) {
-        const name = slot[0] === '*' ? 'Any Basic Unit' : slot[0];
-        return `${count} ${name}`;
-      } else if (slot.length === 2) {
-        return `${count} ${slot[0]} and/or ${slot[1]}`;
-      } else {
-        const last = slot[slot.length - 1];
-        const rest = slot.slice(0, -1).join(', ');
-        return `${count} ${rest}, and/or ${last}`;
-      }
-    } else {
-      const name = slot === '*' ? 'Any Basic Unit' : String(slot);
-      return `${count} ${name}`;
-    }
-  }
-
-  return `${count} Materials`;
+  // No requirement, or any basic unit: the number says it all
+  if (slots.length === 0 || (slots.length === 1 && slots[0].includes('*'))) return `Fusion ${count}`;
+  // One set every unit must fit
+  if (slots.length === 1) return `Fusion ${count}: ${label(slots[0], true)}`;
+  // A different unit for each (identical ones are counted together)
+  const groups = new Map<string, { options: string[]; n: number }>();
+  slots.forEach((options) => {
+    const key = options.join('|');
+    const group = groups.get(key);
+    if (group) group.n += 1;
+    else groups.set(key, { options, n: 1 });
+  });
+  const numbered = [...groups.values()].some((group) => group.n > 1);
+  const parts = [...groups.values()].map(({ options, n }) => `${numbered ? `${n} ` : ''}${label(options, n > 1)}`);
+  return `Fusion ${count}: ${parts.join(' + ')}`;
 }

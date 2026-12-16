@@ -8,8 +8,8 @@
  * 0.3.1: two small set releases after 0.1.0 (Wrath of the Elements, Fury of the Skies), then a balance pass.
  * 0.6.2: six sets (Realms of Man, Wrath of the Elements, Fury of the Skies, Soul Festival 2026, Hidden Avatars, Flutter of
  *   Fairies), plus fixes since.
- * 0.7.0: Bridging the Gap (28 basic units, three of them reworked older cards), Hidden Avatars renamed Rival Kingdoms,
- *   the card changes and rules updates from the November 2026 notes.
+ * 0.7.0: Bridging the Gap (28 basic units, three of them reworked older cards), the card changes and rules updates
+ *   from the November 2026 notes.
  * 0.7.1: art fixes for Bridging the Gap.
  * 0.7.2: Endless singleplayer mode (Campaign coming 2027) and a Lead the Charge fix.
  * 0.7.3: quicker loading (card faces saved properly again, drawn at a resolution that suits the screen), a new loading

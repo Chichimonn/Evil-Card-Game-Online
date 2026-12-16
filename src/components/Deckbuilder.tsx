@@ -869,8 +869,8 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                         <span>·</span>
                         <span className="text-sky-400">{entry.card.ap} AP</span>
                         <span>·</span>
-                        <span className="capitalize truncate" title={entry.card.reinforce?.mode === 'fusion' ? `Fusion: ${formatFusionRequirements(entry.card)}` : entry.card.reinforce?.mode === 'tribute' ? formatTributeRequirements(entry.card) : undefined}>
-                          {entry.card.basic ? 'Basic' : entry.card.reinforce?.mode === 'fusion' ? `Fusion (${formatFusionRequirements(entry.card)})` : entry.card.reinforce?.mode || 'Unit'}
+                        <span className={`truncate ${entry.card.reinforce?.mode === 'fusion' ? '' : 'capitalize'}`} title={entry.card.reinforce?.mode === 'fusion' ? formatFusionRequirements(entry.card) : entry.card.reinforce?.mode === 'tribute' ? formatTributeRequirements(entry.card) : undefined}>
+                          {entry.card.basic ? 'Basic' : entry.card.reinforce?.mode === 'fusion' ? formatFusionRequirements(entry.card) : entry.card.reinforce?.mode || 'Unit'}
                         </span>
                       </div>
                     </div>

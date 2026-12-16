@@ -3290,7 +3290,7 @@ export const initialCardsData: CardsDataSchema = {
           "tags": [
             "melee"
           ],
-          "text": "Deals 10 damage.",
+          "text": "Deals 10 damage to all surrounding units.",
           "effects": [
             {
               "type": "damage",
@@ -8371,8 +8371,8 @@ export const initialCardsData: CardsDataSchema = {
       "art": "art/voracious_firemaw.png",
       "passives": [
         {
-          "id": "blazing_aura",
-          "name": "Blazing Aura",
+          "id": "searing_scales",
+          "name": "Searing Scales",
           "trigger": "static",
           "text": "This unit takes 2 damage less from ranged attacks on the first hit, to a minimum of 1 damage.",
           "effects": [
@@ -9097,7 +9097,7 @@ export const initialCardsData: CardsDataSchema = {
           "id": "gale_wings",
           "name": "Gale Wings",
           "trigger": "static",
-          "text": "This unit takes 2 damage less from ranged attacks on the first hit, to a minimum of 1 damage.",
+          "text": "Takes 2 damage less from ranged attacks on the first hit, to a minimum of 1 damage.",
           "effects": [
             {
               "type": "reduceDamage",
@@ -12656,10 +12656,7 @@ export const initialCardsData: CardsDataSchema = {
           "id": "roar_of_the_pride",
           "name": "Roar of the Pride",
           "cost": 1,
-          "text": "Choose a friendly basic unit. It may immediately use a 1AP melee attack for free. Use only once per turn.",
-          "limits": {
-            "oncePerTurn": true
-          },
+          "text": "Choose a friendly basic unit. It may immediately use a 1AP melee attack for free.",
           "effects": [
             {
               "type": "grantAction",
@@ -14175,6 +14172,22 @@ export const initialCardsData: CardsDataSchema = {
       ],
       "abilities": [
         {
+          "id": "clawing_scratches",
+          "name": "Clawing Scratches",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 3 damage. Hits twice.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 3,
+              "hits": 2
+            }
+          ]
+        },
+        {
           "id": "eardrum_burst",
           "name": "Eardrum Burst",
           "cost": 1,
@@ -14203,22 +14216,6 @@ export const initialCardsData: CardsDataSchema = {
             {
               "type": "lockSelfAbility",
               "duration": "yourNextTurn"
-            }
-          ]
-        },
-        {
-          "id": "clawing_scratches",
-          "name": "Clawing Scratches",
-          "cost": 1,
-          "tags": [
-            "melee"
-          ],
-          "text": "Deals 3 damage. Hits twice.",
-          "effects": [
-            {
-              "type": "damage",
-              "amount": 3,
-              "hits": 2
             }
           ]
         }
@@ -15994,7 +15991,7 @@ export const initialCardsData: CardsDataSchema = {
     },
     {
       "id": "western_wind_avatar",
-      "set": "Rival Kingdoms",
+      "set": "Hidden Avatars",
       "name": "Western Wind Avatar",
       "type": "unit",
       "basic": false,
@@ -16116,7 +16113,7 @@ export const initialCardsData: CardsDataSchema = {
     },
     {
       "id": "crimson_dusk_avatar",
-      "set": "Rival Kingdoms",
+      "set": "Hidden Avatars",
       "name": "Crimson Dusk Avatar",
       "type": "unit",
       "basic": false,
@@ -16233,7 +16230,7 @@ export const initialCardsData: CardsDataSchema = {
     },
     {
       "id": "endothermic_geo_vent_avatar",
-      "set": "Rival Kingdoms",
+      "set": "Hidden Avatars",
       "name": "Endothermic Geo-Vent Avatar",
       "type": "unit",
       "basic": false,
@@ -16354,7 +16351,7 @@ export const initialCardsData: CardsDataSchema = {
     },
     {
       "id": "cruel_maelstrom_avatar",
-      "set": "Rival Kingdoms",
+      "set": "Hidden Avatars",
       "name": "Cruel Maelstrom Avatar",
       "type": "unit",
       "basic": false,
@@ -18598,9 +18595,6 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Chart the Field",
           "tagNote": "Tile Target",
           "cost": 2,
-          "tags": [
-            "assist"
-          ],
           "text": "Look at the top X cards of your deck, where X is the number of enemy units on or surrounding the target tile. Put one into your hand and the rest on the bottom of your deck.",
           "effects": [
             {
@@ -21557,7 +21551,6 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "protective_binding",
           "name": "Protective Binding",
-          "tags": ["assist"],
           "cost": 2,
           "target": "self",
           "text": "This unit and all friendly units surrounding it armour up to 5.",

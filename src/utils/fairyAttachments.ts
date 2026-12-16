@@ -109,7 +109,7 @@ const shareAny = (a: Set<string>, b: Set<string>) => [...a].some((x) => b.has(x)
 /**
  * The types a promoted card could have (rules: Type, "the requirement word a promoted card was chosen to satisfy when
  * its unit was fused"): the words of the unit's own fusion requirement that this card matches. A unit whose
- * requirement names no words (e.g. "Fusion: 3 Basic Units") falls back to the card's classes (the class words of its name).
+ * requirement names no words (e.g. "Fusion 3") falls back to the card's classes (the class words of its name).
  */
 const promotedCardTypes = (unit: BattlefieldUnit, card: CardItem): Set<string> => {
   const words = getRequirementsList(unit.card).filter((w) => w !== '*');

@@ -12,7 +12,7 @@ import { CLASSES, getCardClasses } from './unitClasses';
  * Every card is two colours side by side (see getCardSplit), fading from one to the other across a gentle, even wavy
  * line down the card: a card of several classes (e.g. Flaming Mage) its first two classes' colours, a card of one class
  * (or none) its colour and a shade of it. A card with no class in its name takes the classes its reinforce requirement names (Promote a Knight,
- * Fusion: 2 Mages and/or Fighters, Tribute 2: At least 1 Flaming); a card with none of those has a plain grey border.
+ * Fusion 2: Mages and/or Fighters, Tribute 2: At least 1 Flaming); a card with none of those has a plain grey border.
  */
 
 // Classes added after the rainbow was set, that only ever have a colour of their own (below): left out of the rainbow so

@@ -492,8 +492,8 @@ export const CardView: React.FC<CardViewProps> = ({
       {card.basic && <span>Basic Unit</span>}
       {card.reinforce?.mode === 'promote' && <span>{withNumerals(`Promote [${card.reinforce.requirement?.[0]?.[0] || 'Unit'}]`)}</span>}
       {card.reinforce?.mode === 'fusion' && (
-        <span title={`Fusion: ${formatFusionRequirements(card)}`}>
-          {withNumerals(`Fusion: ${formatFusionRequirements(card)}`)}
+        <span title={formatFusionRequirements(card)}>
+          {withNumerals(formatFusionRequirements(card))}
         </span>
       )}
       {card.reinforce?.mode === 'tribute' && <span>{withNumerals(formatTributeRequirements(card))}</span>}

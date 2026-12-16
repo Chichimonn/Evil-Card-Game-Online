@@ -4280,7 +4280,7 @@ export default function App() {
     if (mode === 'promote') return `${card.name} has no friendly unit it can promote right now.`;
     if (mode === 'fusion') {
       const f = checkFusionMaterials(card, unitsOnBoard, player);
-      return f.reason || `Cannot fuse ${card.name}: You must control (${f.requiredMaterials.join(' + ')}) in play on your side.`;
+      return f.reason || `Cannot fuse ${card.name}: it needs its materials (${formatFusionRequirements(card)}) in play on your side.`;
     }
     if (mode === 'tribute') {
       return `Cannot reinforce ${card.name}: it needs ${card.reinforce?.count || 2} friendly Basic units on your side of the board (${isP1 ? 'Rows 1-3' : 'Rows 4-6'}) to sacrifice, and an empty tile on your back row.`;
@@ -4750,7 +4750,7 @@ export default function App() {
     if (cardToPlace.reinforce?.mode === 'fusion') {
       const fCheck = checkFusionMaterials(cardToPlace, unitsOnBoard, activePlayer);
       if (!fCheck.canFuse) {
-        showNotification(fCheck.reason || `Cannot fuse ${cardToPlace.name}: You must control (${fCheck.requiredMaterials.join(' + ')}) in play on your side.`);
+        showNotification(fCheck.reason || `Cannot fuse ${cardToPlace.name}: it needs its materials (${formatFusionRequirements(cardToPlace)}) in play on your side.`);
         return;
       }
 
@@ -4759,7 +4759,7 @@ export default function App() {
           showNotification(`Cannot use ${unitsOnBoard[hexId]?.card.name} as fusion material: Frozen by Ice Lance (cannot be promoted or fused during this turn).`);
           return;
         }
-        showNotification(`Click one of your valid fusion material units (${fCheck.requiredMaterials.join(', ')}) to summon ${cardToPlace.name}.`);
+        showNotification(`Click one of your valid fusion material units (${formatFusionRequirements(cardToPlace)}) to summon ${cardToPlace.name}.`);
         return;
       }
 
@@ -20402,7 +20402,7 @@ export default function App() {
               >
                 <a
                   role="menuitem"
-                  href="/assets/rules/rules.pdf?v=2026-12-07b"
+                  href="/assets/rules/rules.pdf?v=2026-12-16"
                   target="_blank"
                   rel="noopener"
                   onClick={() => setIsGameMenuOpen(false)}
@@ -21624,11 +21624,11 @@ export default function App() {
                           const requiredFusionCount = card.reinforce?.count || (Array.isArray(card.reinforce?.requirement) ? card.reinforce.requirement.length : 2);
                           if (!fCheck.canFuse) {
                             showNotification(
-                              fCheck.reason || `Cannot fuse ${card.name}: You must control (${fCheck.requiredMaterials.join(' + ')}) in play on your side.`
+                              fCheck.reason || `Cannot fuse ${card.name}: it needs its materials (${formatFusionRequirements(card)}) in play on your side.`
                             );
                           } else {
                             showNotification(
-                              `Click each of the ${requiredFusionCount} units to fuse into ${card.name} (${fCheck.requiredMaterials.join(' + ')}): it goes on the tile of the one you click last.`
+                              `Click each of the ${requiredFusionCount} units to fuse into ${card.name} (${formatFusionRequirements(card)}): it goes on the tile of the one you click last.`
                             );
                           }
                         }
