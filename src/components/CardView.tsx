@@ -6,6 +6,7 @@ import { formatFusionRequirements, formatTributeRequirements } from '../utils/re
 import { isStraightLineAbility } from '../utils/hexGridMath';
 import { dealsDamageAsPartOfOwnMovement } from '../utils/movementMelee';
 import { useProcessedArt } from '../utils/artHalo';
+import { getCardArtPaths } from '../utils/cardArt';
 import { TYPE_LINES } from '../data/typeLines';
 import { getCardFill, CARD_SURFACE_FILL, type CardFillEdges } from '../utils/classColours';
 
@@ -128,20 +129,21 @@ const withNumerals = (value: string | number): React.ReactNode =>
  * made from a .png dropped in by "npm run card-backgrounds"). Used for the battlefield background in matches.
  */
 export const getSetBackgroundPath = (card: CardItem): string | null =>
-  card.set ? `/assets/art/${card.set.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')}.webp` : null;
+  // (story mode's own cards have no set: they take the default battlefield background)
+  card.storyOnly && !card.set
+    ? '/assets/art/background.png'
+    : card.set ? `/assets/art/${card.set.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')}.webp` : null;
 
 /**
  * The same picture as drawn behind a card's art: a small copy (about 480p) in art/card-backgrounds, made by
  * "npm run card-backgrounds". Every card face embeds it, so the full-size file made loading slow.
  */
 export const getCardBackgroundPath = (card: CardItem): string | null =>
-  card.set ? `/assets/art/card-backgrounds/${card.set.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')}.webp` : null;
+  card.storyOnly && !card.set
+    ? '/assets/art/card-backgrounds/background.webp'
+    : card.set ? `/assets/art/card-backgrounds/${card.set.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')}.webp` : null;
 
-/** The art files a card face tries, in order: the art named after the card's id, else the one its data names. */
-export const getCardArtPaths = (card: CardItem): string[] => [
-  `/assets/art/${card.id}.png`,
-  `/assets/${card.art || `art/${card.id}.png`}`
-];
+export { getCardArtPaths };
 
 /**
  * Lines up the boxes drawn inside root (passives' and abilities', marked data-box): each box's colour and ring start at

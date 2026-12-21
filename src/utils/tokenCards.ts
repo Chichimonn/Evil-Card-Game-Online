@@ -12,10 +12,11 @@ const createsToken = (effects: unknown, tokenId: string): boolean => {
 /**
  * The tokens as cards for the gallery (and its pre-rendered images), listed after the real cards. Each shows in the set
  * of the first card in the card list that creates it (its art background), or none if no card does. They are only for
- * viewing: decks are built from the real cards, and tokens in play keep their own data.
+ * viewing: decks are built from the real cards, and tokens in play keep their own data. Story mode's tokens are left out
+ * unless asked for.
  */
-export function getTokenGalleryCards(data: { cards: CardItem[]; tokens?: CardItem[] }): CardItem[] {
-  return (data.tokens || []).map((token) => {
+export function getTokenGalleryCards(data: { cards: CardItem[]; tokens?: CardItem[] }, withStoryOnly = false): CardItem[] {
+  return (data.tokens || []).filter((token) => withStoryOnly || !token.storyOnly).map((token) => {
     const creator = data.cards.find((c) =>
       [...(c.abilities || []), ...(c.passives || [])].some((item) => createsToken(item.effects, token.id))
     );

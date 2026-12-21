@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+﻿import React, { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { initialCardsData } from './data/cardsData';
 import { CardItem, CardAbility, CardPassive } from './types/card';
@@ -13,6 +13,9 @@ import { Deckbuilder } from './components/Deckbuilder';
 import { HexGridArena, BOARD_ASPECT, BOARD_MAX_WIDTH_REM } from './components/HexGridArena';
 import { DeckSelectModal, SelectableDeck, buildSelectableDecks } from './components/DeckSelectModal';
 import { PlayModeModal } from './components/PlayModeModal';
+import type { StoryLevel } from './data/story';
+import { StoryDeckEntry, completeLevel, loadCampaign } from './data/storyDeck';
+import { StoryMode } from './components/StoryMode';
 import {
   ENDLESS_CPU,
   ENDLESS_PLAYER,
@@ -25,7 +28,16 @@ import {
   freeHomeRowHexes,
   pullBackToOwnHalf
 } from './game/endless';
-import { isCpuUsableAbility, chooseCpuAction, chooseCpuTarget, chooseCpuUnit, distanceToNearestEnemy, isTokenLimitReached } from './game/cpuPlayer';
+import {
+  isCpuUsableAbility,
+  chooseCpuAction,
+  chooseCpuTarget,
+  chooseCpuUnit,
+  distanceToNearestEnemy,
+  isTokenLimitReached,
+  planCpuCharge,
+  planCpuStepToCharge
+} from './game/cpuPlayer';
 import { GraveyardZone } from './components/GraveyardZone';
 import { CoinFlipModal } from './components/CoinFlipModal';
 import { PlayerTurnPanel } from './components/PlayerTurnPanel';
@@ -43,6 +55,7 @@ import { isModifyRangeAbility, getModifyRangeAmount, getUnitBonusRange } from '.
 import { FacelessKingPassiveChoiceModal } from './components/FacelessKingPassiveChoiceModal';
 import { generateEarthyHexColors } from './utils/earthyColors';
 import { playCardDrawSound } from './utils/audio';
+import { applyArmourGainLimits, limitArmourGain } from './utils/armourGainLimit';
 import { FLAVOUR_TEXT, SHOW_FLAVOUR_TEXT } from './data/flavourText';
 import {
   getSurroundingHexes,
@@ -351,7 +364,7 @@ import {
   getKillFreeMovePassive
 } from './utils/triggeredPassives';
 import { withEntryDirection, getLastMoveDirection } from './utils/moveDirection';
-import { evalAttackerCondition, markDamageCapUsed, attackBypassesAllArmour, evalDamageFormula, formulaDamageExceedsMax } from './utils/attackLogic';
+import { evalAttackerCondition, markDamageCapUsed, markFirstDamage, attackBypassesAllArmour, evalDamageFormula, formulaDamageExceedsMax } from './utils/attackLogic';
 import { getAttackerLootPassives, getArmourDamagedLootPassives, getProviderLoot } from './utils/attackLoots';
 import { getAuraAbilityBlock, getAbilitiesUsedThisTurn, getSelfLockOf } from './utils/turnLimits';
 import {
@@ -502,6 +515,8 @@ export default function App() {
   // Deck Selection & Play Match State
   // The Play button first asks how to play (Hot Seat / Online), then Hot Seat goes on to deck selection
   const [isPlayModeOpen, setIsPlayModeOpen] = useState(false);
+  // The campaign's map and conversations (see components/StoryMode)
+  const [isStoryOpen, setIsStoryOpen] = useState(false);
   const [isDeckSelectOpen, setIsDeckSelectOpen] = useState(false);
   const [activePlayDecks, setActivePlayDecks] = useState<{ player1: SelectableDeck; player2: SelectableDeck } | null>(null);
 
@@ -824,7 +839,11 @@ export default function App() {
   } | null>(null);
 
   // Units currently on the battlefield
-  const [unitsOnBoard, setUnitsOnBoard] = useState<Record<string, BattlefieldUnit>>({});
+  const [unitsOnBoard, setUnitsOnBoardAsIs] = useState<Record<string, BattlefieldUnit>>({});
+  // (every change to the board keeps units to their armour gain limits, e.g. Defeatist Mentality)
+  const setUnitsOnBoard = useCallback((update: React.SetStateAction<Record<string, BattlefieldUnit>>) => {
+    setUnitsOnBoardAsIs((prev) => applyArmourGainLimits(prev, typeof update === 'function' ? update(prev) : update));
+  }, []);
 
   // Scorched Tiles (e.g. from Volatile Hexes or Echoing Incantation)
   const [scorchedTiles, setScorchedTiles] = useState<Record<string, { expiresOnTurnEndFor: PlayerId; casterPlayer: PlayerId; skipTurnEnds?: number }>>({});
@@ -837,8 +856,11 @@ export default function App() {
       const from = path[i - 1];
       const to = path[i];
       if (from === to) continue;
-      if (isTileScorched(from, board, scorchedTiles)) total += reduceNonAttackDamage(unit, 4);
-      if (isTileScorched(to, board, scorchedTiles)) total += reduceNonAttackDamage(unit, 4);
+      [from, to].forEach((tile) => {
+        if (!isTileScorched(tile, board, scorchedTiles)) return;
+        total += reduceNonAttackDamage(unit, 4);
+        unit = markFirstDamage(unit);
+      });
     }
     return total;
   };
@@ -857,6 +879,11 @@ export default function App() {
   // The deck picker was opened for an Endless run
   const endlessDeckPickRef = useRef(false);
   const [isEndlessDeckSelect, setIsEndlessDeckSelect] = useState(false);
+  // A campaign level's match (see data/story) runs as an Endless one with a single wave, of the level's enemies: beating
+  // them wins it. (null: a real Endless run)
+  const storyBattlePickRef = useRef<StoryLevel | null>(null);
+  const [storyBattle, setStoryBattle] = useState<StoryLevel | null>(null);
+  const storyLevel = endlessMode ? storyBattle : null;
   // The wave in play (0 before the first one arrives)
   const [endlessWave, setEndlessWave] = useState(0);
   // The player's whole deck, shuffled back in every 10 waves
@@ -1283,7 +1310,8 @@ export default function App() {
     return list;
   }, [cardsData]);
   // The cards players can see and build with: all but those sitting out for now (e.g. a unit held back for a later set)
-  const playableCardList = useMemo(() => allCardList.filter((c) => !c.sittingOut), [allCardList]);
+  // and those only in story mode
+  const playableCardList = useMemo(() => allCardList.filter((c) => !c.sittingOut && !c.storyOnly), [allCardList]);
 
   // Active Hand depending on active player
   const activeHand = activePlayer === 'player1' ? player1Hand : player2Hand;
@@ -1355,9 +1383,13 @@ export default function App() {
     const endless = endlessDeckPickRef.current;
     endlessDeckPickRef.current = false;
     setEndlessMode(endless);
+    setStoryBattle(endless ? storyBattlePickRef.current : null);
+    storyBattlePickRef.current = null;
     setEndlessWave(0);
     endlessDeckRef.current = endless ? decks.player1.cardList : [];
     endlessRoundResetRef.current = new Set();
+    // (or a turn of the new match with the same number as the last one's would carry on from it)
+    cpuTurnRef.current = { key: '', steps: 0, moves: 0, stageSteps: 0, failed: new Set() };
     if (endless) {
       // (the computer never uses cards: no hand, no deck)
       setPlayer2Hand([]);
@@ -1545,6 +1577,38 @@ export default function App() {
   };
 
   // Check victory condition (Rule 8)
+  // A campaign match is over once either side has no units left that count
+  const endStoryBattle = (playerHasUnits: boolean, enemyHasUnits: boolean) => {
+    if (playerHasUnits && enemyHasUnits) return;
+    setWinner(playerHasUnits ? 'player1' : enemyHasUnits ? 'player2' : 'draw');
+    setVictoryReason(
+      playerHasUnits ? 'Every enemy has been defeated.' : enemyHasUnits ? 'Your last unit has fallen.' : 'Both sides have no units left.'
+    );
+    setIsVictoryOpen(true);
+  };
+  // Winning one finishes its level in the campaign, there and then
+  useEffect(() => {
+    if (winner === 'player1' && storyLevel) completeLevel(loadCampaign(), storyLevel, allCardList);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [winner]);
+  const startStoryBattle = (level: StoryLevel, deck: StoryDeckEntry[]) => {
+    const cardList = deck.flatMap((e) => {
+      const card = allCardList.find((c) => c.id === e.cardId);
+      return card ? Array.from({ length: e.count }, () => card) : [];
+    });
+    const chosen: SelectableDeck = { id: 'campaign', name: 'Campaign Deck', category: 'saved', cardCount: cardList.length, cardList, isValid: true };
+    endlessDeckPickRef.current = true;
+    storyBattlePickRef.current = level;
+    setIsStoryOpen(false);
+    // (the computer plays without a deck)
+    handleDecksSelected({ player1: chosen, player2: chosen });
+  };
+  const returnToStoryMap = () => {
+    setIsVictoryOpen(false);
+    setActiveTab('gallery');
+    setIsStoryOpen(true);
+  };
+
   const checkVictory = (currentUnits: Record<string, BattlefieldUnit>) => {
     // (a unit being carried, by a carriesUnitOnTile passive, is still its owner's)
     // (and so is a unit off the board for a while, e.g. Bounce Up High)
@@ -1571,6 +1635,11 @@ export default function App() {
       if (!gone) return;
       unitKilledRef.current = true;
       setUnitKilled(true);
+    }
+    if (storyLevel) {
+      // (the enemies come in as the game starts)
+      if (endlessWave > 0) endStoryBattle(p1Units.length > 0, p2Units.length > 0);
+      return;
     }
     if (endlessMode) {
       if (p1Units.length === 0) {
@@ -3901,6 +3970,10 @@ export default function App() {
   // The tiles an ability could be aimed at from sourceHex, given its range tiles (before the "can't be targeted" checks:
   // see filterTargetableHexes). Asked of the ability in use (rawValidAttackHexes) and of abilities not yet chosen (which
   // of the unit's options to pulse, see pulsingActionKeys), so both follow the same rules.
+  // The token an ability with target 'obstructingWall' is for: an Obstructing Wall unless it names another (targetToken,
+  // e.g. Shoddy Reinforcement's Wooden Wall)
+  const getTargetTokenId = (ability: CardAbility): string => String((ability as any).targetToken || 'obstructing_wall');
+  const getTokenName = (id: string): string => (cardsData.tokens || []).find((t) => t.id === id)?.name || id;
   const getAbilityTargetHexes = (
     activeAbility: CardAbility,
     sourceHex: string,
@@ -3985,12 +4058,12 @@ export default function App() {
       );
     }
 
-    // 3. Abilities targeting a specific unit type (e.g. Reinforce Structure targeting Obstructing Wall)
+    // 3. Abilities targeting one kind of token (e.g. Reinforce Structure: Obstructing Wall; see getTargetTokenId)
     if (activeAbility.target === 'obstructingWall') {
       return abilityRangeHexes.filter((hexId) => {
         const u = unitsOnBoard[hexId];
         // (an Obstructing Wall token only, not any wall: e.g. not an Illusory Wall)
-        return u && u.card.id === 'obstructing_wall';
+        return u && u.card.id === getTargetTokenId(activeAbility);
       });
     }
 
@@ -4028,6 +4101,8 @@ export default function App() {
     // If ability only targets self (e.g. self-damage like Profane Insight), valid target is self
     if (
       getAbilitySelfDamage(activeAbility) > 0 &&
+      // (not one that also damages its target, e.g. Glue Gun, Firecracker)
+      !activeAbility.effects?.some((e: any) => e.type === 'damage' && e.target !== 'self' && e.target !== 'caster') &&
       !activeAbility.tags?.includes('melee') &&
       !activeAbility.tags?.includes('ranged') &&
       !isAreaAttack(activeAbility)
@@ -9041,7 +9116,7 @@ export default function App() {
       } else if (isAbilityTargetingEmptyTile(activeAbility)) {
         showNotification(`You must click a highlighted empty tile in range of ${activeAbility.name}.`);
       } else if (activeAbility.target === 'obstructingWall') {
-        showNotification("You must click an adjacent Obstructing Wall token.");
+        showNotification(`You must click an adjacent ${getTokenName(getTargetTokenId(activeAbility))} token.`);
       } else if (activeAbility.requires === 'target.damagedBySelfThisTurn' && unitsOnBoard[hexId]) {
         showNotification(`${activeAbility.name} can only target a unit that ${activeTurnUnit?.card.name || 'this unit'} has dealt damage to this turn.`);
       } else {
@@ -9952,8 +10027,8 @@ export default function App() {
       // Subcase 3.2: Reinforce Structure (targets Obstructing Wall token)
       if (activeAbility.target === 'obstructingWall') {
         const wall = unitsOnBoard[hexId];
-        if (!wall || wall.card.id !== 'obstructing_wall') {
-          showNotification("Must target an Obstructing Wall token.");
+        if (!wall || wall.card.id !== getTargetTokenId(activeAbility)) {
+          showNotification(`${activeAbility.name} can only target the ${getTokenName(getTargetTokenId(activeAbility))} token.`);
           return;
         }
         const wallArmourEff: any = ((activeAbility.effects || []) as any[]).find((e: any) => e.type === 'armour');
@@ -10153,7 +10228,7 @@ export default function App() {
         );
         const enrageAmount: number =
           ((enragePassive?.effects || []) as any[]).find((e: any) => e.type === 'damageBonus' && e.if === 'self.hasDamage')?.amount ?? 0;
-        const enrageNote = enragePassive ? ` (${enragePassive.name}: +${enrageAmount} damage per hit on attacks!)` : '';
+        const enrageNote = enragePassive && enrageAmount > 0 ? ` (${enragePassive.name}: +${enrageAmount} damage per hit on attacks!)` : '';
         const defeatedNote = isDefeated ? ' (Defeated!)' : '';
 
         showNotification(
@@ -11982,7 +12057,8 @@ export default function App() {
             // Blaster): it takes effect once this turn is over
             const deniesSelf = activeAbility.effects?.some((e: any) => e.type === 'denyTurnSelection' && e.target === 'self');
             next[activeTurnUnitHex] = {
-              ...activeTurnUnit,
+              // (damage of its own ability is its first this turn even if it was reduced to 0, e.g. Dumb Luck)
+              ...(getAbilitySelfDamage(activeAbility) > 0 ? markFirstDamage(activeTurnUnit) : activeTurnUnit),
               ...(deniesSelf && !activeTurnUnit.statuses?.includes(SELF_TURN_DENIED_PENDING)
                 ? { statuses: [...(activeTurnUnit.statuses || []), SELF_TURN_DENIED_PENDING] }
                 : {}),
@@ -14685,6 +14761,7 @@ export default function App() {
   // Abilities that ask for a unit or tile with a board choice when used (target 'self' in their data, so no targeting):
   //   "Choose this unit or a surrounding friendly unit. That unit armours up to 5" (e.g. Gift of the Oasis):
   //     { type: 'armour', target: 'selfOrSurroundingFriendly', upTo }
+  //   or "That unit heals up to 4 damage" (e.g. Magical Potion): { type: 'heal', target: 'selfOrSurroundingFriendly', amount }
   //   "If this unit is armoured, choose an empty tile within range 1-3. Place this unit on that tile. If this unit is not
   //     armoured, it armours up to 4 instead" (e.g. Sand Burrow): { type: 'place', target: 'self', tile:
   //     'chosenEmptyTileInRange', range: [1, 3], if: 'self.hasArmour' } and { type: 'armour', upTo, if: 'self.noArmour' }
@@ -14698,7 +14775,11 @@ export default function App() {
     const caster = activeTurnUnit;
     const casterHex = activeTurnUnitHex;
     if (!caster || !casterHex) return false;
-    const giftEff = effects.find((e) => e.type === 'armour' && e.target === 'selfOrSurroundingFriendly' && typeof e.upTo === 'number');
+    const giftEff = effects.find(
+      (e) =>
+        e.target === 'selfOrSurroundingFriendly' &&
+        ((e.type === 'armour' && typeof e.upTo === 'number') || (e.type === 'heal' && typeof e.amount === 'number'))
+    );
     const burrowEff = effects.find((e) => e.type === 'place' && e.target === 'self' && e.tile === 'chosenEmptyTileInRange');
     const rollEff = effects.find((e) => e.type === 'move' && e.target === 'self' && e.tile === 'chosenTile');
     // "Remove all armour from this unit. It becomes a copy of another non-token unit you control, except it still has 3AP
@@ -14806,6 +14887,19 @@ export default function App() {
       const apply = (h: string) => {
         const u = unitsOnBoard[h];
         if (!u) return;
+        if (giftEff.type === 'heal') {
+          const healed = Math.min(u.damageCounters, giftEff.amount);
+          setUnitsOnBoard((prev) => {
+            const at = Object.keys(prev).find((k) => prev[k].instanceId === u.instanceId);
+            return spend(
+              at ? { ...prev, [at]: { ...prev[at], damageCounters: Math.max(0, prev[at].damageCounters - giftEff.amount) } } : prev
+            );
+          });
+          playCardDrawSound();
+          showNotification(`${caster.card.name} used ${ability.name}: ${u.card.name} healed ${healed} damage. (${cost} AP spent, ${newAp} AP remaining).`);
+          finish();
+          return;
+        }
         armourUp(u.instanceId, giftEff.upTo);
         showNotification(`${caster.card.name} used ${ability.name}: ${u.card.name} armoured up to ${giftEff.upTo}. (${cost} AP spent, ${newAp} AP remaining).`);
         finish(true);
@@ -14817,7 +14911,7 @@ export default function App() {
       askCardChoice(
         {
           title: ability.name,
-          message: `Choose ${caster.card.name} or a surrounding friendly unit to armour up to ${giftEff.upTo}.`,
+          message: `Choose ${caster.card.name} or a surrounding friendly unit to ${giftEff.type === 'heal' ? `heal up to ${giftEff.amount} damage` : `armour up to ${giftEff.upTo}`}.`,
           player: caster.owner,
           board: 'unit',
           options: options.map((h) => ({ label: `${unitsOnBoard[h].card.name} (${h})`, value: h, hex: h }))
@@ -15604,7 +15698,7 @@ export default function App() {
         );
       } else if (ability.target === 'obstructingWall') {
         showNotification(
-          `Targeting ${ability.name} (${cost === 0 ? 'Free' : `${cost} AP`}): Click an adjacent Obstructing Wall token.`
+          `Targeting ${ability.name} (${cost === 0 ? 'Free' : `${cost} AP`}): Click an adjacent ${getTokenName(getTargetTokenId(ability))} token.`
         );
       } else if (isAbilityTargetingAnyTile(ability)) {
         showNotification(
@@ -15965,7 +16059,9 @@ export default function App() {
     const selfArmourEff: any = ability.effects?.find(
       (e: any) => e.type === 'armour' && (e.target === 'self' || !e.target || e.target === 'selfAndFriendlyUnitsSurroundingSelf') && !e.if
     );
-    const armourAfter = (current: number): number => {
+    // (within any limit on what it may gain, e.g. Defeatist Mentality)
+    const armourAfter = (current: number): number => limitArmourGain({ ...activeTurnUnit, armour: current }, unlimitedArmourAfter(current));
+    const unlimitedArmourAfter = (current: number): number => {
       // "Armour up to the number of ..., to a maximum of N" (e.g. Galvanize Steel, Borrowed Power)
       const countedUpTo =
         selfArmourEff && typeof selfArmourEff.upTo === 'object' ? resolveArmourUpTo(selfArmourEff.upTo, activeTurnUnit) : null;
@@ -17321,7 +17417,7 @@ export default function App() {
     setPlayer2Deck(s.decks.player2);
     setPlayer1Graveyard(s.graveyards.player1);
     setPlayer2Graveyard(s.graveyards.player2);
-    setUnitsOnBoard(s.unitsOnBoard);
+    setUnitsOnBoardAsIs(s.unitsOnBoard);
     setScorchedTiles(s.scorchedTiles);
     setAirborneUnits(s.airborneUnits || {});
     setMatchTallies(s.tallies);
@@ -19771,7 +19867,13 @@ export default function App() {
   // 10 waves the player's board, hand and graveyard go back into their deck for a new starting phase first.
   // The computer's side has no units left that count for the wave (tokens and walls don't)
   const isEndlessWaveCleared = (board: Record<string, BattlefieldUnit>) =>
-    !Object.values(board).some((u) => u.owner === ENDLESS_CPU && u.card.type !== 'token' && !u.card.isWall);
+    ![
+      ...Object.values(board),
+      // (in a campaign match, an enemy that's only being carried or up in the air isn't beaten)
+      ...(storyLevel
+        ? [...Object.values(board).flatMap((u) => (u.carriedUnit ? [u.carriedUnit.unit] : [])), ...Object.values(airborneUnits).map((a) => a.unit)]
+        : [])
+    ].some((u) => u.owner === ENDLESS_CPU && u.card.type !== 'token' && !u.card.isWall);
   const endlessBusy =
     Boolean(openDecision()) ||
     popupQueue.length > 0 ||
@@ -19787,6 +19889,11 @@ export default function App() {
     // (the turn the computer's side was first seen empty on)
     if (endlessClearedOnTurnRef.current === null) endlessClearedOnTurnRef.current = turnCount;
     if (endlessBusy) return;
+    // (a campaign match has the one wave: it's won, if the check as the last enemy fell hasn't already said so)
+    if (storyLevel && endlessWave > 0) {
+      endStoryBattle(Object.values(unitsOnBoard).some((u) => u.owner === ENDLESS_PLAYER && u.card.type !== 'token' && !u.card.isWall), false);
+      return;
+    }
     // A wave cleared on the player's turn: they finish their turn first (their unit may still have AP). The next wave
     // (or the new starting phase) comes once the turn has passed to the computer, placed for free at the start of its
     // turn, which it then takes. (The first wave, as the game starts, comes straight away.)
@@ -19853,7 +19960,12 @@ export default function App() {
     const pool = cpuUnitPool(playableCardList);
     const basics = pool.filter((c) => c.basic !== false && (c.basic === true || c.reinforce?.mode === 'basic'));
     const allBasics = playableCardList.filter((c) => c.type !== 'token' && c.basic === true);
-    const picks = chooseWaveUnits(waveBudget(wave), pool, matchRandom);
+    const picks = storyLevel
+      ? (storyLevel.battle?.enemies ?? []).flatMap((e) => {
+          const card = allCardList.find((c) => c.id === e.cardId);
+          return card ? Array.from({ length: e.count }, () => card) : [];
+        })
+      : chooseWaveUnits(waveBudget(wave), pool, matchRandom);
     const pulled = pullBackToOwnHalf(unitsOnBoard, ENDLESS_PLAYER);
     let board = pulled.board;
     const tiles = freeHomeRowHexes(ENDLESS_CPU, board, matchRandom);
@@ -19885,6 +19997,10 @@ export default function App() {
     });
     setUnitsOnBoard(board);
     setEndlessWave(wave);
+    if (storyLevel) {
+      appendLog('note', `The enemy arrives: ${placed.join(', ')}`);
+      return;
+    }
     appendLog('note', `Endless: wave ${wave} arrives (Threat Level ${waveBudget(wave)}): ${placed.join(', ')}`);
     showNotification(
       `🌊 Wave ${wave} (Threat Level ${waveBudget(wave)}): ${placed.join(', ') || 'no room on the computer\'s home row'}.${
@@ -19964,7 +20080,14 @@ export default function App() {
   // One step at a time (choose a unit, an action, a target, ...), through the same handlers the player's clicks use.
   // It acts at random but favours attacking (see game/cpuPlayer.ts). A step that changes nothing still moves the tick on.
   const [cpuTick, setCpuTick] = useState(0);
-  const cpuTurnRef = useRef<{ key: string; steps: number; moves: number; stageSteps: number; failed: Set<string> }>({
+  const cpuTurnRef = useRef<{
+    key: string;
+    steps: number;
+    moves: number;
+    stageSteps: number;
+    failed: Set<string>;
+    charge?: string[]; // the path of the charge it's drawing
+  }>({
     key: '',
     steps: 0,
     moves: 0,
@@ -20046,6 +20169,16 @@ export default function App() {
     // An ability with several steps: pick targets until it is done, finish it when it can be, or give up
     if (multiStageState) {
       turn.stageSteps += 1;
+      // A charge: along the path it planned, a tile at a time as a player clicks it, then carried out
+      if (turn.charge && isChargeFlightAbility(multiStageState.ability)) {
+        const next = turn.charge[multiStageState.targets.length];
+        if (turn.stageSteps > turn.charge.length + 2) {
+          turn.charge = undefined;
+          handleCancelMultiStage();
+        } else if (next) handleHexClick(next);
+        else handleFinishMultiStage();
+        return;
+      }
       const legal = Array.from(new Set([...validAttackHexes, ...(isAbilityTargetingAnyTile(multiStageState.ability) ? abilityRangeHexes : [])]));
       const target = turn.stageSteps <= 6 ? chooseCpuTarget(multiStageState.ability, legal, unitsOnBoard, ENDLESS_CPU, random) : null;
       if (target) handleHexClick(target);
@@ -20139,6 +20272,37 @@ export default function App() {
       canOmnipresenceUnitMove(unit) &&
       !getUniversalMoveBar(unit) &&
       unit.currentAp >= getUniversalMoveCost(unit, unitsOnBoard);
+    // A campaign level's enemies that have started to charge (see data/story): the best charge it has, after a step that
+    // sets up a better one if it has the AP for both. With no enemy to charge over, it acts as usual.
+    const charge = storyLevel?.battle?.charge;
+    const enemiesLeft = Object.values(unitsOnBoard).filter((u) => u.owner === ENDLESS_CPU && u.card.type !== 'token' && !u.card.isWall).length;
+    const chargeAbility = charge && enemiesLeft <= charge.whenEnemiesLeft ? unit.card.abilities?.find((a) => a.id === charge.abilityId) : undefined;
+    if (
+      chargeAbility &&
+      !turn.failed.has(chargeAbility.id) &&
+      !isUnitMovementDisabled(unit) &&
+      canUseAbilityThisTurn(unit, chargeAbility).allowed &&
+      !getAuraAbilityBlock(unit, chargeAbility, unitsOnBoard)
+    ) {
+      const chargeCost = getAbilityApCost(withCurrentCost(chargeAbility, unit));
+      const plan = planCpuCharge(chargeAbility, unit, activeTurnUnitHex, unitsOnBoard, random);
+      const stepTo =
+        canMove && unit.currentAp >= chargeCost + getUniversalMoveCost(unit, unitsOnBoard)
+          ? planCpuStepToCharge(chargeAbility, unit, activeTurnUnitHex, unitsOnBoard, plan, random)
+          : null;
+      if (stepTo) {
+        turn.moves += 1;
+        handleUnitMove(activeTurnUnitHex, stepTo);
+        return;
+      }
+      if (plan && unit.currentAp >= chargeCost) {
+        turn.charge = plan.path;
+        // (tried once a turn: a refused charge isn't tried again)
+        turn.failed.add(chargeAbility.id);
+        handleAbilityClick(chargeAbility);
+        return;
+      }
+    }
     const action = chooseCpuAction(unit, activeTurnUnitHex, unitsOnBoard, usable, canMove, random);
     if (action.kind === 'end') {
       cpuEndTurn();
@@ -20971,8 +21135,18 @@ export default function App() {
             setIsEndlessDeckSelect(true);
             setIsDeckSelectOpen(true);
           }}
+          onCampaign={() => {
+            setIsPlayModeOpen(false);
+            setIsStoryOpen(true);
+          }}
         />
       </div>
+
+      {isStoryOpen && (
+        <div data-input-always>
+          <StoryMode onClose={() => setIsStoryOpen(false)} allCards={allCardList} customArtMap={customArtMap} onBattle={startStoryBattle} />
+        </div>
+      )}
 
       {/* Online lobby: host or join, then each player picks their deck */}
       <div data-input-always>
@@ -21032,8 +21206,20 @@ export default function App() {
           isOpen={isVictoryOpen}
           winner={winner}
           reason={victoryReason}
-          title={endlessMode ? `Endless run over: wave ${endlessWave}` : undefined}
+          title={
+            storyLevel
+              ? winner === 'player1' ? 'Victory!' : winner === 'draw' ? 'Draw' : 'Defeat'
+              : endlessMode ? `Endless run over: wave ${endlessWave}` : undefined
+          }
+          // (a campaign match: on to the map with its rewards, or try it again)
+          playAgainLabel={storyLevel ? (winner === 'player1' ? 'Continue' : 'Try Again') : undefined}
+          other={storyLevel && winner !== 'player1' ? { label: 'Back to the Map', onClick: returnToStoryMap } : undefined}
           onPlayAgain={() => {
+            if (storyLevel) {
+              if (winner === 'player1') returnToStoryMap();
+              else startStoryBattle(storyLevel, loadCampaign().deck);
+              return;
+            }
             setIsVictoryOpen(false);
             endlessDeckPickRef.current = endlessMode;
             setIsEndlessDeckSelect(endlessMode);
@@ -21492,7 +21678,11 @@ export default function App() {
             {/* Endless (single player): the banner gives the wave instead, for the whole match */}
             {endlessMode && (gamePhase === 'setup' || gamePhase === 'playing') && !winner ? (
               <div className="w-full text-center px-4 py-3 rounded-xl bg-stone-900/95 border-2 border-amber-500/80 text-amber-200 text-xl font-title shadow-xl slow-pulse" style={pulseInStep()}>
-                {endlessWave === 0 ? 'Wave 1 arrives when the game starts' : `Wave ${endlessWave} · Threat Level ${waveBudget(endlessWave)}`}
+                {storyLevel
+                  ? endlessWave === 0
+                    ? 'The enemy arrives when the game starts'
+                    : `Enemies left: ${Object.values(unitsOnBoard).filter((u) => u.owner === ENDLESS_CPU && u.card.type !== 'token' && !u.card.isWall).length}`
+                  : endlessWave === 0 ? 'Wave 1 arrives when the game starts' : `Wave ${endlessWave} · Threat Level ${waveBudget(endlessWave)}`}
               </div>
             ) : (
               localPlayer !== null &&
@@ -21576,7 +21766,8 @@ export default function App() {
                   stopReconnecting(true);
                   return;
                 }
-                setActiveTab('gallery');
+                if (storyLevel) returnToStoryMap();
+                else setActiveTab('gallery');
               }}
               className="pointer-events-auto flex items-center gap-2 px-4.5 py-2 bg-stone-900/80 hover:bg-stone-900 text-stone-400 hover:text-rose-400 border border-stone-800 hover:border-rose-900/80 rounded-xl text-sm font-mono transition-all shadow-md cursor-pointer"
               title="Leave active match and unlock tabs"

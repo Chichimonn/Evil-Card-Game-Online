@@ -32,6 +32,8 @@ export interface BattlefieldUnit {
   reflectStance?: ReflectStance | null;
   statuses?: string[];
   tookDamageThisTurn?: boolean;
+  // The armour it gained on a turn, counted only for units with a limit on it (e.g. Defeatist Mentality)
+  armourGainedThisTurn?: { turn: number; amount: number };
   movedThisTurn?: boolean;
   movedDirectionsThisTurn?: number[];
   movesThisTurn?: number; // how many times this unit has moved this turn (each move action or moving ability)

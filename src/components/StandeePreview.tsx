@@ -2,6 +2,7 @@ import React from 'react';
 import { CardItem } from '../types/card';
 import { PlayerId } from '../types/game';
 import { useProcessedArt } from '../utils/artHalo';
+import { getCardArtPaths } from '../utils/cardArt';
 
 interface StandeePreviewProps {
   card: CardItem;
@@ -25,7 +26,7 @@ export const StandeePreview: React.FC<StandeePreviewProps> = ({
 }) => {
   // (with its feet on the bottom edge, as on the board)
   const art = useProcessedArt(
-    customArtUrl ? [customArtUrl] : [`/assets/art/${card.id}.png`, `/assets/${card.art || `art/${card.id}.png`}`],
+    customArtUrl ? [customArtUrl] : getCardArtPaths(card),
     true
   );
   const pedestal =
@@ -37,12 +38,12 @@ export const StandeePreview: React.FC<StandeePreviewProps> = ({
 
   return (
     <div
-      className={`relative flex flex-col items-center justify-end pointer-events-none select-none w-[260px] h-[360px] animate-in fade-in zoom-in-95 duration-150 ${className}`}
+      className={`relative flex flex-col items-center justify-end pointer-events-none select-none w-[400px] h-[min(540px,60vh)] animate-in fade-in zoom-in-95 duration-150 ${className}`}
     >
       {showPedestal && <div className={`w-40 h-10 rounded-full absolute bottom-0 border-2 shadow-2xl ${pedestal}`} />}
       {/* The figure's feet on the middle of the pedestal */}
       <div
-        className={`w-[232px] h-[324px] relative flex items-center justify-center drop-shadow-[0_25px_50px_rgba(0,0,0,0.95)] ${
+        className={`w-full flex-1 min-h-0 relative flex items-center justify-center drop-shadow-[0_25px_50px_rgba(0,0,0,0.95)] ${
           showPedestal ? 'mb-5' : ''
         }`}
       >

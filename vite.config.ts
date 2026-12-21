@@ -163,7 +163,7 @@ function computeBuildId(): string {
 }
 
 /**
- * Prepares every card art file (the .png files in public/assets/art, not the battlefield background) with its white halo
+ * Prepares every card art file (the .png files in public/assets/art and its story-mode folder, not the battlefield background or story maps) with its white halo
  * (see src/utils/artHaloPixels.ts), as lossless WebP in public/assets/art-haloed: one for card faces and one for standees
  * (bottom-aligned). The first load then only downloads them, instead of working out each halo pixel by pixel in the page.
  * A manifest records each source file's content hash, so only new or changed art is made again. Returns each prepared
@@ -190,10 +190,15 @@ async function prepareHaloedArt(): Promise<Record<string, string>> {
   const sources = fs.existsSync(ART_DIR)
     ? fs.readdirSync(ART_DIR).filter((f) => /\.png$/i.test(f) && !['background.png', 'cardback.png'].includes(f.toLowerCase()))
     : [];
+  // (story mode's own cards, named by their path: story-mode/<file>.png)
+  const storyDir = path.join(ART_DIR, 'story-mode');
+  if (fs.existsSync(storyDir)) {
+    sources.push(...fs.readdirSync(storyDir).filter((f) => /\.png$/i.test(f) && !/map\.png$/i.test(f)).map((f) => `story-mode/${f}`));
+  }
   let made = 0;
   const startedAt = Date.now();
   for (const file of sources) {
-    const base = file.replace(/\.png$/i, '');
+    const base = file.replace(/\.png$/i, '').replace('/', '__');
     const faceFile = `${base}.webp`;
     const standeeFile = `${base}.standee.webp`;
     let hash: string;
@@ -227,7 +232,7 @@ async function prepareHaloedArt(): Promise<Record<string, string>> {
   // Prepared copies of art that's gone
   for (const f of fs.readdirSync(HALOED_DIR)) {
     if (f === 'manifest.json') continue;
-    const source = f.replace(/(\.standee)?\.webp$/, '') + '.png';
+    const source = f.replace(/(\.standee)?\.webp$/, '').replace('__', '/') + '.png';
     if (!next[sources.find((s) => s.toLowerCase() === source.toLowerCase()) || '']) fs.rmSync(path.join(HALOED_DIR, f), {force: true});
   }
   fs.writeFileSync(manifestPath, JSON.stringify(next, null, 1));

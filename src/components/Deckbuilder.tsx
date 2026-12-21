@@ -4,7 +4,7 @@ import { CardThumbnail } from './CardThumbnail';
 import { resolveCardId } from '../data/cardsData';
 import { compareCards } from '../utils/cardSort';
 import { COPYRIGHT_NOTICE } from '../data/copyrightNotice';
-import { formatDeckText, parseDeckText, DECK_SIZE } from '../utils/deckText';
+import { formatDeckText, parseDeckText, DECK_SIZE, MAX_COPIES } from '../utils/deckText';
 import { playCardDrawSound } from '../utils/audio';
 import { formatFusionRequirements, formatTributeRequirements } from '../utils/reinforceRules';
 import {
@@ -41,6 +41,13 @@ export interface SavedDeck {
  
 interface DeckbuilderProps {
   cards: CardItem[];
+  // Editing a campaign's deck: only the cards the player has in it, and only as many copies as they have
+  run?: {
+    cards: { id: string; quantity: number }[]; // what the player has
+    deck: { id: string; quantity: number }[]; // the deck as it is
+    savedDecksKey: string; // where its saved decks are kept, apart from the main ones
+    onUseDeck: (deck: { id: string; quantity: number }[]) => void; // a full deck was saved, loaded or imported
+  };
 }
  
 const LOCAL_STORAGE_SAVED_DECKS = 'evil_cg_saved_decks';
@@ -92,12 +99,27 @@ const cardMatchesClass = (card: CardItem, cls: string, classes: Map<string, stri
 };
 
 export const Deckbuilder: React.FC<DeckbuilderProps> = ({
-  cards
+  cards: allCards,
+  run
 }) => {
+  // The cards to build with, and how many copies of each the deck may have
+  const runCards = run?.cards;
+  const cards = useMemo(
+    () => (runCards ? allCards.filter((c) => runCards.some((r) => r.id === c.id)) : allCards),
+    [allCards, runCards]
+  );
+  const maxCopies = (cardId: string): number =>
+    runCards ? Math.min(MAX_COPIES, runCards.find((r) => r.id === cardId)?.quantity ?? 0) : MAX_COPIES;
+  const savedDecksKey = run?.savedDecksKey ?? LOCAL_STORAGE_SAVED_DECKS;
 
   // Load saved state or default
-  const [deckName, setDeckName] = useState("My EVIL Deck");
-  const [deckEntries, setDeckEntries] = useState<DeckCardEntry[]>([]);
+  const [deckName, setDeckName] = useState(run ? "Campaign Deck" : "My EVIL Deck");
+  const [deckEntries, setDeckEntries] = useState<DeckCardEntry[]>(() =>
+    (run?.deck ?? []).flatMap((e) => {
+      const card = allCards.find((c) => c.id === e.id);
+      return card ? [{ card, quantity: e.quantity }] : [];
+    })
+  );
  
   const [searchFilter, setSearchFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'basic' | 'promote' | 'fusion' | 'tribute' | 'token'>('all');
@@ -139,7 +161,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
   const [showSavedDecksModal, setShowSavedDecksModal] = useState(false);
   const [savedDecksList, setSavedDecksList] = useState<SavedDeck[]>(() => {
     try {
-      const saved = localStorage.getItem(LOCAL_STORAGE_SAVED_DECKS);
+      const saved = localStorage.getItem(savedDecksKey);
       if (saved) return JSON.parse(saved);
     } catch {
       // ignore
@@ -149,6 +171,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
  
   // Auto-persist active deck
   useEffect(() => {
+    if (run) return;
     try {
       localStorage.setItem(
         LOCAL_STORAGE_ACTIVE_DECK,
@@ -185,7 +208,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
  
   // Catalog filtered cards sorted by class (read from card names)
   // Every type with enough basic units (see getDeckClasses); the toggles are ordered in classOptions, Unclassed then Fairy last
-  const deckClasses = useMemo(() => getDeckClasses(cards), [cards]);
+  const deckClasses = useMemo(() => getDeckClasses(allCards), [allCards]);
 
   // The deck's most played types (shown beside the counts of each kind), most first, then by name:
   //   - basics: the classes of its basic units (not fairies, counted apart), a unit with two counting for both;
@@ -227,11 +250,13 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
       })
       .sort((a, b) => b.basics - a.basics || b.upgrades - a.upgrades || a.label.localeCompare(b.label));
     const unclassedCount = deckable.filter((card) => cardMatchesClass(card, UNCLASSED, deckClasses)).length;
+    // (a campaign's cards: only the classes among them)
+    if (runCards) options.splice(0, options.length, ...options.filter((o) => o.count > 0));
     if (unclassedCount > 0) options.push({ id: UNCLASSED, label: 'Unclassed', count: unclassedCount, basics: 0, upgrades: 0 });
     // Fairies always last
     const isFairy = (o: { id: string }) => o.id.toLowerCase() === 'fairy';
     return [...options.filter((o) => !isFairy(o)), ...options.filter(isFairy)];
-  }, [cards, deckClasses]);
+  }, [cards, deckClasses, runCards]);
 
   // The catalog, and how many cards the search alone hides from it (ones every other filter lets through)
   const { catalogCards, searchHiddenCount } = useMemo(() => {
@@ -272,13 +297,14 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
     if (isTokenCard(card)) return;
     if (totalCards >= 40) return;
     const existing = deckEntries.find(e => e.card.id === card.id);
-    if (existing && existing.quantity >= 3) return;
+    const max = maxCopies(card.id);
+    if ((existing?.quantity ?? 0) >= max) return;
  
     playCardDrawSound();
     setDeckEntries(prev => {
       const match = prev.find(e => e.card.id === card.id);
       if (match) {
-        if (match.quantity >= 3) return prev;
+        if (match.quantity >= max) return prev;
         return prev.map(e => e.card.id === card.id ? { ...e, quantity: e.quantity + 1 } : e);
       }
       return [...prev, { card, quantity: 1 }];
@@ -314,7 +340,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
       return;
     }
     try {
-      const existingStr = localStorage.getItem(LOCAL_STORAGE_SAVED_DECKS);
+      const existingStr = localStorage.getItem(savedDecksKey);
       const existing: SavedDeck[] = existingStr ? JSON.parse(existingStr) : [];
       const updatedDeck: SavedDeck = {
         id: `deck_${Date.now()}`,
@@ -333,8 +359,9 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
       const filtered = existing.filter(d => d.name.toLowerCase() !== updatedDeck.name.toLowerCase());
       const updatedList = [updatedDeck, ...filtered];
  
-      localStorage.setItem(LOCAL_STORAGE_SAVED_DECKS, JSON.stringify(updatedList));
+      localStorage.setItem(savedDecksKey, JSON.stringify(updatedList));
       setSavedDecksList(updatedList);
+      run?.onUseDeck(updatedDeck.cards);
  
       showNotice(`Deck "${updatedDeck.name}" saved!`);
     } catch (err) {
@@ -349,10 +376,13 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
     savedDeck.cards.forEach(item => {
       const card = cards.find(c => c.id === resolveCardId(item.id));
       if (card) {
-        loadedEntries.push({ card, quantity: Math.min(item.quantity, 3) });
+        loadedEntries.push({ card, quantity: Math.min(item.quantity, maxCopies(card.id)) });
       }
     });
     setDeckEntries(loadedEntries);
+    if (loadedEntries.reduce((n, e) => n + e.quantity, 0) === DECK_SIZE) {
+      run?.onUseDeck(loadedEntries.map((e) => ({ id: e.card.id, quantity: e.quantity })));
+    }
     setShowSavedDecksModal(false);
     playCardDrawSound();
   };
@@ -362,7 +392,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
     e.stopPropagation();
     try {
       const updated = savedDecksList.filter(d => d.id !== id);
-      localStorage.setItem(LOCAL_STORAGE_SAVED_DECKS, JSON.stringify(updated));
+      localStorage.setItem(savedDecksKey, JSON.stringify(updated));
       setSavedDecksList(updated);
     } catch {
       // ignore
@@ -394,6 +424,11 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
   // opens it here
   const handleImportDeckText = () => {
     const parsed = parseDeckText(shownDeckText, cards.filter((c) => !isTokenCard(c)));
+    if (run) {
+      parsed.entries
+        .filter((e) => e.quantity > maxCopies(e.card.id) && e.quantity <= MAX_COPIES)
+        .forEach((e) => parsed.problems.push(`${e.card.name}: ${e.quantity} copies (you have ${maxCopies(e.card.id)}).`));
+    }
     if (parsed.problems.length > 0) {
       showNotice(`Can't import: ${parsed.problems.slice(0, 3).join(' ')}`, false);
       return;
@@ -410,13 +445,14 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
     };
     const updatedList = [newDeck, ...savedDecksList];
     try {
-      localStorage.setItem(LOCAL_STORAGE_SAVED_DECKS, JSON.stringify(updatedList));
+      localStorage.setItem(savedDecksKey, JSON.stringify(updatedList));
     } catch {
       // (kept for this visit only)
     }
     setSavedDecksList(updatedList);
     setDeckName(name);
     setDeckEntries(parsed.entries);
+    run?.onUseDeck(newDeck.cards);
     setIsDeckTextEdited(false);
     playCardDrawSound();
     showNotice(`Imported and saved "${name}".`);
@@ -803,7 +839,8 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
             </div>
           ) : (
             deckEntries.map((entry, index) => {
-              const isAtMaxCopies = entry.quantity >= 3;
+              const max = maxCopies(entry.card.id);
+              const isAtMaxCopies = entry.quantity >= max;
               // Where the dragged card would go: a line in the gap above this card, or below it for the last one
               const lineAbove = draggingFrom === 'deck' && deckDropIndex === index && !isNoMoveDrop(index);
               const lineBelow =
@@ -849,7 +886,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                           ? 'bg-sky-500 text-stone-950 border-sky-300'
                           : 'bg-sky-950/80 text-sky-300 border-sky-700/80'
                       }`}
-                      title={`${entry.quantity} / 3 copies`}
+                      title={`${entry.quantity} / ${max} copies`}
                     >
                       {entry.quantity}
                     </span>
@@ -860,7 +897,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                         </h4>
                         {isAtMaxCopies && (
                           <span className="text-[9px] font-mono text-sky-400 bg-sky-950/60 px-1 rounded uppercase">
-                            Max 3
+                            Max {max}
                           </span>
                         )}
                       </div>
@@ -889,7 +926,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                       onClick={() => handleAddCard(entry.card)}
                       disabled={isAtMaxCopies || isDeckFull}
                       className="p-1.5 text-stone-400 hover:text-emerald-400 disabled:opacity-30 disabled:hover:text-stone-400 hover:bg-stone-800 rounded transition-colors"
-                      title={isAtMaxCopies ? "Max 3 copies reached" : isDeckFull ? "Deck full (40/40)" : "Increase quantity"}
+                      title={isAtMaxCopies ? `Max ${max} ${max === 1 ? 'copy' : 'copies'} reached` : isDeckFull ? "Deck full (40/40)" : "Increase quantity"}
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -1063,7 +1100,8 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
         >
           {catalogCards.map(card => {
             const currentInDeck = deckEntries.find(e => e.card.id === card.id)?.quantity || 0;
-            const isAtMax = currentInDeck >= 3;
+            const max = maxCopies(card.id);
+            const isAtMax = currentInDeck >= max;
  
             return (
               /* Card image with a direct Add button */
@@ -1087,7 +1125,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                   {/* Sleek corner pill showing current in deck when > 0 */}
                   {currentInDeck > 0 && (
                     <div className="absolute top-2.5 right-2.5 z-10 px-2.5 py-1 bg-sky-400 text-stone-950 font-mono font-bold text-xs rounded-full shadow-lg border border-sky-300 flex items-center gap-1 pointer-events-none">
-                      <span>{currentInDeck} / 3 in deck</span>
+                      <span>{currentInDeck} / {max} in deck</span>
                       {isAtMax && <span className="text-[10px] uppercase font-black">(Max)</span>}
                     </div>
                   )}
@@ -1101,14 +1139,14 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                     className="px-3.5 py-2 bg-red-800 hover:bg-red-700 disabled:bg-stone-800 disabled:text-stone-500 disabled:cursor-not-allowed text-red-50 font-bold rounded-lg text-xs transition-colors flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer shrink-0"
                     title={
                       isAtMax
-                        ? 'Max 3 copies reached'
+                        ? `Max ${max} ${max === 1 ? 'copy' : 'copies'} reached`
                         : isDeckFull
                         ? 'Deck full (40/40)'
                         : 'Add card to deck'
                     }
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>{isAtMax ? 'Max (3)' : isDeckFull ? 'Deck Full' : 'Add'}</span>
+                    <span>{isAtMax ? `Max (${max})` : isDeckFull ? 'Deck Full' : 'Add'}</span>
                   </button>
                 </div>
               </div>

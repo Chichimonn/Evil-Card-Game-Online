@@ -233,6 +233,8 @@ export function evalAttackerCondition(cond: string, attacker: BattlefieldUnit, i
   // "If this unit is damaged" (e.g. Enrage), "If this unit has already taken damage this turn" (e.g. Adrenaline)
   if (cond === 'self.hasDamage') return attacker.damageCounters > 0;
   if (cond === 'self.tookDamageThisTurn') return Boolean(attacker.tookDamageThisTurn);
+  // "If it has already dealt damage this turn" (e.g. Nervous Blows)
+  if (cond === 'self.dealtDamageThisTurn') return Boolean(attacker.dealtDamageThisTurn);
   // "If you do" of a passive's optional cost taken this turn (e.g. Synthetic Blades: 'self.optedIn:synthetic_blades')
   const optedIn = cond.match(/^self\.optedIn:(.+)$/);
   if (optedIn) return (attacker.optedInPassivesThisTurn || []).includes(optedIn[1]);
@@ -629,7 +631,12 @@ export function applyAttackerBonusPassives(
   //       'self.hpRemainingIsEven' (e.g. Shifting Flow)
   //   An amount { perTileMovedThisTurn, max } needs no condition (e.g. Unstoppable Momentum: +1 per tile moved, up to 4)
   //       'target.attackedBySelfThisTurn' (e.g. Lock-On), 'target.firstUnitInStraightLine' (e.g. Barrel)
+  //       'thisAbilityUsedEarlierThisTurn' (this same attack was already used, e.g. Distracted by Ego)
+  //   A negative amount makes the attacks deal less (to a minimum of 0)
   const bonusConditionHolds = (cond: string): boolean | null => {
+    if (cond === 'thisAbilityUsedEarlierThisTurn') {
+      return Boolean(ability && (attacker.usedTurnCounts?.[ability.baseAbilityId || ability.id] || 0) > 0);
+    }
     // Conditions on the attacker and on the target joined with '&&' (e.g. Punchline)
     if (cond.includes('&&') && cond.includes('target.')) {
       const parts = cond.split('&&').map((c) => bonusConditionHolds(c.trim()));
@@ -693,9 +700,10 @@ export function applyAttackerBonusPassives(
           return;
         }
         if (h.appliedBonuses?.includes(key)) return;
-        h.damage += amount;
+        h.damage = Math.max(0, h.damage + amount);
         h.appliedBonuses = [...(h.appliedBonuses || []), key];
-        h.conditionalNote = h.conditionalNote ? `${h.conditionalNote}, +${amount} ${p.name}` : `+${amount} ${p.name}`;
+        const note = `${amount > 0 ? '+' : ''}${amount} ${p.name}`;
+        h.conditionalNote = h.conditionalNote ? `${h.conditionalNote}, ${note}` : note;
       });
     });
   });
@@ -916,7 +924,8 @@ export function getAbilitySelfDamage(ability?: CardAbility | null, user?: Battle
       }
     }
   }
-  if (selfDmg > 0) return selfDmg;
+  // (the first damage it takes each turn may be reduced, e.g. Dumb Luck)
+  if (selfDmg > 0) return user && reducesFirstDamage(user) ? reduceNonAttackDamage(user, selfDmg) : selfDmg;
 
   const text = ability.text || '';
   const match1 = text.match(/(?:then,?\s*)?(?:this unit|you)\s+takes?\s+(\d+)\s+damage/i);
@@ -1581,6 +1590,8 @@ export function calculateDamageReduction(
     if (cond === 'attacker.isDamaged') return (options.attacker?.damageCounters || 0) > 0;
     // "If this unit would take damage, if it is not the only unit taking damage" (e.g. Sanded Skin): an area or
     // multi-target attack dealing damage to more than one unit
+    // "The first time this unit takes damage each turn" (e.g. Dumb Luck)
+    if (cond === 'self.firstDamageThisTurn') return !hasTakenFirstDamage(target);
     if (cond === 'notOnlyUnitTakingDamage') return Boolean(options.multipleUnitsDamaged);
     return false;
   };
@@ -1648,7 +1659,8 @@ export function reduceNonAttackDamage(unit: BattlefieldUnit, amount: number): nu
       .forEach((e) => {
         if (e.if === 'self.killedEnemyThisTurn' && !unit.killedEnemyThisTurn) return;
         if (e.if === 'self.hasArmour' && !(unit.armour > 0)) return;
-        if (e.if && e.if !== 'self.killedEnemyThisTurn' && e.if !== 'self.hasArmour') return;
+        if (e.if === 'self.firstDamageThisTurn' && hasTakenFirstDamage(unit)) return;
+        if (e.if && !['self.killedEnemyThisTurn', 'self.hasArmour', 'self.firstDamageThisTurn'].includes(e.if)) return;
         const floor = typeof e.minDamage === 'number' ? e.minDamage : 0;
         if (typeof e.setTo === 'number') dmg = Math.min(dmg, e.setTo);
         else if (typeof e.amount === 'number') dmg = Math.max(floor, dmg - e.amount);
@@ -1933,8 +1945,21 @@ export function getAttackDamageCap(options?: AttackExecutionOptions): { key: str
 
 /** Records that a damage cap (getAttackDamageCap) was used up this turn. */
 export function markDamageCapUsed(unit: BattlefieldUnit, key: string | undefined): BattlefieldUnit {
-  if (!key) return unit;
-  return { ...unit, passiveTurnMarks: { ...(unit.passiveTurnMarks || {}), [key]: getCurrentTurnNumber() } };
+  const marked = markFirstDamage(unit);
+  if (!key) return marked;
+  return { ...marked, passiveTurnMarks: { ...(marked.passiveTurnMarks || {}), [key]: getCurrentTurnNumber() } };
+}
+
+const FIRST_DAMAGE_MARK = 'first_damage';
+const reducesFirstDamage = (unit: BattlefieldUnit) =>
+  getUnitPassives(unit).some((p) => ((p.effects || []) as any[]).some((e) => e.type === 'reduceDamage' && e.if === 'self.firstDamageThisTurn'));
+/** Whether a unit was already dealt damage this turn, even if a passive (e.g. Dumb Luck) reduced it to 0. */
+const hasTakenFirstDamage = (unit: BattlefieldUnit): boolean =>
+  Boolean(unit.tookDamageThisTurn) || unit.passiveTurnMarks?.[FIRST_DAMAGE_MARK] === getCurrentTurnNumber();
+/** Records that a unit was dealt damage this turn (only units whose first damage each turn is reduced need it). */
+export function markFirstDamage(unit: BattlefieldUnit): BattlefieldUnit {
+  if (!reducesFirstDamage(unit)) return unit;
+  return { ...unit, passiveTurnMarks: { ...(unit.passiveTurnMarks || {}), [FIRST_DAMAGE_MARK]: getCurrentTurnNumber() } };
 }
 
 /**

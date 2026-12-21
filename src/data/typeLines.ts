@@ -14,6 +14,16 @@ export const TYPE_LINES: Record<string, string> = {
   "cyclone": "Token Unit.", // Cyclone
   "demolition_crane": "Token Unit.", // Demolition Crane
 
+  // ---- Story mode only ----
+  "wooden_wall": "Token Unit.", // Wooden Wall
+  "training_fighter": "Basic Unit.", // Training Fighter
+  "peasant_fighter": "Basic Unit.", // Peasant Fighter
+  "coward_knight": "Basic Unit.", // Coward Knight
+  "braggart_knight": "Basic Unit.", // Braggart Knight
+  "foolish_mage": "Basic Unit.", // Foolish Mage
+  "show_off_mage": "Basic Unit.", // Show-Off Mage
+  "shoddy_engineer": "Basic Unit.", // Shoddy Engineer
+
   // ---- Realms of Man ----
   "sentinel_knight": "Basic Unit.", // Sentinel Knight
   "duelist_fighter": "Basic Unit.", // Duelist Fighter

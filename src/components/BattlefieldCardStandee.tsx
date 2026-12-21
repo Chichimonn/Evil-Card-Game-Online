@@ -2,6 +2,7 @@ import React from 'react';
 import { CardItem, CardAbility } from '../types/card';
 import { PlayerId } from '../types/game';
 import { useProcessedArt } from '../utils/artHalo';
+import { getCardArtPaths } from '../utils/cardArt';
 import { unitCost } from '../game/endless';
 
 /**
@@ -54,7 +55,7 @@ export const BattlefieldCardStandee: React.FC<BattlefieldCardStandeeProps> = ({
   // Art to try, in order (custom art alone when given), with the white halo drawn around the figure and its feet moved
   // to the bottom edge, so it stands on the middle of its pedestal
   const art = useProcessedArt(
-    customArtUrl ? [customArtUrl] : [`/assets/art/${card.id}.png`, `/assets/${card.art || `art/${card.id}.png`}`],
+    customArtUrl ? [customArtUrl] : getCardArtPaths(card),
     true
   );
 

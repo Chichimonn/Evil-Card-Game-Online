@@ -2,7 +2,7 @@ import { BattlefieldUnit, PlayerId } from '../types/game';
 import { CardAbility, CardPassive } from '../types/card';
 import { getSurroundingHexes, getHexDistance, getKnockbackDestination, getHexMovementDirection, parseHexId, offsetToCube, cubeToOffset, toHexId, CUBE_DIRECTIONS } from './hexGridMath';
 import { isImmuneToDamageWhileMoving, getUnitPassives, DamageEvent, isImmuneToNonDamageEffects } from './unitPassives';
-import { reduceNonAttackDamage } from './attackLogic';
+import { markFirstDamage, reduceNonAttackDamage } from './attackLogic';
 
 /**
  * Passives that react to something happening on the board (a unit taking damage, killing, dying, being knocked back,
@@ -30,10 +30,13 @@ export function dealPassiveDamage(
   const events: DamageEvent[] = [];
   const log: string[] = [];
   requests.forEach((r) => {
-    const u = next[r.hex];
-    if (!u || r.amount <= 0) return;
-    const amount = reduceNonAttackDamage(u, r.amount);
-    if (amount <= 0) return;
+    if (!next[r.hex] || r.amount <= 0) return;
+    const amount = reduceNonAttackDamage(next[r.hex], r.amount);
+    const u = markFirstDamage(next[r.hex]);
+    if (amount <= 0) {
+      if (u !== next[r.hex]) next = { ...next, [r.hex]: u };
+      return;
+    }
     const absorbed = Math.min(u.armour, amount);
     const counters = u.damageCounters + amount - absorbed;
     next = { ...next };

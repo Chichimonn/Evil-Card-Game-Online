@@ -17,11 +17,12 @@
  * 0.9.8: nine sets (Parallel Challengers and Harsher Horizons added to the seven above), patch carried on from 0.7.7.
  * 0.10.0: ten sets (Arena of Champions added), the December 2026 roster changes (Reassemble rework, fairy wording,
  *   Skeleton Battle Mage, cards sitting out).
+ * 0.10.1: the campaign opens with its first level (story units, a deck that grows as you win), and a Glue Gun fix.
  * BUILD_ID: made automatically from all of the game's code and card data (see vite.config.ts), so two copies with any
  * rules difference never match even if GAME_VERSION wasn't bumped. The dev server makes it when it starts, so restart
  * it after editing to get the new fingerprint.
  */
-export const GAME_VERSION = '0.10.0';
+export const GAME_VERSION = '0.10.1';
 
 declare const __BUILD_ID__: string;
 export const BUILD_ID: string = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'unknown';

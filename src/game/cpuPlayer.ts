@@ -1,7 +1,12 @@
 import { CardAbility } from '../types/card';
 import { BattlefieldUnit, PlayerId } from '../types/game';
 import { getHexDistance, getSurroundingHexes, isTargetedAbility } from '../utils/hexGridMath';
-import { isChargeFlightAbility } from '../utils/chargeFlightAbility';
+import {
+  getChargeFlightSpec,
+  getNextChargeFlightHexes,
+  isChargeFlightAbility,
+  validateChargeFlightPath
+} from '../utils/chargeFlightAbility';
 import { getPathSpec } from '../utils/paths';
 import { isPromotedAbilityProvider } from '../utils/promotedAbilities';
 
@@ -142,6 +147,74 @@ export function chooseCpuTarget(
   const needsEnemy = isAttackAbility(ability) && ability.target !== 'emptyTile';
   if (needsEnemy && best.score < 1) return null;
   return best.h;
+}
+
+/** A path for a charge, how many enemies it goes over, and how good it is. */
+export interface CpuChargePlan {
+  path: string[];
+  enemies: number;
+  score: number;
+}
+
+/**
+ * The best path for a charge from this tile (e.g. Mounted Charge), out of every legal one: over the most enemies, then
+ * one that defeats them, then keeping off its own side's units. Null when none goes over an enemy.
+ * Only for matches that let the computer charge (see the campaign's levels in data/story).
+ */
+export function planCpuCharge(
+  ability: CardAbility,
+  unit: BattlefieldUnit,
+  hex: string,
+  board: Board,
+  random: () => number
+): CpuChargePlan | null {
+  const spec = getChargeFlightSpec(ability, unit);
+  let best: CpuChargePlan | null = null;
+  const scorePath = (path: string[]) => {
+    let enemies = 0;
+    let score = random() * 0.5; // (equal paths: any of them)
+    path.slice(0, -1).forEach((h) => {
+      const over = board[h];
+      if (!over) return;
+      if (over.owner === unit.owner) {
+        if (!spec.damageEnemiesOnly) score -= 8;
+        return;
+      }
+      if (over.card.isWall || over.card.type === 'token') {
+        score += 1;
+        return;
+      }
+      enemies += 1;
+      score += 10;
+      if (over.card.hp - over.damageCounters + over.armour <= spec.damage) score += 5;
+    });
+    if (enemies > 0 && (!best || score > best.score)) best = { path, enemies, score };
+  };
+  const draw = (path: string[]) => {
+    if (validateChargeFlightPath(hex, path, spec, board).valid) scorePath(path);
+    getNextChargeFlightHexes(hex, path, spec, board).forEach((h) => draw([...path, h]));
+  };
+  draw([]);
+  return best;
+}
+
+/** The step to a surrounding tile that sets up the best charge from there, when it beats charging from here. */
+export function planCpuStepToCharge(
+  ability: CardAbility,
+  unit: BattlefieldUnit,
+  hex: string,
+  board: Board,
+  here: CpuChargePlan | null,
+  random: () => number
+): string | null {
+  const { [hex]: _moving, ...others } = board;
+  let best: { to: string; plan: CpuChargePlan } | null = null;
+  for (const to of getSurroundingHexes(hex)) {
+    if (board[to]) continue;
+    const plan = planCpuCharge(ability, unit, to, { ...others, [to]: unit }, random);
+    if (plan && plan.enemies > (here?.enemies ?? 0) && (!best || plan.score > best.plan.score)) best = { to, plan };
+  }
+  return best ? best.to : null;
 }
 
 /** Which unit takes the computer's turn: one with AP, more likely the closer it is to an enemy. */

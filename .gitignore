@@ -9,3 +9,6 @@ dist/
 
 # Card art prepared with its halo when the game is built or the dev server starts (see vite.config.ts)
 public/assets/art-haloed/
+
+# Made by Windows for folder views
+desktop.ini

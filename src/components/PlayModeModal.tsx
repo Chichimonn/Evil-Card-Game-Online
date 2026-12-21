@@ -7,17 +7,18 @@ interface PlayModeModalProps {
   onHotSeat: () => void;
   onOnline: () => void;
   onEndless: () => void;
+  onCampaign?: () => void; // left out while the campaign isn't open to players: shown as coming, locked
 }
 
 type Players = 'single' | 'multi';
 
 /**
  * Choosing how to play before a match, in two steps: the number of players, then a mode for it.
- * Singleplayer: Endless is waves of computer opponents (see game/endless.ts); Campaign isn't out yet.
+ * Singleplayer: Endless is waves of computer opponents (see game/endless.ts); Campaign is the story (see StoryMode).
  * Multiplayer: Online is against someone on another device, through a room code (see OnlineLobbyModal); Hot Seat is
  * both players at this screen.
  */
-export const PlayModeModal: React.FC<PlayModeModalProps> = ({ isOpen, onClose, onHotSeat, onOnline, onEndless }) => {
+export const PlayModeModal: React.FC<PlayModeModalProps> = ({ isOpen, onClose, onHotSeat, onOnline, onEndless, onCampaign }) => {
   const [players, setPlayers] = useState<Players | null>(null);
   // (each time it opens, it starts from the first step)
   useEffect(() => {
@@ -112,7 +113,13 @@ export const PlayModeModal: React.FC<PlayModeModalProps> = ({ isOpen, onClose, o
                 detail: 'Hold out against wave after wave of computer opponents.',
                 colour: 'amber'
               })}
-              <div
+              {onCampaign ? option({
+                onClick: onCampaign,
+                icon: <Map className="w-5 h-5" />,
+                title: 'Campaign',
+                detail: 'Chapter 0: Blood and Melons. More of the story is on its way.',
+                colour: 'emerald'
+              }) : <div
                 aria-disabled="true"
                 className="flex items-center gap-4 p-4 rounded-xl border-2 border-stone-800 bg-stone-950/60 text-left opacity-60 cursor-not-allowed select-none"
               >
@@ -124,7 +131,7 @@ export const PlayModeModal: React.FC<PlayModeModalProps> = ({ isOpen, onClose, o
                   <span className="text-xs text-stone-500">Coming 2027</span>
                 </div>
                 <Lock className="w-4 h-4 text-stone-500 shrink-0" />
-              </div>
+              </div>}
             </>
           )}
 

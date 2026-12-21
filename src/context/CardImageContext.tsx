@@ -18,7 +18,7 @@ import { compareCards } from '../utils/cardSort';
 import { IS_MOBILE_DEVICE, FACE_PIXEL_RATIO, STARTING_SCALE } from '../utils/device';
 
 // Every card face drawn: the real cards, then the tokens (shown after them in the gallery)
-const RENDERED_CARDS: CardItem[] = [...initialCardsData.cards, ...getTokenGalleryCards(initialCardsData)];
+const RENDERED_CARDS: CardItem[] = [...initialCardsData.cards, ...getTokenGalleryCards(initialCardsData, true)];
 
 // (the drawing progress isn't shared: it changes with every face, and each change would draw the whole game again)
 interface CardImageContextType {
@@ -408,10 +408,10 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // 3. Draw the faces one after another (drawing is the page's own work, so several at once only get in each
       // other's way), each face's PNG being encoded off the page's main work while the next face is drawn
       // (in the gallery's order, so the gallery fills in from the top: sorted as the gallery sorts them, see App; cards
-      // sitting out, which the gallery doesn't show, last)
+      // sitting out or only in story mode, which the gallery doesn't show, last)
       const queue = [
-        ...missingCards.filter((c) => !c.sittingOut).sort((a, b) => compareCards(a, b, { bySet: true })),
-        ...missingCards.filter((c) => c.sittingOut)
+        ...missingCards.filter((c) => !c.sittingOut && !c.storyOnly).sort((a, b) => compareCards(a, b, { bySet: true })),
+        ...missingCards.filter((c) => c.sittingOut || c.storyOnly)
       ];
       // (counted now: the queue empties as the cards are drawn)
       const drawTotal = queue.length;

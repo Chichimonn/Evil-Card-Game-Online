@@ -10,6 +10,9 @@ interface VictoryModalProps {
   onClose: () => void;
   // A heading in place of "Player N Wins!" (e.g. the end of an Endless run)
   title?: string;
+  // The main button's label (Play Again unless given), and another button beside it (e.g. back to the campaign's map)
+  playAgainLabel?: string;
+  other?: { label: string; onClick: () => void };
 }
 
 export const VictoryModal: React.FC<VictoryModalProps> = ({
@@ -18,7 +21,9 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   reason,
   onPlayAgain,
   onClose,
-  title
+  title,
+  playAgainLabel = 'Play Again',
+  other
 }) => {
   if (!isOpen || !winner) return null;
 
@@ -51,12 +56,20 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
           >
             Review Board
           </button>
+          {other && (
+            <button
+              onClick={other.onClick}
+              className="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-semibold cursor-pointer"
+            >
+              {other.label}
+            </button>
+          )}
           <button
             onClick={onPlayAgain}
             className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-red-800 hover:bg-red-700 text-red-50 font-black text-sm uppercase tracking-wider shadow-lg ring-2 ring-red-600 cursor-pointer active:scale-95"
           >
-            <RefreshCw className="w-4 h-4" />
-            <span>Play Again</span>
+            {playAgainLabel !== 'Continue' && <RefreshCw className="w-4 h-4" />}
+            <span>{playAgainLabel}</span>
           </button>
         </div>
       </div>

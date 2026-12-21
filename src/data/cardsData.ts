@@ -1,5 +1,6 @@
 ﻿import { CardsDataSchema } from '../types/card';
 import { annotateEffectSources } from '../utils/effectSources';
+import { STORY_CARDS, STORY_TOKENS } from './storyCards';
 
 export const initialCardsData: CardsDataSchema = {
   "schemaVersion": 1,
@@ -26309,6 +26310,10 @@ export const initialCardsData: CardsDataSchema = {
     }
   ]
 };
+
+// Story mode's own cards (never listed in the main game, see storyOnly)
+initialCardsData.cards.push(...STORY_CARDS);
+initialCardsData.tokens = [...(initialCardsData.tokens || []), ...STORY_TOKENS];
 
 // Tag every effect with where it comes from (passive / ability / react / universal action)
 annotateEffectSources(initialCardsData);

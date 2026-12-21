@@ -54,6 +54,8 @@ for (const set of sets) {
 const menuSrc = path.join(artDir, 'background.png');
 const menuOut = path.join(root, 'public/assets/backgrounds/menu_background.webp');
 if (fs.existsSync(menuSrc)) {
+  // (also behind the art of story mode's own cards, which have no set)
+  await sharp(menuSrc).resize({ width: 854, height: 480, fit: 'outside', withoutEnlargement: true }).webp({ quality: 82 }).toFile(path.join(outDir, 'background.webp'));
   fs.mkdirSync(path.dirname(menuOut), { recursive: true });
   const info = await sharp(menuSrc).resize({ width: 1280, withoutEnlargement: true }).blur(8).webp({ quality: 80 }).toFile(menuOut);
   console.log(`- Gallery and deckbuilder background: ${(info.size / 1e3).toFixed(0)} KB (${info.width} x ${info.height}), blurred`);
