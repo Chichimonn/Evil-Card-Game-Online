@@ -1,12 +1,13 @@
 import { CardItem, CardPassive } from '../types/card';
 import { BattlefieldUnit } from '../types/game';
-import { PASSIVES_REMOVED, PASSIVES_REMOVED_THIS_TURN } from './unitPassives';
+import { PASSIVES_REMOVED, PASSIVES_REMOVED_THIS_TURN, getUnitPassives } from './unitPassives';
+import { getHexDistance } from './hexGridMath';
 import { getRequirementsList, unitMatchesRequirement } from './reinforceRules';
 import { getCardClasses } from './unitClasses';
 
 /**
- * Attaching (the fairies' Harmony passives): "If this unit has no cards under it, it may attach to a friendly unit with
- * [requirement]. While this card is attached to a unit, [bonus]. This effect does not stack."
+ * Attaching (the fairies' Harmony passives): "This unit may attach to a friendly unit with
+ * [requirement]. While attached to a unit, [bonus]. This effect does not stack." (it must have no cards under it).
  *
  * Card data: a passive with { type: 'attach', if: 'self.hasNoCardsUnder', requires, stacks: false, whileAttached: [...] }.
  * A unit with such a passive attaches by moving onto the tile of a friendly unit that meets `requires` (the Move
@@ -15,7 +16,7 @@ import { getCardClasses } from './unitClasses';
  *   { promotedCards: { exactly: N } }                                   exactly N cards under it
  *   { promotedCards: { exactly: 2, differentTypes: true } }             ...that share no class
  *   { promotedCards: { exactly: 2, sameTypeOrSharedNameWord: true } }   ...that share a class or a word in their names
- *   { tribute: N }                                                      a Tribute N card
+ *   { tribute: N } or { tribute: [N, M] }                               a Tribute N (or M) card
  * The attached card leaves play and rides on the unit (unit.attachedCards); it goes to the graveyard when that unit
  * leaves play, and stays with it when it is promoted or fused.
  *
@@ -66,6 +67,8 @@ export function getCardsUnder(unit: BattlefieldUnit): CardItem[] {
 export function canAttachOnto(mover: BattlefieldUnit | null | undefined, target: BattlefieldUnit | null | undefined): boolean {
   if (!mover || !target || mover.instanceId === target.instanceId) return false;
   if (mover.owner !== target.owner || target.card.isWall) return false;
+  // A unit that lets others attach to it (e.g. Barracks), whatever the mover's passives, and as many as move under it
+  if (acceptsAttachFrom(target, mover)) return true;
   if (mover.statuses?.includes(PASSIVES_REMOVED) || mover.statuses?.includes(PASSIVES_REMOVED_THIS_TURN)) return false;
   const attach = getAttachPassive(mover.card);
   if (!attach) return false;
@@ -74,6 +77,25 @@ export function canAttachOnto(mover: BattlefieldUnit | null | undefined, target:
   if (!meetsAttachRequirement(target, attach.effect.requires)) return false;
   // "A unit may have only 1 attached card"
   if ((target.attachedCards || []).length > 0) return false;
+  return true;
+}
+
+/**
+ * "During each other friendly basic unit's turn, if that unit has no cards under it and it is surrounding this unit, it
+ * may move under this unit. If it does, attach it to this unit, and that unit's turn ends" (e.g. Barracks: { type:
+ * 'acceptsAttach', requires: { basic, noCardsUnder, surrounding }, endsTurn }): whether `target` takes `mover` this way.
+ * (The mover moves onto it with its own move, during its own turn.)
+ */
+export function acceptsAttachFrom(target: BattlefieldUnit, mover: BattlefieldUnit): boolean {
+  if (mover.instanceId === target.instanceId || mover.owner !== target.owner) return false;
+  const eff: any = getUnitPassives(target)
+    .flatMap((p) => p.effects || [])
+    .find((e: any) => e.type === 'acceptsAttach');
+  if (!eff) return false;
+  const req = eff.requires || {};
+  if (req.basic && (mover.card.basic !== true || mover.card.type === 'token' || mover.card.isWall)) return false;
+  if (req.noCardsUnder && (getCardsUnder(mover).length > 0 || (mover.attachedCards || []).length > 0 || mover.carriedUnit)) return false;
+  if (req.surrounding && mover.hexId && target.hexId && getHexDistance(mover.hexId, target.hexId) !== 1) return false;
   return true;
 }
 
@@ -124,8 +146,10 @@ const canDifferInType = (a: Set<string>, b: Set<string>) =>
 /** Whether `unit` meets an attach requirement (see the module comment). */
 export function meetsAttachRequirement(unit: BattlefieldUnit, requires: any): boolean {
   if (!requires) return true;
-  if (typeof requires.tribute === 'number') {
-    if (unit.card.reinforce?.mode !== 'tribute' || (unit.card.reinforce.count ?? 0) !== requires.tribute) return false;
+  // (a number, or a list of the Tribute counts allowed, e.g. [2, 3] for "Tribute 2 or Tribute 3")
+  if (typeof requires.tribute === 'number' || Array.isArray(requires.tribute)) {
+    const allowed: number[] = Array.isArray(requires.tribute) ? requires.tribute : [requires.tribute];
+    if (unit.card.reinforce?.mode !== 'tribute' || !allowed.includes(unit.card.reinforce.count ?? 0)) return false;
   }
   const pc = requires.promotedCards;
   if (pc) {

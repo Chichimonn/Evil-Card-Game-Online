@@ -38,6 +38,64 @@ export const initialCardsData: CardsDataSchema = {
   ],
   "tokens": [
     {
+      "id": "demolition_crane",
+      "name": "Demolition Crane",
+      "hp": 20,
+      "ap": 2,
+      "art": "art/tokens/demolition_crane.png",
+      "passives": [
+        {
+          "id": "heavy_machine",
+          "name": "Heavy Machine",
+          "trigger": "static",
+          "text": "This unit cannot move, take a turn, or use the universal draw action. Any friendly unit surrounding this one can use Tag Team on it, including units that cannot normally use Tag Team.",
+          "effects": [
+            {
+              "type": "cannotMove",
+              "target": "self"
+            },
+            {
+              "type": "cannotTakeTurn",
+              "target": "self"
+            },
+            {
+              "type": "cannotUse",
+              "action": "universalDrawAction",
+              "target": "self"
+            },
+            {
+              "type": "tagTeamFromSurrounding"
+            }
+          ],
+          "script": null
+        }
+      ],
+      "abilities": [
+        {
+          "id": "wrecking_ball",
+          "name": "Wrecking Ball",
+          "cost": 2,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 16 damage. Knockback 1.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 16,
+              "hits": 1
+            },
+            {
+              "type": "knockback",
+              "target": "hitUnit",
+              "distance": 1
+            }
+          ],
+          "script": null
+        }
+      ]
+    },
+    {
       "id": "obstructing_wall",
       "name": "Obstructing Wall",
       "hp": 12,
@@ -1346,6 +1404,7 @@ export const initialCardsData: CardsDataSchema = {
     {
       "id": "garnet_mage", "set": "Realms of Man",
       "name": "Garnet Mage",
+      "sittingOut": true,
       "type": "unit",
       "basic": true,
       "reinforce": {
@@ -13387,13 +13446,12 @@ export const initialCardsData: CardsDataSchema = {
           "id": "reassemble",
           "name": "Reassemble",
           "trigger": "self.dies",
-          "text": "When this unit dies, you may discard a card. If this unit is a skeleton and you discarded a card this way, reinforce it again immediately from your graveyard for free. When this unit is reinforced this way, place 8 damage on it.",
+          "text": "Cards under this unit have no effect on it. When this unit dies, if it was a basic unit with no cards under it, you may select a card from your hand. If you do, reinforce this card again immediately from your graveyard for free and place the selected card under it.",
           "effects": [
             {
               "type": "reassemble",
-              "if": "self.isSkeleton",
-              "discard": 1,
-              "damage": 8
+              "if": "self.basicWithNoCardsUnder",
+              "placeFromHandUnder": 1
             }
           ]
         }
@@ -13458,13 +13516,12 @@ export const initialCardsData: CardsDataSchema = {
           "id": "reassemble",
           "name": "Reassemble",
           "trigger": "self.dies",
-          "text": "When this unit dies, you may discard a card. If this unit is a skeleton and you discarded a card this way, reinforce it again immediately from your graveyard for free. When this unit is reinforced this way, place 7 damage on it.",
+          "text": "Cards under this unit have no effect on it. When this unit dies, if it was a basic unit with no cards under it, you may select a card from your hand. If you do, reinforce this card again immediately from your graveyard for free and place the selected card under it.",
           "effects": [
             {
               "type": "reassemble",
-              "if": "self.isSkeleton",
-              "discard": 1,
-              "damage": 7
+              "if": "self.basicWithNoCardsUnder",
+              "placeFromHandUnder": 1
             }
           ]
         }
@@ -13530,13 +13587,12 @@ export const initialCardsData: CardsDataSchema = {
           "id": "reassemble",
           "name": "Reassemble",
           "trigger": "self.dies",
-          "text": "When this unit dies, you may discard a card. If this unit is a skeleton and you discarded a card this way, reinforce it again immediately from your graveyard for free. When this unit is reinforced this way, place 6 damage on it.",
+          "text": "Cards under this unit have no effect on it. When this unit dies, if it was a basic unit with no cards under it, you may select a card from your hand. If you do, reinforce this card again immediately from your graveyard for free and place the selected card under it.",
           "effects": [
             {
               "type": "reassemble",
-              "if": "self.isSkeleton",
-              "discard": 1,
-              "damage": 6
+              "if": "self.basicWithNoCardsUnder",
+              "placeFromHandUnder": 1
             }
           ]
         }
@@ -13597,13 +13653,12 @@ export const initialCardsData: CardsDataSchema = {
           "id": "reassemble",
           "name": "Reassemble",
           "trigger": "self.dies",
-          "text": "When this unit dies, you may discard a card. If this unit is a skeleton and you discarded a card this way, reinforce it again immediately from your graveyard for free. When this unit is reinforced this way, place 10 damage on it.",
+          "text": "Cards under this unit have no effect on it. When this unit dies, if it was a basic unit with no cards under it, you may select a card from your hand. If you do, reinforce this card again immediately from your graveyard for free and place the selected card under it.",
           "effects": [
             {
               "type": "reassemble",
-              "if": "self.isSkeleton",
-              "discard": 1,
-              "damage": 10
+              "if": "self.basicWithNoCardsUnder",
+              "placeFromHandUnder": 1
             }
           ]
         }
@@ -13682,13 +13737,12 @@ export const initialCardsData: CardsDataSchema = {
           "id": "reassemble",
           "name": "Reassemble",
           "trigger": "self.dies",
-          "text": "When this unit dies, you may discard a card. If this unit is a skeleton and you discarded a card this way, reinforce it again immediately from your graveyard for free. When this unit is reinforced this way, place 7 damage on it.",
+          "text": "Cards under this unit have no effect on it. When this unit dies, if it was a basic unit with no cards under it, you may select a card from your hand. If you do, reinforce this card again immediately from your graveyard for free and place the selected card under it.",
           "effects": [
             {
               "type": "reassemble",
-              "if": "self.isSkeleton",
-              "discard": 1,
-              "damage": 7
+              "if": "self.basicWithNoCardsUnder",
+              "placeFromHandUnder": 1
             }
           ]
         }
@@ -13738,9 +13792,9 @@ export const initialCardsData: CardsDataSchema = {
       ]
     },
     {
-      "id": "arcane_skeleton",
+      "id": "skeleton_battle_mage",
       "set": "Soul Festival 2026",
-      "name": "Arcane Skeleton",
+      "name": "Skeleton Battle Mage",
       "type": "unit",
       "basic": true,
       "reinforce": {
@@ -13748,19 +13802,18 @@ export const initialCardsData: CardsDataSchema = {
       },
       "hp": 18,
       "ap": 2,
-      "art": "art/arcane_skeleton.png",
+      "art": "art/skeleton_battle_mage.png",
       "passives": [
         {
           "id": "reassemble",
           "name": "Reassemble",
           "trigger": "self.dies",
-          "text": "When this unit dies, you may discard a card. If this unit is a skeleton and you discarded a card this way, reinforce it again immediately from your graveyard for free. When this unit is reinforced this way, place 9 damage on it.",
+          "text": "Cards under this unit have no effect on it. When this unit dies, if it was a basic unit with no cards under it, you may select a card from your hand. If you do, reinforce this card again immediately from your graveyard for free and place the selected card under it.",
           "effects": [
             {
               "type": "reassemble",
-              "if": "self.isSkeleton",
-              "discard": 1,
-              "damage": 9
+              "if": "self.basicWithNoCardsUnder",
+              "placeFromHandUnder": 1
             }
           ]
         }
@@ -13783,8 +13836,8 @@ export const initialCardsData: CardsDataSchema = {
           ]
         },
         {
-          "id": "soul_harvest",
-          "name": "Soul Harvest",
+          "id": "keratin_harvest",
+          "name": "Keratin Harvest",
           "cost": 2,
           "text": "Deals 7 damage. Heal up to 3 damage from this unit.",
           "range": [
@@ -14787,6 +14840,7 @@ export const initialCardsData: CardsDataSchema = {
       "id": "conjured_bonelord",
       "set": "Soul Festival 2026",
       "name": "Conjured Bonelord",
+      "sittingOut": true,
       "type": "unit",
       "basic": false,
       "reinforce": {
@@ -14883,6 +14937,7 @@ export const initialCardsData: CardsDataSchema = {
       "id": "clammering_bonesnake",
       "set": "Soul Festival 2026",
       "name": "Clammering Bonesnake",
+      "sittingOut": true,
       "type": "unit",
       "basic": false,
       "reinforce": {
@@ -15368,6 +15423,7 @@ export const initialCardsData: CardsDataSchema = {
       "id": "ossified_direwyrm",
       "set": "Soul Festival 2026",
       "name": "Ossified Direwyrm",
+      "sittingOut": true,
       "type": "unit",
       "basic": false,
       "reinforce": {
@@ -15669,6 +15725,7 @@ export const initialCardsData: CardsDataSchema = {
       "id": "skull_union_monarchy",
       "set": "Soul Festival 2026",
       "name": "Skull-Union Monarchy",
+      "sittingOut": true,
       "type": "unit",
       "basic": false,
       "reinforce": {
@@ -16470,7 +16527,7 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Galvanic Harmony",
           "trigger": "static",
           "optional": true,
-          "text": "If this unit has no cards under it, it may move under a friendly unit with exactly 2 promoted cards that do not share any types. If it does, attach it to that unit. While this card is attached to a unit, that unit starts its turn with +1 AP. This effect does not stack.",
+          "text": "This unit may attach to a friendly unit with exactly 2 promoted cards that do not share any types. While attached to a unit, that unit starts its turn with +1 AP. This effect does not stack.",
           "effects": [
             {
               "type": "attach",
@@ -16536,7 +16593,7 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Echoing Harmony",
           "trigger": "static",
           "optional": true,
-          "text": "If this unit has no cards under it, it may move under a friendly unit with exactly 2 promoted cards that share at least 1 type. If it does, attach it to that unit. While this card is attached to a unit, once during each of that unit's turns, after it uses a 1AP attack, it may use that attack again for free, except it deals 2 damage less on the first hit, to a minimum of 1 damage. This effect does not stack.",
+          "text": "This unit may attach to a friendly unit with exactly 2 promoted cards that share at least 1 type. While attached to a unit, once during each of that unit's turns, after it uses a 1AP attack, it may use that attack again for free, except it deals 2 damage less on the first hit, to a minimum of 1 damage. This effect does not stack.",
           "effects": [
             {
               "type": "attach",
@@ -16614,7 +16671,7 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Agile Harmony",
           "trigger": "static",
           "optional": true,
-          "text": "If this unit has no cards under it, it may move under a friendly unit with exactly 2 promoted cards. If it does, attach it to that unit. While this card is attached to a unit, once during each of that unit's turns, that unit may place itself on an empty surrounding tile for free. This effect does not stack.",
+          "text": "This unit may attach to a friendly unit with exactly 2 promoted cards. While attached to a unit, once during each of that unit's turns, that unit may place itself on an empty surrounding tile for free. This effect does not stack.",
           "effects": [
             {
               "type": "attach",
@@ -16681,7 +16738,7 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Fortifying Harmony",
           "trigger": "static",
           "optional": true,
-          "text": "If this unit has no cards under it, it may move under a friendly unit with exactly 1 promoted card. If it does, attach it to that unit. While this card is attached to a unit, that unit has 6 more HP. This effect does not stack.",
+          "text": "This unit may attach to a friendly unit with exactly 1 promoted card. While attached to a unit, that unit has 6 more HP. This effect does not stack.",
           "effects": [
             {
               "type": "attach",
@@ -16743,14 +16800,14 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Bountiful Harmony",
           "trigger": "static",
           "optional": true,
-          "text": "If this unit has no cards under it, it may move under a friendly unit with Tribute 2. If it does, attach it to that unit. While this card is attached to a unit, once during each of that unit's turns, when it kills an enemy non-token unit, draw 1 card. This effect does not stack.",
+          "text": "This unit may attach to a friendly unit with Tribute 2 or Tribute 3. While attached to a unit, once during each of that unit's turns, when it kills an enemy non-token unit, draw 1 card. This effect does not stack.",
           "effects": [
             {
               "type": "attach",
               "target": "friendlyUnit",
               "if": "self.hasNoCardsUnder",
               "requires": {
-                "tribute": 2
+                "tribute": [2, 3]
               },
               "stacks": false,
               "whileAttached": [
@@ -16792,6 +16849,7 @@ export const initialCardsData: CardsDataSchema = {
       "id": "restorative_fairy",
       "set": "Flutter of Fairies",
       "name": "Restorative Fairy",
+      "sittingOut": true,
       "type": "unit",
       "basic": true,
       "reinforce": {
@@ -16806,7 +16864,7 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Mending Harmony",
           "trigger": "static",
           "optional": true,
-          "text": "If this unit has no cards under it, it may move under a friendly unit with Tribute 3. If it does, attach it to that unit. While this card is attached to a unit, at the end of each of your turns, if that unit is damaged and was not healed this turn, it heals 2 damage. This effect does not stack.",
+          "text": "This unit may attach to a friendly unit with Tribute 3. While attached to a unit, at the end of each of your turns, if that unit is damaged and was not healed this turn, it heals 2 damage. This effect does not stack.",
           "effects": [
             {
               "type": "attach",
@@ -16868,7 +16926,7 @@ export const initialCardsData: CardsDataSchema = {
           "name": "Prescient Harmony",
           "trigger": "static",
           "optional": true,
-          "text": "If this unit has no cards under it, it may move under a friendly unit with exactly 3 promoted cards. If it does, attach it to that unit. While this card is attached to a unit, at the start of each of your turns, look at the top card of your deck. You may put it on the bottom of your deck. This effect does not stack.",
+          "text": "This unit may attach to a friendly unit with exactly 3 promoted cards. While attached to a unit, at the start of each of your turns, look at the top card of your deck. You may put it on the bottom of your deck. This effect does not stack.",
           "effects": [
             {
               "type": "attach",
@@ -25849,6 +25907,405 @@ export const initialCardsData: CardsDataSchema = {
           ]
         }
       ]
+    },
+    {
+      "id": "chariot_engineer",
+      "set": "Arena of Champions",
+      "name": "Chariot Engineer",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 17,
+      "ap": 2,
+      "art": "art/chariot_engineer.png",
+      "passives": [],
+      "abilities": [
+        {
+          "id": "roll_into_battle",
+          "name": "Roll into Battle",
+          "cost": 1,
+          "range": [
+            1,
+            1
+          ],
+          "rangeText": "1",
+          "target": "friendlyUnit",
+          "targetText": "targets a friendly unit",
+          "tags": [
+            "inspiring"
+          ],
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "The target armours up to 4, then moves up to 2 tiles straight forward. If a unit blocks it, it stops there and this ability deals 5 damage to that unit. Use only once per turn.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "target",
+              "upTo": 4
+            },
+            {
+              "type": "rollForward",
+              "target": "target",
+              "distance": {
+                "max": 2
+              },
+              "blockedDamage": 5
+            }
+          ]
+        },
+        {
+          "id": "tire_iron",
+          "name": "Tire Iron",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 5 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 5,
+              "hits": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reliable_siege_engineer",
+      "set": "Arena of Champions",
+      "name": "Reliable Siege Engineer",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 17,
+      "ap": 2,
+      "art": "art/reliable_siege_engineer.png",
+      "passives": [
+        {
+          "id": "added_plating",
+          "name": "Added Plating",
+          "trigger": "static",
+          "text": "When this unit causes another unit to gain armour, that unit gains an additional 1 armour for each card under it (any maximums still apply).",
+          "effects": [
+            {
+              "type": "armourGainBonus",
+              "target": "otherUnits",
+              "amount": {
+                "perCardUnderTarget": 1
+              }
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "quick_fix",
+          "name": "Quick Fix",
+          "cost": 1,
+          "range": [
+            1,
+            1
+          ],
+          "rangeText": "1",
+          "target": "friendlyUnit",
+          "targetText": "friendly target",
+          "tags": [
+            "melee"
+          ],
+          "text": "If the target has no armour, it gains 4 armour to a maximum of 7.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "target",
+              "amount": 4,
+              "cap": 7,
+              "if": "target.noArmour"
+            }
+          ]
+        },
+        {
+          "id": "compressor_blast",
+          "name": "Compressor Blast",
+          "cost": 2,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 7 damage and applies knockback 1. Then, if the target did not move, hits again for 7 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 7,
+              "hits": 1
+            },
+            {
+              "type": "knockback",
+              "target": "hitUnit",
+              "distance": 1
+            },
+            {
+              "type": "hitAgain",
+              "amount": 7,
+              "if": "target.notMovedByKnockback"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "skyship_travel_organizer",
+      "set": "Arena of Champions",
+      "name": "Skyship Travel Organizer",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 17,
+      "ap": 2,
+      "art": "art/skyship_travel_organizer.png",
+      "passives": [
+        {
+          "id": "automated_reception",
+          "name": "Automated Reception",
+          "trigger": "friendlyBasicUnitReturnedToHand",
+          "text": "Whenever an effect causes you to return a basic unit you control to hand, reinforce immediately for free. If you do, you must choose a basic unit this way.",
+          "effects": [
+            {
+              "type": "reinforce",
+              "from": "hand",
+              "free": true,
+              "filter": {
+                "basic": true
+              }
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "boarding_call",
+          "name": "Boarding Call",
+          "cost": 1,
+          "range": [
+            1,
+            1
+          ],
+          "rangeText": "1",
+          "target": "friendlyUnit",
+          "targetText": "a friendly basic unit surrounding this unit",
+          "text": "Return a friendly basic unit surrounding this unit to its owner's hand. Place each card attached to it in that card's owner's graveyard.",
+          "effects": [
+            {
+              "type": "returnToHand",
+              "target": "target",
+              "filter": {
+                "basic": true
+              }
+            }
+          ]
+        },
+        {
+          "id": "security_protocol",
+          "name": "Security Protocol",
+          "cost": 1,
+          "range": [
+            1,
+            3
+          ],
+          "rangeText": "1-3",
+          "target": "unit",
+          "text": "Deals 4 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "heavy_machine_operator",
+      "set": "Arena of Champions",
+      "name": "Heavy Machine Operator",
+      "type": "unit",
+      "basic": true,
+      "reinforce": {
+        "mode": "basic"
+      },
+      "hp": 18,
+      "ap": 2,
+      "art": "art/heavy_machine_operator.png",
+      "passives": [
+        {
+          "id": "smooth_operator",
+          "name": "Smooth Operator",
+          "trigger": "self.usesTagTeam",
+          "text": "When this unit uses Tag Team on a Demolition Crane, the Demolition Crane deals an additional 2 damage on the first hit of its next attack this turn.",
+          "effects": [
+            {
+              "type": "buffNextAttack",
+              "target": "tagTeamPartner",
+              "ifPartner": "demolition_crane",
+              "amount": 2,
+              "scope": "firstHit"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "grease_gun",
+          "name": "Grease Gun",
+          "cost": 1,
+          "range": [
+            1,
+            2
+          ],
+          "rangeText": "1-2",
+          "target": "unit",
+          "text": "Deals 4 damage.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 4,
+              "hits": 1
+            }
+          ]
+        },
+        {
+          "id": "call_in_equipment",
+          "name": "Call in Equipment",
+          "cost": 1,
+          "range": [
+            1,
+            1
+          ],
+          "rangeText": "1",
+          "target": "emptyTile",
+          "targetText": "empty surrounding tile",
+          "text": "If you do not control a Demolition Crane token, create one on an empty surrounding tile (It is a token with 20HP, 2AP, Passive- Heavy Machine, and Wrecking Ball).",
+          "effects": [
+            {
+              "type": "createToken",
+              "token": "demolition_crane",
+              "tile": "chosenEmptySurrounding",
+              "if": "noFriendlyToken:demolition_crane"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "solid_bunker",
+      "set": "Arena of Champions",
+      "name": "Solid Bunker",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "promote",
+        "requirement": [
+          [
+            "Engineer"
+          ]
+        ]
+      },
+      "hp": 30,
+      "ap": 3,
+      "art": "art/solid_bunker.png",
+      "passives": [
+        {
+          "id": "barracks",
+          "name": "Barracks",
+          "trigger": "static",
+          "text": "This unit cannot use the universal move action, and can only use other universal actions if it has at least 1 card attached. During each other friendly basic unit's turn, if that unit has no cards under it and it is surrounding this unit, it may move under this unit. If it does, attach it to this unit, and that unit's turn ends.",
+          "effects": [
+            {
+              "type": "cannotUse",
+              "action": "universalMoveAction",
+              "target": "self"
+            },
+            {
+              "type": "universalActionsNeedAttached",
+              "min": 1
+            },
+            {
+              "type": "acceptsAttach",
+              "requires": {
+                "basic": true,
+                "noCardsUnder": true,
+                "surrounding": true
+              },
+              "endsTurn": true
+            }
+          ]
+        },
+        {
+          "id": "lone_survivor",
+          "name": "Lone Survivor",
+          "trigger": "self.dies",
+          "text": "When this unit dies, choose a card under it. That card takes its place (that unit is now in play, and starts with no damage counters).",
+          "effects": [
+            {
+              "type": "cardUnderTakesPlace"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "necessary_repairs",
+          "name": "Necessary Repairs",
+          "cost": 1,
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Armour up to 8. Then, this unit heals damage up to the number of cards under it. Use only once per turn.",
+          "effects": [
+            {
+              "type": "armour",
+              "target": "self",
+              "upTo": 8
+            },
+            {
+              "type": "heal",
+              "target": "self",
+              "amount": {
+                "perCardUnderSelf": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "deploy",
+          "name": "Deploy",
+          "cost": 1,
+          "range": [
+            1,
+            1
+          ],
+          "rangeText": "1",
+          "target": "emptyTile",
+          "targetText": "empty tile target",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Choose a card under this one (Either the promoted unit or an attached card. This unit remains in place even with no promoted card). Place it on the target tile (it is now in play and starts with no damage counters). Use only once per turn.",
+          "effects": [
+            {
+              "type": "deployCardUnder",
+              "tile": "target"
+            }
+          ]
+        }
+      ]
     }
   ]
 };
@@ -25861,6 +26318,7 @@ annotateEffectSources(initialCardsData);
  * look ids up through resolveCardId.
  */
 export const RENAMED_CARD_IDS: Record<string, string> = {
+  arcane_skeleton: 'skeleton_battle_mage', // Arcane Skeleton became Skeleton Battle Mage
   topaz_mage: 'lightning_mage', // Topaz Mage became Lightning Mage (Bridging the Gap)
   alien_invader: 'frozen_alien_invader', // Alien Invader became Frozen Alien Invader
   opal_mage: 'ocean_pearl_mage', // Opal Mage became Ocean Pearl Mage

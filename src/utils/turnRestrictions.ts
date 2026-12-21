@@ -681,6 +681,14 @@ export function getMustMoveFirstBlock(
  */
 export function getUniversalMoveBar(unit: BattlefieldUnit | null | undefined): string | null {
   if (!unit) return null;
+  // "This unit cannot use the universal move action" (e.g. Barracks: { type: 'cannotUse', action: 'universalMoveAction',
+  // target: 'self' }), and the rest of its universal actions only with a card attached (see getUniversalActionsBar)
+  const noMove = getUnitPassives(unit).find((p) =>
+    (p.effects || []).some(
+      (e: any) => e.type === 'cannotUse' && e.action === 'universalMoveAction' && (!e.target || e.target === 'self')
+    )
+  );
+  if (noMove) return noMove.name;
   const counts = unit.usedTurnCounts || {};
   const ab = [...(unit.card.abilities || []), ...(unit.grantedAbilities || [])].find(
     (a) =>
@@ -688,6 +696,24 @@ export function getUniversalMoveBar(unit: BattlefieldUnit | null | undefined): s
       ((a.effects || []) as any[]).some((e) => e.type === 'barUniversalMove' && (e.target === 'self' || !e.target))
   );
   return ab ? ab.name : null;
+}
+
+/**
+ * "...can only use other universal actions if it has at least 1 card attached" (e.g. Barracks: { type:
+ * 'universalActionsNeedAttached', min }): why it can't use the universal Draw, Reinforce and Tag-Team actions now, or
+ * null.
+ */
+export function getUniversalActionsBar(unit: BattlefieldUnit | null | undefined): string | null {
+  if (!unit) return null;
+  for (const p of getUnitPassives(unit)) {
+    const e: any = (p.effects || []).find((x: any) => x.type === 'universalActionsNeedAttached');
+    if (!e) continue;
+    const min = typeof e.min === 'number' ? e.min : 1;
+    if ((unit.attachedCards || []).length < min) {
+      return `${p.name}: ${unit.card.name} needs at least ${min} card${min === 1 ? '' : 's'} attached to use universal actions.`;
+    }
+  }
+  return null;
 }
 
 /** AP cost of the universal move action for this unit right now. */
@@ -714,6 +740,12 @@ export function canChooseUnitForTurn(
   if (getStartingApForTurn(unit, units).startingAp <= 0) {
     return { allowed: false, reason: `${unit.card.name} has no AP to take a turn with.` };
   }
+  // "This unit cannot ... take a turn" (e.g. Heavy Machine: { type: 'cannotTakeTurn', target: 'self' }; it acts only
+  // through another unit's Tag-Team)
+  const noTurn = getUnitPassives(unit).find((p) =>
+    (p.effects || []).some((e: any) => e.type === 'cannotTakeTurn' && (!e.target || e.target === 'self'))
+  );
+  if (noTurn) return { allowed: false, reason: `${noTurn.name}: ${unit.card.name} cannot take a turn.` };
   if (!unit.statuses?.includes(TURN_DENIED)) return { allowed: true };
   const hasOther = Object.values(units).some(
     (u) => u.owner === player && u.instanceId !== unit.instanceId && !u.card.isWall && u.card.type !== 'token'

@@ -34,7 +34,8 @@ export const CLASSES = [
   'Mage', // indigo
   'Assassin', // violet
   'Sage', // purple
-  'Fairy' // magenta
+  'Fairy', // magenta
+  'Engineer' // brass (own colour only)
 ];
 
 /**

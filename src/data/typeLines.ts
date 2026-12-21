@@ -12,6 +12,7 @@ export const TYPE_LINES: Record<string, string> = {
   "apparition": "Token Unit.", // Apparition
   "illusory_wall": "Token Unit.", // Illusory Wall
   "cyclone": "Token Unit.", // Cyclone
+  "demolition_crane": "Token Unit.", // Demolition Crane
 
   // ---- Realms of Man ----
   "sentinel_knight": "Basic Unit.", // Sentinel Knight
@@ -185,7 +186,7 @@ export const TYPE_LINES: Record<string, string> = {
   "skeleton_sage": "Basic Unit.", // Skeleton Sage
   "calcified_skeleton": "Basic Unit.", // Calcified Skeleton
   "skeleton_archer": "Basic Unit.", // Skeleton Archer
-  "arcane_skeleton": "Basic Unit.", // Arcane Skeleton
+  "skeleton_battle_mage": "Basic Unit.", // Skeleton Battle Mage
   "ghost_knight": "Basic Unit.", // Ghost Knight
   "ghost_plunderer": "Basic Unit.", // Ghost Plunderer
   "ghost_assassin": "Basic Unit.", // Ghost Assassin
@@ -332,4 +333,11 @@ export const TYPE_LINES: Record<string, string> = {
   "leviathan_of_lonely_clouds": "Tribute 2: At least 1 Nimbus.", // Leviathan of Lonely Clouds
   "silverglow_ape_chieftain": "Tribute 2: At least 1 Lunar.", // Silverglow Ape Chieftain
   "ravenous_sandshark": "Tribute 2: At least 1 Desert.", // Ravenous Sandshark
+
+  // ---- Arena of Champions ----
+  "chariot_engineer": "Basic Unit.", // Chariot Engineer
+  "reliable_siege_engineer": "Basic Unit.", // Reliable Siege Engineer
+  "skyship_travel_organizer": "Basic Unit.", // Skyship Travel Organizer
+  "heavy_machine_operator": "Basic Unit.", // Heavy Machine Operator
+  "solid_bunker": "Promote an Engineer.", // Solid Bunker
 };

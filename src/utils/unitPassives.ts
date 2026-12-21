@@ -63,6 +63,9 @@ export function getDrawBlock(unit: BattlefieldUnit | null | undefined, board?: R
     p.effects?.some((e: any) => isDrawBlockEffect(e) && (!e.target || e.target === 'self'))
   );
   if (own) return `${own.name}: it can't draw`;
+  // (only with a card attached, e.g. Barracks)
+  const needsAttached = getUnitPassives(unit).find((p) => p.effects?.some((e: any) => e.type === 'universalActionsNeedAttached'));
+  if (needsAttached && (unit.attachedCards || []).length === 0) return `${needsAttached.name}: it needs a card attached to draw`;
   if (!board) return null;
   const hex = Object.keys(board).find((h) => board[h].instanceId === unit.instanceId);
   if (!hex) return null;

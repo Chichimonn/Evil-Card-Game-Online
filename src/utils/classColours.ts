@@ -17,7 +17,7 @@ import { CLASSES, getCardClasses } from './unitClasses';
 
 // Classes added after the rainbow was set, that only ever have a colour of their own (below): left out of the rainbow so
 // adding them doesn't move every other class's hue
-const OWN_COLOUR_ONLY = ['Desert', 'Ocean', 'Warden', 'Blood', 'Illusion', 'Soul', 'Smokescreen', 'Serpent'];
+const OWN_COLOUR_ONLY = ['Desert', 'Ocean', 'Warden', 'Blood', 'Illusion', 'Soul', 'Smokescreen', 'Serpent', 'Engineer'];
 // The classes in rainbow order: each gets an evenly spaced hue, alternately a little lighter and darker
 const CLASS_ORDER = CLASSES.filter((c) => !OWN_COLOUR_ONLY.includes(c));
 const START_HUE = 5;
@@ -89,7 +89,8 @@ Object.assign(CLASS_COLOURS, {
   Illusion: '#1c6b66', // dark turquoise
   Soul: '#2cb6dc', // a bright blue, like Ghost's but brighter and bluer
   Smokescreen: '#232426', // a very dark grey, almost black (its second colour, a lighter shade, is the smoke)
-  Serpent: '#1f4d2c' // dark green (deeper than Plant's vibrant green)
+  Serpent: '#1f4d2c', // dark green (deeper than Plant's vibrant green)
+  Engineer: '#8c6d2c' // worn brass, like gears and rivets (duller than Solar's amber, warmer than Drakeling's copper)
 });
 
 // A one-class card's second colour, where it isn't just a shade of the first (see shadeOf)

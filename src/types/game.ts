@@ -95,8 +95,10 @@ export interface BattlefieldUnit {
   // The units on the tiles around it when it was chosen to take a turn, and which turn (e.g. Walking Compass: "a friendly
   // unit that started its turn next to this unit")
   startedTurnNextTo?: { turn: number; ids: string[] };
-  // e.g. Soul Lantern: the cards of units this one killed, placed under it instead of their owners' graveyards (out of
-  // play; each goes to its owner's graveyard when this unit dies or puts them back, e.g. Lantern Smash)
+  // Cards placed under this unit that aren't its promoted cards, e.g. Soul Lantern: the cards of units this one killed,
+  // placed under it instead of their owners' graveyards; Reassemble: the card from hand placed under a skeleton reinforced
+  // again (out of play, no effect on it; each goes to its owner's graveyard when this unit leaves play or puts them back,
+  // e.g. Lantern Smash)
   soulCards?: { card: CardItem; owner: PlayerId }[];
   engulfedCard?: CardItem | null; // e.g. Engulf: the enemy unit placed under this one (out of play; counts as its promoted unit)
   // e.g. the fairies' Harmony passives: cards attached to this unit (out of play, riding on it); see utils/fairyAttachments

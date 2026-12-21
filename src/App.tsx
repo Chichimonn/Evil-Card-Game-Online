@@ -161,6 +161,7 @@ import {
   getAttachPassive,
   getAttachBonuses,
   getAttachMaxHpBonus,
+  getCardsUnder,
 } from './utils/fairyAttachments';
 import { getAbilityHitStructure, executeSequentialHits, AttackExecutionOptions, AttackHit, getAbilitySelfDamage, applyAttackerBonusPassives, reduceNonAttackDamage, getFalloffDamageBase, getDamageFromTarget, extraHitConditionHolds } from './utils/attackLogic';
 import {
@@ -279,6 +280,7 @@ import {
   MOVE_TAX,
   MOVE_TAX_REST_OF_TURN,
   isUnitMovementDisabled,
+  getUniversalActionsBar,
   hasSelfCannotMovePassive,
   CANNOT_MOVE,
   CANNOT_MOVE_NEXT_OWN_TURN_PENDING,
@@ -1132,6 +1134,15 @@ export default function App() {
     sourceTitle: string;
     apCost?: number;
   } | null>(null);
+  // "Whenever an effect causes you to return a basic unit you control to hand, reinforce immediately for free. If you do,
+  // you must choose a basic unit this way" (e.g. Automated Reception): waiting for the board and hand to update after the
+  // return, then the player chooses a basic unit card in hand (see the effect after startAbilityReinforce)
+  const [receptionPending, setReceptionPending] = useState<{
+    player: PlayerId;
+    unitHex: string;
+    afterAp: number;
+    sourceTitle: string;
+  } | null>(null);
   // The universal Reinforce tile was clicked: the hand cards that can be reinforced, and the tiles they could go to,
   // light up until a card is chosen and placed, or the player cancels (local screen only)
   const [reinforcePicking, setReinforcePicking] = useState(false);
@@ -1642,6 +1653,8 @@ export default function App() {
     turn: 0
   });
   const attachLoadGenRef = useRef(0);
+  // Attached cards taken off a unit into play (e.g. by Deploy), not to the graveyard: skipped once by the tracker below
+  const attachReleasedRef = useRef<CardItem[]>([]);
   useEffect(() => {
     const counts = new Map<CardItem, { owner: PlayerId; n: number }>();
     const add = (u: BattlefieldUnit) =>
@@ -1654,7 +1667,11 @@ export default function App() {
     if (prev.gen === attachLoadGenRef.current && gamePhase === 'playing' && turnCount >= prev.turn) {
       const gone: Record<PlayerId, CardItem[]> = { player1: [], player2: [] };
       prev.counts.forEach((v, card) => {
-        for (let i = counts.get(card)?.n || 0; i < v.n; i++) gone[v.owner].push(card);
+        for (let i = counts.get(card)?.n || 0; i < v.n; i++) {
+          const r = attachReleasedRef.current.indexOf(card);
+          if (r >= 0) attachReleasedRef.current.splice(r, 1);
+          else gone[v.owner].push(card);
+        }
       });
       if (gone.player1.length) setPlayer1Graveyard((g) => [...g, ...gone.player1]);
       if (gone.player2.length) setPlayer2Graveyard((g) => [...g, ...gone.player2]);
@@ -2090,6 +2107,35 @@ export default function App() {
     showNotification(`🧚 ${mover.card.name} (${via}) attached to ${target.card.name} on ${toHex}.${state}`);
     appendLog('move', `${mover.card.name} attached to ${target.card.name} (${via})`, mover.owner);
     switchTurn(false);
+  };
+
+  // Every card under a unit, its attached cards included (e.g. for Added Plating, Necessary Repairs)
+  const countCardsUnder = (u: BattlefieldUnit): number => getCardsUnder(u).length + (u.attachedCards || []).length;
+  // "When this unit causes another unit to gain armour, that unit gains an additional 1 armour for each card under it
+  // (any maximums still apply)" (e.g. Added Plating: { type: 'armourGainBonus', target: 'otherUnits', amount: {
+  // perCardUnderTarget } }): the extra armour the giver adds when it armours the receiver
+  const getArmourGainBonus = (giver: BattlefieldUnit, receiver: BattlefieldUnit): number => {
+    if (giver.instanceId === receiver.instanceId) return 0;
+    let bonus = 0;
+    getUnitPassives(giver).forEach((p) =>
+      (p.effects || []).forEach((e: any) => {
+        if (e.type === 'armourGainBonus' && typeof e.amount?.perCardUnderTarget === 'number') {
+          bonus += e.amount.perCardUnderTarget * countCardsUnder(receiver);
+        }
+      })
+    );
+    return bonus;
+  };
+  // The armour a unit ends with when another armours it from an armour effect: { amount, cap? } gains amount (to the
+  // cap); { upTo } armours up to N. The giver's Added Plating adds to what it gains (the cap still applies).
+  const giveArmour = (giver: BattlefieldUnit, receiver: BattlefieldUnit, eff: any): number => {
+    const cur = receiver.armour;
+    const cap = typeof eff.cap === 'number' ? eff.cap : typeof eff.max === 'number' ? eff.max : Infinity;
+    let after = cur;
+    if (typeof eff.amount === 'number') after = cur + eff.amount;
+    else if (typeof eff.upTo === 'number') after = Math.max(cur, eff.upTo);
+    if (after > cur) after += getArmourGainBonus(giver, receiver);
+    return Math.max(cur, Math.min(cap, after));
   };
 
   // Damage from passives (moving, knockback riders, splashes, ...) resolved on a board: graveyard, Embedded Press and
@@ -2777,11 +2823,12 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unitsOnBoard, activeTurnUnitHex]);
 
-  // "When this unit dies, you may discard a card. If this unit is a Skeleton, and you do, reinforce it again immediately
-  // from your graveyard for free. When this unit is reinforced this way, place N damage on it" (e.g. Reassemble):
-  // { trigger: 'self.dies', effects: [{ type: 'reassemble', if: 'self.isSkeleton', discard: 1, damage: N }] }. Its owner
-  // picks a card to discard (or declines), then an empty tile on their back row. A unit that isn't a Skeleton (e.g.
-  // Faceless King carrying the passive) may still discard, but is not reinforced.
+  // "Cards under this unit have no effect on it. When this unit dies, if it was a basic unit with no cards under it, you
+  // may select a card from your hand. If you do, reinforce this card again immediately from your graveyard for free and
+  // place the selected card under it" (e.g. Reassemble): { trigger: 'self.dies', effects: [{ type: 'reassemble', if:
+  // 'self.basicWithNoCardsUnder', placeFromHandUnder: 1 }] }. Its owner picks a card from their hand (or declines), then
+  // an empty tile on their back row. The card from hand rides under the unit (out of play, giving it nothing; it goes to
+  // its owner's graveyard when the unit leaves play), so the unit, which now has a card under it, can't reassemble again.
   // (the board as last rendered, for choices answered later)
   const unitsOnBoardRef = useRef(unitsOnBoard);
   unitsOnBoardRef.current = unitsOnBoard;
@@ -2795,15 +2842,14 @@ export default function App() {
     }
     return null;
   };
-  const getReassembleDamage = (unit: BattlefieldUnit): number | null => {
+  // "If it was a basic unit with no cards under it" (if: 'self.basicWithNoCardsUnder'): a Basic Unit card (not one
+  // promoted, fused or carrying a copy of the passive, e.g. Faceless King) with nothing under it or attached to it
+  const reassembles = (unit: BattlefieldUnit): boolean => {
     const e = getReassembleEffect(unit);
-    return e ? (typeof e.damage === 'number' ? e.damage : 0) : null;
-  };
-  // "If this unit is a Skeleton" (if: 'self.isSkeleton'): its card has the Skeleton class
-  const reassembleRises = (unit: BattlefieldUnit): boolean => {
-    const e = getReassembleEffect(unit);
-    if (!e) return false;
-    if (e.if === 'self.isSkeleton') return hasClass(unit.card, 'Skeleton');
+    if (!e || unit.card.type === 'token') return false;
+    if (e.if === 'self.basicWithNoCardsUnder') {
+      return unit.card.basic === true && getCardsUnder(unit).length === 0 && (unit.attachedCards || []).length === 0;
+    }
     return true;
   };
   // (several at once are offered one after another, each with the hand and board as they are by then)
@@ -2818,83 +2864,74 @@ export default function App() {
       });
     };
     const owner = dead.owner;
-    const damage = getReassembleDamage(dead) ?? 0;
     const hand = handsRef.current[owner];
     const backRow = owner === 'player1' ? 1 : 6;
     const card = dead.card;
     if (hand.length === 0) {
-      showNotification(`Reassemble: ${card.name} died, but its owner has no card to discard.`);
+      showNotification(`Reassemble: ${card.name} died, but its owner has no card in hand to place under it.`);
+      next();
+      return;
+    }
+    const board = unitsOnBoardRef.current;
+    // (not a tile its owner can't Reinforce onto, e.g. in range 1 of an enemy Sealed Gate)
+    const sealed = getSealedReinforceHexes(owner, board);
+    const tiles = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((c) => `${c}${backRow}`).filter((h) => !board[h] && !sealed.has(h));
+    if (tiles.length === 0) {
+      showNotification(`Reassemble: there's no empty tile on its owner's back row it can be reinforced on, so ${card.name} stays in the graveyard.`);
       next();
       return;
     }
     const DECLINE = '__decline__';
-    const rises = reassembleRises(dead);
     askCardChoice(
       {
         title: `Reassemble: ${card.name}`,
         player: owner,
-        message: rises
-          ? `${card.name} died. Discard a card to reinforce it again from your graveyard for free, with ${damage} damage on it?`
-          : `${card.name} died. You may discard a card, but it isn't a Skeleton, so it won't be reinforced.`,
-        options: [...hand.map((c, i) => ({ label: `Discard ${c.name}`, value: String(i), card: c })), { label: "Don't discard", value: DECLINE }]
+        message: `${card.name} died. Select a card from your hand to reinforce it again from your graveyard for free, with that card under it (the card has no effect on it)?`,
+        options: [...hand.map((c, i) => ({ label: `Place ${c.name} under it`, value: String(i), card: c })), { label: "Don't", value: DECLINE }]
       },
       (v) => {
-        const discarded = v === DECLINE ? undefined : hand[parseInt(v, 10)];
-        if (!discarded) {
+        const selected = v === DECLINE ? undefined : hand[parseInt(v, 10)];
+        if (!selected) {
           next();
           return;
         }
         const setHand = owner === 'player1' ? setPlayer1Hand : setPlayer2Hand;
         const setGrave = owner === 'player1' ? setPlayer1Graveyard : setPlayer2Graveyard;
-        // Not a Skeleton: the discard happens, nothing is reinforced
-        if (!rises) {
+        const place = (tile: string) => {
+          // (the tile may have filled while the choice was open)
+          if (unitsOnBoardRef.current[tile]) {
+            showNotification(`Reassemble: ${tile} is no longer empty, so ${card.name} stays in the graveyard.`);
+            next();
+            return;
+          }
           setHand((h) => {
-            const at = h.indexOf(discarded);
+            const at = h.indexOf(selected);
             return at < 0 ? h : [...h.slice(0, at), ...h.slice(at + 1)];
           });
-          setGrave((g) => [...g, discarded]);
-          showNotification(`Reassemble: discarded ${discarded.name}; ${card.name} isn't a Skeleton, so it stays in the graveyard.`);
-          next();
-          return;
-        }
-        const board = unitsOnBoardRef.current;
-        // (not a tile its owner can't Reinforce onto, e.g. in range 1 of an enemy Sealed Gate)
-        const sealed = getSealedReinforceHexes(owner, board);
-        const tiles = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((c) => `${c}${backRow}`).filter((h) => !board[h] && !sealed.has(h));
-        if (tiles.length === 0) {
-          showNotification(`Reassemble: there's no empty tile on your back row it can be reinforced on, so ${card.name} stays in the graveyard.`);
-          next();
-          return;
-        }
-        setHand((h) => {
-          const at = h.indexOf(discarded);
-          return at < 0 ? h : [...h.slice(0, at), ...h.slice(at + 1)];
-        });
-        setGrave((g) => [...g, discarded]);
-        const place = (tile: string) => {
           setGrave((g) => {
-            const at = g.findIndex((c) => c.id === card.id);
+            const at = g.map((c) => c.id).lastIndexOf(card.id);
             return at < 0 ? g : [...g.slice(0, at), ...g.slice(at + 1)];
           });
           setUnitsOnBoard((b) => {
             if (b[tile]) return b;
-            const next = {
+            return {
               ...b,
               [tile]: {
                 instanceId: newInstanceId('unit'),
                 card,
                 owner,
                 hexId: tile,
-                damageCounters: damage,
+                damageCounters: 0,
                 armour: 0,
                 currentAp: card.ap,
-                promotedCards: []
+                promotedCards: [],
+                soulCards: [{ card: selected, owner }]
               } as BattlefieldUnit
             };
-            return next;
           });
           playCardDrawSound();
-          showNotification(`Reassemble: discarded ${discarded.name}; ${card.name} is reinforced on ${tile} with ${damage} damage.`);
+          showNotification(`Reassemble: ${card.name} is reinforced on ${tile}, with ${selected.name} under it.`);
+          appendLog('unit', `${card.name} reassembled on ${tile} (${selected.name} placed under it)`, owner);
           next();
         };
         if (tiles.length === 1) place(tiles[0]);
@@ -2915,6 +2952,67 @@ export default function App() {
     );
   };
 
+  // The cards under a unit that can be taken out into play (e.g. by Deploy, Lone Survivor): its promoted cards, other cards
+  // placed under it and its attached cards, each with where it is kept
+  type CardUnderRef = { card: CardItem; from: 'promoted' | 'soul' | 'attached'; index: number; owner: PlayerId };
+  const listCardsUnder = (u: BattlefieldUnit): CardUnderRef[] => [
+    ...(u.promotedCards || []).map((card, index) => ({ card, from: 'promoted' as const, index, owner: u.owner })),
+    ...(u.soulCards || []).map((s, index) => ({ card: s.card, from: 'soul' as const, index, owner: s.owner })),
+    ...(u.attachedCards || []).map((card, index) => ({ card, from: 'attached' as const, index, owner: u.owner }))
+  ];
+  const describeCardUnder = (c: CardUnderRef) =>
+    `${c.card.name}${c.from === 'attached' ? ' (attached)' : c.from === 'promoted' ? ' (promoted)' : ''}`;
+  // A card taken out from under a unit, now in play on its own: no damage counters, no armour, no cards under it
+  const freshUnitOf = (card: CardItem, owner: PlayerId, hex: string): BattlefieldUnit => ({
+    instanceId: newInstanceId(card.id),
+    card: allCardList.find((c) => c.id === card.id) || card,
+    owner,
+    hexId: hex,
+    damageCounters: 0,
+    armour: 0,
+    currentAp: 0,
+    promotedCards: []
+  });
+  // "When this unit dies, choose a card under it. That card takes its place (that unit is now in play, and starts with
+  // no damage counters)" (e.g. Lone Survivor: { trigger: 'self.dies', effects: [{ type: 'cardUnderTakesPlace' }] })
+  const hasLoneSurvivor = (u: BattlefieldUnit): boolean =>
+    getUnitPassives(u).some((p) => p.trigger === 'self.dies' && (p.effects || []).some((e: any) => e.type === 'cardUnderTakesPlace')) &&
+    listCardsUnder(u).length > 0;
+  const offerLoneSurvivor = (list: { hex: string; unit: BattlefieldUnit }[]) => {
+    const [first, ...rest] = list;
+    if (!first) return;
+    const passive = getUnitPassives(first.unit).find((p) => p.trigger === 'self.dies')!;
+    const cards = listCardsUnder(first.unit);
+    const place = (c: CardUnderRef) => {
+      // (its attached and other cards under it went to the graveyard as it died: this one comes back out)
+      if (c.from !== 'promoted') takeCardFromGraveyard(c.owner, c.card.id);
+      setUnitsOnBoard((prev) => {
+        const spot = [first.hex, ...getSurroundingHexes(first.hex)].find((h) => !prev[h]);
+        if (!spot) return prev;
+        return { ...prev, [spot]: freshUnitOf(c.card, first.unit.owner, spot) };
+      });
+      playCardDrawSound();
+      showNotification(`${passive.name}: ${c.card.name} takes ${first.unit.card.name}'s place.`);
+      appendLog('unit', `${c.card.name} took ${first.unit.card.name}'s place (${passive.name})`, first.unit.owner);
+      if (rest.length) setTimeout(() => offerLoneSurvivor(rest));
+    };
+    if (cards.length === 1) {
+      place(cards[0]);
+      return;
+    }
+    setTimeout(() =>
+      askCardChoice(
+        {
+          title: `${passive.name}: ${first.unit.card.name}`,
+          message: `${first.unit.card.name} died. Choose a card under it to take its place.`,
+          player: first.unit.owner,
+          options: cards.map((c, i) => ({ label: describeCardUnder(c), value: String(i) }))
+        },
+        (value) => place(cards[parseInt(value, 10)] || cards[0])
+      )
+    );
+  };
+
   // "When this unit dies" (e.g. Firebird's Death Knell): a unit with such a passive that left the board (and wasn't
   // moved, or engulfed) died; its blast goes off around the tile it was on
   const lastBoardRef = useRef<Record<string, { unit: BattlefieldUnit; hex: string }>>({});
@@ -2930,6 +3028,7 @@ export default function App() {
     const blasts: { hex: string; unit: BattlefieldUnit }[] = [];
     const released: { hex: string; unit: BattlefieldUnit }[] = [];
     const reassembling: BattlefieldUnit[] = [];
+    const survivors: { hex: string; unit: BattlefieldUnit }[] = [];
     const dropped: { hex: string; unit: BattlefieldUnit }[] = [];
     Object.entries(prev).forEach(([id, p]) => {
       // "When this unit dies, place all of the cards under it in their owner's graveyards as well" (e.g. Soul Lantern)
@@ -2944,10 +3043,12 @@ export default function App() {
       if (p.unit.card.type !== 'token' && !offBoard) recordNonTokenDeath(p.unit.owner, turnCount, activePlayer);
       if (getDeathBlast(p.unit, p.hex, unitsOnBoard).length > 0) blasts.push(p);
       if (p.unit.engulfedCard && p.unit.engulfedOwner) released.push(p);
-      if (p.unit.card.type !== 'token' && getReassembleDamage(p.unit) !== null) reassembling.push(p.unit);
+      if (reassembles(p.unit)) reassembling.push(p.unit);
+      if (hasLoneSurvivor(p.unit)) survivors.push(p);
     });
     leftPlayAliveRef.current.clear();
     if (reassembling.length > 0) offerReassemble(reassembling);
+    if (survivors.length > 0) offerLoneSurvivor(survivors);
     if (blasts.length === 0 && released.length === 0 && dropped.length === 0) return;
     setUnitsOnBoard((b) => {
       let next = b;
@@ -4244,6 +4345,42 @@ export default function App() {
     showNotification(`${sourceTitle}: You may Reinforce ${card.name} now (${hint}), or click Skip.`);
   };
 
+  // Automated Reception's free reinforce (see receptionPending): chosen once the returned card is in hand
+  useEffect(() => {
+    const r = receptionPending;
+    if (!r) return;
+    setReceptionPending(null);
+    const hand = r.player === 'player1' ? player1Hand : player2Hand;
+    const choices = hand
+      .map((card, idx) => ({ card, idx }))
+      .filter(({ card }) => card.type === 'unit' && card.basic === true && canReinforceCardNow(card, r.player));
+    if (choices.length === 0) {
+      showNotification(`${r.sourceTitle}: no basic unit in hand can be reinforced right now.`);
+      if (r.afterAp <= 0) endTurnAfterPopups();
+      return;
+    }
+    askCardChoice(
+      {
+        title: r.sourceTitle,
+        message: `${r.sourceTitle}: you may reinforce a basic unit from your hand for free.`,
+        player: r.player,
+        options: [
+          ...choices.map(({ card, idx }) => ({ label: card.name, value: String(idx) })),
+          { label: "Don't reinforce", value: 'none' }
+        ]
+      },
+      (value) => {
+        const chosen = value === 'none' ? null : choices.find((c) => String(c.idx) === value);
+        if (!chosen) {
+          if (r.afterAp <= 0) endTurnAfterPopups();
+          return;
+        }
+        startAbilityReinforce(chosen.card, chosen.idx, r.player, r.unitHex, r.afterAp, r.sourceTitle);
+      }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [receptionPending]);
+
   // What to click to reinforce a card, by how it is reinforced
   const reinforceHint = (card: CardItem): string => {
     const mode = card.reinforce?.mode || 'basic';
@@ -4268,6 +4405,8 @@ export default function App() {
     if ((u.usedTurnCounts?.[UNIVERSAL_REINFORCE_KEY] || 0) > 0 || usedThisTurn('reinforce')) return 'A unit has already used Reinforce this turn (once per turn).';
     const heatBlock = getMustMoveFirstBlock(u, unitsOnBoard);
     if (heatBlock) return heatBlock;
+    const attachedBar = getUniversalActionsBar(u);
+    if (attachedBar) return attachedBar;
     if (u.currentAp < UNIVERSAL_REINFORCE_COST) return `Reinforcing costs ${UNIVERSAL_REINFORCE_COST} AP, and ${u.card.name} has ${u.currentAp} AP left.`;
     return null;
   };
@@ -4381,18 +4520,40 @@ export default function App() {
   // turn doesn't end, see switchTurn). If the commander is gone by then, or has no AP left, the turn ends.
   const tagTeamFinishedRef = useRef<string | null>(null);
 
-  // The friendly units this unit could tag in (any other with AP on its card)
+  // "Any friendly unit surrounding this one can use Tag Team on it, including units that cannot normally use Tag Team"
+  // (e.g. Heavy Machine: { type: 'tagTeamFromSurrounding' })
+  const isTaggableFromSurrounding = (p: BattlefieldUnit): boolean =>
+    getUnitPassives(p).some((ps) => (ps.effects || []).some((e: any) => e.type === 'tagTeamFromSurrounding'));
+  // Such units around this one (friendly, with AP on their card)
+  const getSurroundingTaggables = (u: BattlefieldUnit): [string, BattlefieldUnit][] => {
+    const uHex = Object.keys(unitsOnBoard).find((h) => unitsOnBoard[h].instanceId === u.instanceId);
+    if (!uHex) return [];
+    return getSurroundingHexes(uHex)
+      .filter((h) => {
+        const p = unitsOnBoard[h];
+        return p && p.owner === u.owner && (p.card.ap || 0) > 0 && isTaggableFromSurrounding(p);
+      })
+      .map((h) => [h, unitsOnBoard[h]] as [string, BattlefieldUnit]);
+  };
+  // The friendly units this unit could tag in (any other with AP on its card); a unit that can't normally use Tag-Team
+  // only those around it that allow it (e.g. a Demolition Crane)
   const getTagTeamPartners = (u: BattlefieldUnit): [string, BattlefieldUnit][] =>
-    Object.entries(unitsOnBoard).filter(
-      ([, p]) => p.owner === u.owner && p.instanceId !== u.instanceId && !p.card.isWall && (p.card.ap || 0) > 0
-    );
+    (u.card.ap || 0) < TAG_TEAM_MIN_CARD_AP
+      ? getSurroundingTaggables(u)
+      : Object.entries(unitsOnBoard).filter(
+          ([, p]) => p.owner === u.owner && p.instanceId !== u.instanceId && !p.card.isWall && (p.card.ap || 0) > 0
+        );
 
   // Why the unit taking the turn can't use Tag-Team now, or null if it can
   const getTagTeamBlock = (u: BattlefieldUnit | null): string | null => {
     if (gamePhase !== 'playing') return 'not during setup';
     if (!u) return 'Choose a unit to take the turn first.';
     if (tagTeam) return `${u.card.name} is acting for ${tagTeam.commanderName}'s Tag-Team.`;
-    if ((u.card.ap || 0) < TAG_TEAM_MIN_CARD_AP) return `Only a unit with at least ${TAG_TEAM_MIN_CARD_AP}AP on its card can use Tag-Team.`;
+    const attachedBar = getUniversalActionsBar(u);
+    if (attachedBar) return attachedBar;
+    if ((u.card.ap || 0) < TAG_TEAM_MIN_CARD_AP && getSurroundingTaggables(u).length === 0) {
+      return `Only a unit with at least ${TAG_TEAM_MIN_CARD_AP}AP on its card can use Tag-Team (or one next to a unit that lets any surrounding unit tag it in, e.g. a Demolition Crane).`;
+    }
     if (lockedAssist || pendingAssistDeployment || providerChain || readySpellReact) return 'Resolve your current action first.';
     if (abilityReinforcePending && !abilityReinforcePending.apCost) {
       return `${abilityReinforcePending.sourceTitle}: Reinforce ${abilityReinforcePending.card.name} or click Skip first.`;
@@ -4452,6 +4613,22 @@ export default function App() {
       return;
     }
     const budget = Math.min(TAG_TEAM_BUDGET, partner.card.ap || 0);
+    // "When this unit uses Tag Team on a Demolition Crane, the Demolition Crane deals an additional 2 damage on the first
+    // hit of its next attack this turn" (e.g. Smooth Operator: { trigger: 'self.usesTagTeam', effects: [{ type:
+    // 'buffNextAttack', target: 'tagTeamPartner', ifPartner: <card id>, amount, scope }] })
+    let partnerBuff: BattlefieldUnit['nextAttackBonus'] = null;
+    getUnitPassives(commander).forEach((ps) => {
+      if (ps.trigger !== 'self.usesTagTeam') return;
+      (ps.effects || []).forEach((e: any) => {
+        if (e.type !== 'buffNextAttack' || e.target !== 'tagTeamPartner' || typeof e.amount !== 'number') return;
+        if (e.ifPartner && partner.card.id !== e.ifPartner) return;
+        partnerBuff = { amount: e.amount, scope: e.scope === 'allHits' ? 'allHits' : 'firstHit', source: ps.name };
+      });
+    });
+    if (partnerBuff) {
+      const b = partnerBuff as NonNullable<BattlefieldUnit['nextAttackBonus']>;
+      showNotification(`${b.source}: ${partner.card.name}'s next attack this turn deals ${b.amount} more on its first hit.`);
+    }
     setUnitsOnBoard((prev) => {
       const c = prev[cHex];
       const p = prev[pHex];
@@ -4475,7 +4652,8 @@ export default function App() {
           usedOnTargets: {},
           movedThisTurn: false,
           movesThisTurn: 0,
-          lockedIn: false
+          lockedIn: false,
+          ...(partnerBuff ? { nextAttackBonus: partnerBuff } : {})
         }
       };
     });
@@ -9030,6 +9208,218 @@ export default function App() {
         return;
       }
 
+      // Subcase 3.0047: "Choose a card under this one (Either the promoted unit or an attached card. This unit remains in
+      // place even with no promoted card). Place it on the target tile (it is now in play and starts with no damage
+      // counters)" (e.g. Deploy: { type: 'deployCardUnder', tile: 'target' }). Paid for as it's used; then the card is chosen.
+      if (activeAbility.effects?.some((e: any) => e.type === 'deployCardUnder') && !unitsOnBoard[hexId]) {
+        const caster = activeTurnUnit;
+        const ability = activeAbility;
+        const cards = listCardsUnder(caster);
+        if (cards.length === 0) {
+          showNotification(`${ability.name}: there is no card under ${caster.card.name} to deploy.`);
+          return;
+        }
+        const newAp = Math.max(0, caster.currentAp - cost);
+        const nextCounts = recordAbilityUse(caster.usedTurnCounts || {}, ability);
+        setUnitsOnBoard((prev) => {
+          const h = Object.keys(prev).find((k) => prev[k].instanceId === caster.instanceId);
+          return h ? { ...prev, [h]: { ...prev[h], currentAp: newAp, usedTurnCounts: nextCounts } } : prev;
+        });
+        setActiveAbility(null);
+        const tile = hexId;
+        const deploy = (c: CardUnderRef) => {
+          if (c.from === 'attached') attachReleasedRef.current.push(c.card);
+          setUnitsOnBoard((prev) => {
+            const h = Object.keys(prev).find((k) => prev[k].instanceId === caster.instanceId);
+            if (!h || prev[tile]) return prev;
+            const u = prev[h];
+            const without = <T,>(list: T[] | undefined) => (list || []).filter((_, i) => i !== c.index);
+            const updated: BattlefieldUnit =
+              c.from === 'promoted'
+                ? { ...u, promotedCards: without(u.promotedCards) }
+                : c.from === 'soul'
+                  ? { ...u, soulCards: without(u.soulCards) }
+                  : { ...u, attachedCards: without(u.attachedCards) };
+            return { ...prev, [h]: updated, [tile]: freshUnitOf(c.card, caster.owner, tile) };
+          });
+          playCardDrawSound();
+          showNotification(`${caster.card.name} used ${ability.name}: ${c.card.name} is deployed on ${tile}. (${cost} AP spent, ${newAp} AP remaining).`);
+          appendLog('unit', `${c.card.name} deployed on ${tile} from under ${caster.card.name} (${ability.name})`);
+          if (cost > 0 && newAp <= 0) switchTurn(false);
+        };
+        if (cards.length === 1) deploy(cards[0]);
+        else
+          askCardChoice(
+            {
+              title: ability.name,
+              message: `Choose a card under ${caster.card.name} to place on ${tile}.`,
+              player: activePlayer,
+              options: cards.map((c, i) => ({ label: describeCardUnder(c), value: String(i) }))
+            },
+            (value) => deploy(cards[parseInt(value, 10)] || cards[0])
+          );
+        return;
+      }
+
+      // Subcase 3.0048: "Return a friendly basic unit surrounding this unit to its owner's hand. Place each card attached to
+      // it in that card's owner's graveyard" (e.g. Boarding Call): { type: 'returnToHand', target: 'target', filter: {
+      // basic: true } }. Its attached cards go to the graveyard as it leaves play (see attachedTrackRef), and so do any
+      // other cards under it. Then any friendly Automated Reception reinforces for free (see receptionPending).
+      const returnEff: any = activeAbility.effects?.find((e: any) => e.type === 'returnToHand' && e.target === 'target');
+      if (returnEff && unitsOnBoard[hexId]) {
+        const target = unitsOnBoard[hexId];
+        const caster = activeTurnUnit;
+        const casterHex = activeTurnUnitHex;
+        const ability = activeAbility;
+        if (target.owner !== activePlayer || (returnEff.filter?.basic && target.card.basic !== true) || target.card.isWall) {
+          showNotification(`${ability.name} can only target a friendly basic unit.`);
+          return;
+        }
+        const newAp = Math.max(0, caster.currentAp - cost);
+        const nextCounts = recordAbilityUse(caster.usedTurnCounts || {}, ability);
+        const printed = allCardList.find((c) => c.id === target.card.id) || target.card;
+        const underCards = (target.soulCards || []).map((s) => s);
+        setUnitsOnBoard((prev) => {
+          const next = { ...prev };
+          const h = Object.keys(next).find((k) => next[k].instanceId === target.instanceId);
+          if (h) delete next[h];
+          const cHex = Object.keys(next).find((k) => next[k].instanceId === caster.instanceId) || casterHex;
+          if (next[cHex]) next[cHex] = { ...next[cHex], currentAp: newAp, usedTurnCounts: nextCounts };
+          return next;
+        });
+        if (target.owner === 'player1') setPlayer1Hand((hand) => [...hand, printed]);
+        else setPlayer2Hand((hand) => [...hand, printed]);
+        underCards.forEach((s) => addCardToGraveyard(s.owner, s.card));
+        playCardDrawSound();
+        setActiveAbility(null);
+        showNotification(`🛫 ${caster.card.name} used ${ability.name}: ${target.card.name} returned to its owner's hand. (${cost} AP spent, ${newAp} AP remaining).`);
+        appendLog('unit', `${target.card.name} returned to hand (${ability.name})`);
+        // "Whenever an effect causes you to return a basic unit you control to hand, reinforce immediately for free"
+        const reception = Object.values(unitsOnBoard)
+          .filter((u) => u.owner === activePlayer && u.instanceId !== target.instanceId)
+          .flatMap((u) => getUnitPassives(u).filter((p) => p.trigger === 'friendlyBasicUnitReturnedToHand'))[0];
+        if (reception && target.card.basic === true) {
+          setReceptionPending({ player: activePlayer, unitHex: casterHex, afterAp: newAp, sourceTitle: reception.name });
+          return;
+        }
+        if (cost > 0 && newAp <= 0) switchTurn(false);
+        return;
+      }
+
+      // Subcase 3.0049: armour on a friendly target, read from data (e.g. Quick Fix: { type: 'armour', target: 'target',
+      // amount, cap, if: 'target.noArmour' }; Roll into Battle: { upTo }), then, for Roll into Battle, a roll straight
+      // forward: { type: 'rollForward', target: 'target', distance: { max }, blockedDamage }. "The target ... moves up to 2
+      // tiles straight forward. If a unit blocks it, it stops there and this ability deals 5 damage to that unit."
+      const friendArmourEff: any = activeAbility.effects?.find((e: any) => e.type === 'armour' && e.target === 'target');
+      const rollEff: any = activeAbility.effects?.find((e: any) => e.type === 'rollForward' && e.target === 'target');
+      if ((friendArmourEff || rollEff) && unitsOnBoard[hexId] && unitsOnBoard[hexId].owner === activePlayer) {
+        const target = unitsOnBoard[hexId];
+        const caster = activeTurnUnit;
+        const casterHex = activeTurnUnitHex;
+        const ability = activeAbility;
+        const newAp = Math.max(0, caster.currentAp - cost);
+        const nextCounts = recordAbilityUse(caster.usedTurnCounts || {}, ability);
+        const conditionHolds = !friendArmourEff?.if || (friendArmourEff.if === 'target.noArmour' && target.armour === 0);
+        const armourAfter = friendArmourEff && conditionHolds && !isImmuneToNonDamageEffects(target)
+          ? giveArmour(caster, target, friendArmourEff)
+          : target.armour;
+        const gained = armourAfter - target.armour;
+        setUnitsOnBoard((prev) => {
+          const next = { ...prev };
+          if (next[hexId]) next[hexId] = { ...next[hexId], armour: Math.max(next[hexId].armour, armourAfter) };
+          if (next[casterHex]) next[casterHex] = { ...next[casterHex], currentAp: newAp, usedTurnCounts: nextCounts };
+          return next;
+        });
+        playCardDrawSound();
+        setActiveAbility(null);
+        const armourNote = !friendArmourEff
+          ? ''
+          : !conditionHolds
+            ? ` ${target.card.name} already has armour: no armour gained.`
+            : ` ${target.card.name} ${gained > 0 ? `gained ${gained} armour (${armourAfter})` : 'gained no armour'}.`;
+        const apNote = ` (${cost} AP spent, ${newAp} AP remaining).`;
+        appendLog('unit', `${caster.card.name} used ${ability.name} on ${target.card.name}${gained > 0 ? `: +${gained} armour` : ''}`);
+        const finish = () => {
+          if (cost > 0 && newAp <= 0) switchTurn(false);
+        };
+        if (!rollEff) {
+          showNotification(`🔧 ${caster.card.name} used ${ability.name}.${armourNote}${apNote}`);
+          finish();
+          return;
+        }
+        // The tiles straight forward (toward the enemy back row), as far as it can go, and the unit that blocks it
+        const maxRoll = typeof rollEff.distance?.max === 'number' ? rollEff.distance.max : rollEff.distance || 1;
+        const reachable: string[] = [];
+        let blockerHex: string | null = null;
+        let at = hexId;
+        for (let i = 0; i < maxRoll; i++) {
+          const ahead = getTileBehindFor(at, activePlayer);
+          if (!ahead) break;
+          if (unitsOnBoard[ahead]) {
+            blockerHex = ahead;
+            break;
+          }
+          reachable.push(ahead);
+          at = ahead;
+        }
+        const cantMove = isUnitMovementDisabled(target) || isImmuneToNonDamageEffects(target);
+        if (cantMove || (reachable.length === 0 && !blockerHex)) {
+          showNotification(`🔧 ${caster.card.name} used ${ability.name}.${armourNote} ${target.card.name} can't roll forward.${apNote}`);
+          finish();
+          return;
+        }
+        const blockDamage = typeof rollEff.blockedDamage === 'number' ? rollEff.blockedDamage : 0;
+        const roll = (stops: number, hit: boolean) => {
+          const path = reachable.slice(0, stops);
+          const targetId = target.instanceId;
+          setUnitsOnBoard((prev) => {
+            let next = { ...prev };
+            const from = Object.keys(next).find((h) => next[h].instanceId === targetId);
+            if (!from) return prev;
+            const dest = path[path.length - 1];
+            if (dest && !next[dest]) {
+              const u = next[from];
+              delete next[from];
+              next[dest] = { ...u, hexId: dest };
+              next = applyMoveTriggers(next, targetId, path, from, false, activePlayer);
+            }
+            if (hit && blockerHex && next[blockerHex]) {
+              next = resolvePassiveDamage(next, [{ hex: blockerHex, amount: blockDamage, source: ability.name }]);
+            }
+            return next;
+          });
+          const blocker = blockerHex ? unitsOnBoard[blockerHex] : null;
+          showNotification(
+            `🔧 ${caster.card.name} used ${ability.name}.${armourNote}${path.length ? ` ${target.card.name} rolled forward to ${path[path.length - 1]}.` : ''}${hit && blocker ? ` It ran into ${blocker.card.name}: ${blockDamage} damage.` : ''}${apNote}`
+          );
+          if (path.length) appendLog('move', `${target.card.name} rolled to ${path[path.length - 1]} (${ability.name})`);
+          finish();
+        };
+        const blocker = blockerHex ? unitsOnBoard[blockerHex] : null;
+        askCardChoice(
+          {
+            title: ability.name,
+            message: `How far does ${target.card.name} roll forward?${blocker ? ` Rolling all the way runs into ${blocker.card.name} on ${blockerHex} for ${blockDamage} damage.` : ''}`,
+            player: activePlayer,
+            board: 'tile',
+            options: [
+              ...reachable.map((h, i) => ({
+                label: i === reachable.length - 1 && blocker ? `Roll to ${h}, stopping short` : `Roll to ${h}`,
+                value: `stop:${i + 1}`,
+                hex: h
+              })),
+              ...(blocker ? [{ label: `Roll into ${blocker.card.name} (${blockDamage} damage)`, value: 'hit', hex: blockerHex! }] : []),
+              { label: "Don't roll", value: 'stop:0' }
+            ]
+          },
+          (value) => {
+            if (value === 'hit') roll(reachable.length, true);
+            else roll(parseInt(value.split(':')[1], 10) || 0, false);
+          }
+        );
+        return;
+      }
+
       // Subcase 3.005: a ward on a friendly target (e.g. Moonlight Ward): { type: 'wardNextAttack', target: 'friendlyTarget',
       // preventUpTo }. "Until the end of your opponent's next turn, the next time that unit would take damage from an
       // attack, prevent up to N of that damage. This effect does not stack."
@@ -11928,6 +12318,15 @@ export default function App() {
           let next = prev;
           const hexOf = (id: string) => Object.keys(next).find((h) => next[h].instanceId === id);
           if (knockbackDestination && !isDefeated) next = applyKnockbackRiders(next, riderAttacker, riderTargetId);
+          // "Then, if the target did not move, hits again for 7 damage" (e.g. Compressor Blast): { type: 'hitAgain',
+          // amount, if: 'target.notMovedByKnockback' }. Not moved: blocked, immune, or a knockback that couldn't apply.
+          const hitAgainEff: any = riderAbility.effects?.find(
+            (e: any) => e.type === 'hitAgain' && e.if === 'target.notMovedByKnockback' && typeof e.amount === 'number'
+          );
+          if (hitAgainEff && !isDefeated && !isFeedingFrenzy && !(knockbackDestination && knockbackDestination.tilesMoved > 0)) {
+            const tHex = hexOf(riderTargetId);
+            if (tHex) next = resolvePassiveDamage(next, [{ hex: tHex, amount: hitAgainEff.amount, source: riderAbility.name }]);
+          }
           // "This unit and the target apply knockback 1 to each other" (e.g. Mutual Bounce): the target pushes this unit
           // straight away from the tile it was on: { type: 'knockback', target: 'self', awayFrom: 'target', distance }
           const bounceEff: any = riderAbility.effects?.find(
@@ -15641,8 +16040,17 @@ export default function App() {
     //   { type: 'reduceDamageDealt', target: 'enemyUnits', amount, appliesTo: 'itsAttacks' } (e.g. Maddening Fog: during
     //     the opponent's next turn; read as that much less on the first hit of each attack)
     const selfHeal: any = ability.effects?.find(
-      (e: any) => e.type === 'heal' && (e.target === 'self' || e.target === 'selfAndFriendlyUnitsSurroundingSelf') && typeof e.amount === 'number'
+      (e: any) =>
+        e.type === 'heal' &&
+        (e.target === 'self' || e.target === 'selfAndFriendlyUnitsSurroundingSelf') &&
+        (typeof e.amount === 'number' || typeof e.amount?.perCardUnderSelf === 'number')
     );
+    // (an amount counted from the cards under the caster, e.g. Necessary Repairs: "heals damage up to the number of cards
+    // under it": { perCardUnderSelf: 1 }, counting its promoted cards, other cards under it and attached cards)
+    const selfHealAmount: number =
+      typeof selfHeal?.amount === 'number'
+        ? selfHeal.amount
+        : (selfHeal?.amount?.perCardUnderSelf || 0) * countCardsUnder(activeTurnUnit);
     const isFirstAbility = getAbilitiesUsedThisTurn(activeTurnUnit) === 0;
     const blindEff: any = ability.effects?.find(
       (e: any) => e.type === 'cannotUseRangedAttacks' && e.target === 'enemyUnitsSurroundingSelf'
@@ -15728,7 +16136,7 @@ export default function App() {
         healHexes.forEach((h) => {
           const u = next[h];
           if (!u || (h !== casterHexForBuff && isImmuneToNonDamageEffects(u))) return;
-          next = { ...next, [h]: { ...u, damageCounters: Math.max(0, u.damageCounters - selfHeal.amount) } };
+          next = { ...next, [h]: { ...u, damageCounters: Math.max(0, u.damageCounters - selfHealAmount) } };
         });
       }
       if (blinds) {
@@ -15781,7 +16189,7 @@ export default function App() {
     playCardDrawSound();
     const armourNow = armourAfter(activeTurnUnit.armour);
     showNotification(
-      `${activeTurnUnit.card.name} used ${ability.name}! (${selfHeal ? `healed ${selfHeal.amount}${selfHeal.target === 'self' ? '' : ' (with surrounding friendly units)'}, ` : ''}${blinds ? "surrounding enemies can't use ranged attacks until the end of your opponent's next turn, " : ''}${fogEff ? `your opponent's attacks deal ${fogEff.amount} less next turn, ` : ''}${ability.effects?.some((e: any) => e.type === 'immune' && e.to === 'knockback') ? "can't be knocked back until your next turn, " : ''}${burstDamage > 0 ? `${burstDamage} damage to surrounding enemies, ` : ''}${armourNow !== activeTurnUnit.armour ? `Armour now ${armourNow}, ` : ''}${selfScorch ? 'surrounding tiles scorched, ' : ''}${tokenTax ? `${tokenTaxCount} enemy unit(s) taxed 1AP on their first action, ` : ''}${newReflectStance ? `Reflect Stance active (reflects next ${newReflectStance.triggerType === 'ranged' ? 'ranged attack' : 'attack'}), ` : ''}${((ability.effects || []) as any[])
+      `${activeTurnUnit.card.name} used ${ability.name}! (${selfHeal ? `healed ${selfHealAmount}${selfHeal.target === 'self' ? '' : ' (with surrounding friendly units)'}, ` : ''}${blinds ? "surrounding enemies can't use ranged attacks until the end of your opponent's next turn, " : ''}${fogEff ? `your opponent's attacks deal ${fogEff.amount} less next turn, ` : ''}${ability.effects?.some((e: any) => e.type === 'immune' && e.to === 'knockback') ? "can't be knocked back until your next turn, " : ''}${burstDamage > 0 ? `${burstDamage} damage to surrounding enemies, ` : ''}${armourNow !== activeTurnUnit.armour ? `Armour now ${armourNow}, ` : ''}${selfScorch ? 'surrounding tiles scorched, ' : ''}${tokenTax ? `${tokenTaxCount} enemy unit(s) taxed 1AP on their first action, ` : ''}${newReflectStance ? `Reflect Stance active (reflects next ${newReflectStance.triggerType === 'ranged' ? 'ranged attack' : 'attack'}), ` : ''}${((ability.effects || []) as any[])
         .filter((e) => e.type === 'grantPassive' && e.target === 'self' && e.passive && e.duration === 'thisTurn')
         .map((e) => `${e.passive.name}: ${e.passive.text}, `)
         .join('')}${cost === 0 ? 'Free ability' : `${cost} AP spent`}, ${newAp} AP remaining).`
@@ -19934,8 +20342,9 @@ export default function App() {
       }
     });
     // Tag-Team (while one is under way, its banner and Done are in the player's turn panel). Not shown at all on a unit
-    // with under 3AP on its card, which can never use it.
-    if ((u.card.ap || 0) >= TAG_TEAM_MIN_CARD_AP) {
+    // with under 3AP on its card, which can never use it (unless it is next to a unit any surrounding unit may tag in,
+    // e.g. a Demolition Crane).
+    if ((u.card.ap || 0) >= TAG_TEAM_MIN_CARD_AP || getSurroundingTaggables(u).length > 0) {
       out.push({
         key: 'tagTeam',
         name: 'Tag-Team',

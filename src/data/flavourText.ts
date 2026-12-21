@@ -187,7 +187,7 @@ export const FLAVOUR_TEXT: Record<string, string> = {
   "skeleton_sage": "In the closest facsimile of civilization that skeletons can manage, they always preserve their sages where possible, even those belonging to enemy factions. This is because only those skeletons gifted with necromancy can create more of their kind without living intervention. Otherwise, their bodies would be mere lifeless bone.", // Skeleton Sage
   "calcified_skeleton": "It is long held skeleton lore that the 'undeath' of a living creature is not truly in the flesh or the organs, but in the hair. If it is made of the same material as bone, it stands to reason that their equivalence must be stored there. This skeleton has therefore trained all his undeath for the eventuality of siphoning human vital essence this way.", // Calcified Skeleton
   "skeleton_archer": "Prized highly among skeletons is the mortal art of archery, as allowing the living to close in on them is a surefire way to force oneself to reassemble early and often. This particular one has mastered a technique for hitting a whole group of enemies with arrows all at once.", // Skeleton Archer
-  "arcane_skeleton": "Nobody said necromancy was the only magic skeletons were allowed to possess, even though its power universally gives them undeath. A careful wizard has implanted spellbound gemstones in this skeleton's skull, giving it natural catalysts, which in this case it uses to drain life essence by telekinetically yanking on foes' hair.", // Arcane Skeleton
+  "skeleton_battle_mage": "Nobody said necromancy was the only magic skeletons were allowed to possess, even though its power universally gives them undeath. A careful wizard has implanted spellbound gemstones in this skeleton's skull, giving it natural catalysts, which in this case it uses to drain life essence by telekinetically yanking on foes' hair.", // Skeleton Battle Mage
   "ghost_knight": "In a land so deeply steeped in chaos and magic, the journey of a chivalric oath need not end in death. A knight left to die slowly in possession of his willpower may sometimes leave behind his soul as a ghost. Only upon completion of the knightly quest can the soul find its eternal rest.", // Ghost Knight
   "ghost_plunderer": "Those plunderers covetous enough to journey fruitlessly in pursuit of ultimate fortune oftentimes become wrapped up in tall tales, the rocking of their boats on the sea lulling them into hypnotic belief in the improbable. This may explain the prevalence of ghosts aboard cursed pirate ships at sea.", // Ghost Plunderer
   "ghost_assassin": "It is not terribly uncommon for those ghosts left behind by vendettas to commune with the living, inspiring them to violent murder. What you'll find less often are ghosts, such as this one, who take killing the living upon themselves. This one has many targets, and waits for nobody's aid in efficiently dispatching them.", // Ghost Assassin
@@ -320,4 +320,12 @@ export const FLAVOUR_TEXT: Record<string, string> = {
   "kinetic_super_sludge": "", // Kinetic Super-Sludge
   "crossroads_signkeeper": "", // Crossroads Signkeeper
   "strongarm_foe_wrangler": "", // Strongarm Foe-Wrangler
+
+  // ---- Arena of Champions ----
+  "chariot_engineer": "", // Chariot Engineer
+  "reliable_siege_engineer": "", // Reliable Siege Engineer
+  "skyship_travel_organizer": "", // Skyship Travel Organizer
+  "heavy_machine_operator": "", // Heavy Machine Operator
+  "solid_bunker": "", // Solid Bunker
+  "demolition_crane": "", // Demolition Crane
 };
