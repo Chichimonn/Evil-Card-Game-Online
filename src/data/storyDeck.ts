@@ -73,6 +73,7 @@ export interface CampaignRun {
   owned: StoryDeckEntry[];
   deck: StoryDeckEntry[];
   completed: string[]; // level ids
+  map?: string; // the id of the map they're on (none: the first)
   forks?: Record<string, string>; // the level taken at each fork the player has set off from
   given?: string[]; // ids of the levels whose conversation has given its cards
   seenIntros?: string[]; // ids of the maps whose intro has played
@@ -133,6 +134,7 @@ export function loadCampaign(): CampaignRun {
         deck: saved.deck,
         owned: isCardList(saved.owned) ? saved.owned : saved.deck,
         completed: Array.isArray(saved.completed) ? saved.completed : [],
+        ...(typeof saved.map === 'string' ? { map: saved.map } : {}),
         ...(saved.forks && typeof saved.forks === 'object' ? { forks: saved.forks } : {}),
         ...(Array.isArray(saved.given) ? { given: saved.given } : {}),
         seenIntros: Array.isArray(saved.seenIntros) ? saved.seenIntros : [],

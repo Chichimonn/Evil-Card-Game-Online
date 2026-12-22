@@ -18,6 +18,7 @@ import { LAST_WORDS, REVENGE_CHANCE, REVENGE_LINES, type StoryLevel } from './da
 import { SpeechBubble, speechMs, type Speech } from './components/SpeechBubble';
 import { StoryDeckEntry, completeLevel, loadCampaign, setInBattle, startNewCampaign } from './data/storyDeck';
 import { StoryMode } from './components/StoryMode';
+import { getStoryBackgroundPath } from './utils/storyBackground';
 import {
   ENDLESS_CPU,
   ENDLESS_PLAYER,
@@ -873,14 +874,13 @@ export default function App() {
   // How a wave is numbered for the player. (Ones that come before rolled waves aren't: more are on the way, but that's a surprise.)
   const storyWaveLabel = (wave: number): string => {
     const firstRolled = storyWaves.findIndex((w) => !Array.isArray(w));
-    const unnumbered = firstRolled > 0 ? firstRolled : 0;
+    const unnumbered = storyLevel?.battle?.firstIsAll ? 1 : firstRolled > 0 ? firstRolled : 0;
     return wave > unnumbered && storyWaves.length > 1 ? `Wave ${wave - unnumbered} of ${storyWaves.length - unnumbered}` : '';
   };
   // The computer has a deck and a hand of its own in this match, and plays them (see game/cpuDeck)
   const cpuHasDeck = Boolean(storyLevel?.battle?.deck);
-  // The campaign chooses its own battlefield background (the level's set's, or the default one): the player can't change it there
-  const storyBackgroundSrc = (storyLevel?.background && getSetBackgroundPath({ set: storyLevel.background } as CardItem)) || BOARD_BACKGROUND_SRC;
-  const boardBackgroundSrc = storyLevel ? storyBackgroundSrc : boardBackgroundChoices[boardBackgroundIndex];
+  // The campaign chooses its own battlefield background (the level's own, or the default one): the player can't change it there
+  const boardBackgroundSrc = storyLevel ? getStoryBackgroundPath(storyLevel) : boardBackgroundChoices[boardBackgroundIndex];
   useEffect(() => {
     const src = boardBackgroundSrc;
     if (!src) {
@@ -3257,7 +3257,7 @@ export default function App() {
             storyKillsRef.current[card] = (storyKillsRef.current[card] ?? 0) + 1;
           }
         }
-        const cry = p.unit.owner === ENDLESS_CPU ? storyLevel?.battle?.deathCries?.find((c) => c.cardId === p.unit.card.id) : undefined;
+        const cry = p.unit.owner === ENDLESS_CPU ? storyLevel?.battle?.deathCries?.find((c) => c.cardId === p.unit.card.id && (!c.wave || c.wave === endlessWave)) : undefined;
         if (cry) {
           setDying({ unit: { ...p.unit, damageCounters: p.unit.card.hp }, hex: p.hex, text: cry.text, reply: cry.reply });
           say(id, cry.text);

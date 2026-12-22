@@ -7,21 +7,28 @@
  *   { speaker: 'spear_fighter', text: '...' }                 already there: no side needed (a newcomer goes left)
  *   { speaker: 'spear_fighter', name: '???', text: '...' }    talks under another name than the card's
  *   { text: '...' }                                           narration: nobody is talking
+ *   { leave: ['spear_fighter'], text: '' }                    nobody says a thing: a moment for that, and it goes on by itself
  *   { ..., enter: [{ id: 'archer', side: 'right' }] }         others who pop in on this line without talking
  *   { ..., leave: ['spear_fighter'] }                         who pops out just before this line
  *   { ..., gives: [{ cardId: 'archer', count: 1 }] }          cards the player is given, shown right after this line
  *   { ..., choices: [{ label: 'Yes', lines: [...] }] }         the player answers, and the conversation goes on with those lines
+ *
+ *   { ..., startedAt: { J1: '...' } }                          what's said instead, if that's where the player started the chapter
  *
  * Two of the same card are told apart by a # after the id: 'daring_cavalier#1' and 'daring_cavalier#2'.
  * A side holds MAX_PER_SIDE at once: when another comes in, whoever there has been quiet the longest makes way for them.
  * Everyone still there pops out when the conversation ends.
  */
 import type { StoryDeckEntry } from './storyDeck';
+import { CHAPTER_1_MAP } from './storyChapter1';
+import { DESERT_BACKGROUND } from './storyBackgrounds';
+import { basicPack, pack } from './storyPacks';
 
 export type StorySide = 'left' | 'right';
 
 export interface StoryLine {
   text: string;
+  startedAt?: Record<string, string>; // other text, by the level the player started the map at (see entrances)
   speaker?: string;
   side?: StorySide;
   name?: string;
@@ -70,7 +77,8 @@ export interface StoryLevel {
   colour: string;
   dialogue?: StoryLine[]; // (none: not written yet, so choosing it only says COMING_SOON)
   after?: string | string[]; // the level to finish before this one can be played (several: any one of them)
-  background?: string; // the set whose background its battle is fought on (without one, the default background)
+  // (A level with no battle has its conversation in front of this, instead of the map)
+  background?: string; // what its battle is fought on: a set, for that set's background, or a picture's path (without one, the default background)
   fork?: string; // levels with the same one are a choice of paths: setting off on one (its battle starting, or finishing it) closes the others for good
   // The match it leads to: its waves of enemies, the next one coming in once the last is beaten (as in Endless). (None: the
   // level is only its conversation.)
@@ -80,13 +88,17 @@ export interface StoryLevel {
   // reinforce, and whoever has no units left loses.
   // allies: units (by card id) that start on the player's side, each in place of a card in their opening hand.
   // says: what one of the player's units (any one) says as a wave comes in (wave: 1 for the first)
-  // deathCries: what an enemy says as it dies, and what one of the player's units then says. The next wave waits for them.
+  // deathCries: what an enemy says as it dies (wave: only in that one, 1 for the first), and what one of the player's units
+  // then says. The next wave waits for them.
+  // firstIsAll: the first wave looks like the whole fight. It isn't numbered, and the ones after it count from 1. (Waves
+  // before rolled ones are like that anyway.)
   // surrender: the first of these enemies left with less than this much HP says its line and is gone (it dies, but goes to no
   // graveyard). The player is given its card along with the reward if they win.
   battle?: {
     waves?: StoryWave[];
     surrender?: { cardId: string; belowHp: number; text: string };
-    deathCries?: { cardId: string; text: string; reply?: string }[];
+    deathCries?: { cardId: string; text: string; reply?: string; wave?: number }[];
+    firstIsAll?: boolean;
     deck?: StoryDeckEntry[];
     allies?: string[];
     charge?: { abilityId: string; whenEnemiesLeft: number };
@@ -103,9 +115,17 @@ export interface StoryMap {
   width: number;
   height: number;
   intro?: StoryLine[]; // plays by itself, after the map's name, the first time a campaign comes to it
-  // Where the player begins: a place on the map, with no level of its own
-  start: { x: number; y: number; colour: string; name?: string };
+  // Where the player begins: a place on the map, with no level of its own. Choosing it plays the intro again, or goes to
+  // another map (leadsTo: its id).
+  start: { x: number; y: number; colour: string; name?: string; leadsTo?: string };
   levels: StoryLevel[];
+  // Which levels are joined, on a map whose roads make a web: finishing one opens all it's joined to, either way. (Without
+  // these, each level's own "after" says what comes before it.)
+  roads?: [string, string][];
+  // The level the player starts at, by the level they finished on the map before. Its conversation is only for those who
+  // start there: to anyone who comes to it later, there's nothing there (NOTHING_HERE).
+  entrances?: { after: string; level: string }[];
+  next?: string; // the map that follows, once a level that's one of its entrances is finished
 }
 
 // ---- Chapter 0: Blood and Melons ----
@@ -298,14 +318,6 @@ const LEVEL_6_DESERT: StoryLine[] = [
   { speaker: 'desert_cactus_plant#3', side: 'right', text: 'Prickle!' }
 ];
 
-// A pack of a set's cards, as a reward
-// (a set with only basic units, e.g. Bridging the Gap: as many cards, all basic)
-const basicPack = (set: string) => [{ count: 5, set, basic: true }];
-const pack = (set: string) => [
-  { count: 2, set, basic: false },
-  { count: 3, set, basic: true }
-];
-
 // What one of the player's units (any one still standing) says when an enemy kills another, in any campaign battle,
 // and how often anyone does
 export const REVENGE_CHANCE = 0.5;
@@ -315,6 +327,8 @@ export const REVENGE_LINES = ['You bastard!', 'You’ll pay for this!', 'Damn yo
 export const LAST_WORDS: Record<string, string> = { wooden_wall: '…' };
 
 export const COMING_SOON: StoryLine[] = [{ text: 'The rest of the story is coming soon. Stay tuned for more...' }];
+// At the place where others start the chapter (see entrances)
+export const NOTHING_HERE: StoryLine[] = [{ text: 'There’s nothing here...' }];
 
 export const INTRO_MAP: StoryMap = {
   id: 'intro',
@@ -323,6 +337,7 @@ export const INTRO_MAP: StoryMap = {
   width: 1718,
   height: 944,
   intro: CHAPTER_0_INTRO,
+  next: 'chapter_1',
   start: { x: 115, y: 234, colour: '#4a3022', name: 'Mountain Hideout' },
   levels: [
     {
@@ -526,6 +541,7 @@ export const INTRO_MAP: StoryMap = {
       after: 'intro_7',
       fork: 'second_road',
       dialogue: LEVEL_5_DESERT,
+      background: DESERT_BACKGROUND,
       battle: {
         waves: [
           [{ cardId: 'spitfire_drake', count: 1 }],
@@ -559,6 +575,7 @@ export const INTRO_MAP: StoryMap = {
       colour: '#524630',
       after: 'intro_8',
       dialogue: LEVEL_6_DESERT,
+      background: DESERT_BACKGROUND,
       battle: {
         waves: [
           [{ cardId: 'desert_cactus_plant', count: 3 }],
@@ -679,3 +696,6 @@ export function getStageAt(lines: StoryLine[], index: number): StageCharacter[] 
   });
   return stage;
 }
+
+/** Every map, in the story's order. */
+export const STORY_MAPS: StoryMap[] = [INTRO_MAP, CHAPTER_1_MAP];

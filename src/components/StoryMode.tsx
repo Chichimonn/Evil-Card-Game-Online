@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronsRight, Layers, RotateCcw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronsRight, Layers, RotateCcw } from 'lucide-react';
 import { CardItem } from '../types/card';
-import { COMING_SOON, INTRO_MAP, StageCharacter, StoryChoice, StoryLevel, StoryLine, characterCardId, getStageAt } from '../data/story';
+import { COMING_SOON, INTRO_MAP, NOTHING_HERE, STORY_MAPS, StageCharacter, StoryChoice, StoryLevel, StoryLine, characterCardId, getStageAt } from '../data/story';
 import { CAMPAIGN_DECKS_KEY, StoryDeckEntry, chooseUpgrade, completeLevel, declineLevel, openCampaign, saveCampaign, startNewCampaign, takeGivenCards } from '../data/storyDeck';
 import { CardThumbnail } from './CardThumbnail';
 import { STORY_TOKENS } from '../data/storyCards';
@@ -9,6 +9,7 @@ import { Deckbuilder } from './Deckbuilder';
 import { useProcessedArt } from '../utils/artHalo';
 import { getCardArtPaths } from '../utils/cardArt';
 import { playCardDrawSound } from '../utils/audio';
+import { getStoryBackgroundPath } from '../utils/storyBackground';
 
 interface StoryModeProps {
   onClose: () => void;
@@ -33,6 +34,7 @@ const TILE_POINTS = [
   .join(' ');
 
 const LETTER_MS = 18;
+const SILENCE_MS = 1300; // how long a line with nothing said lasts
 const TRAVEL_MS = 900; // the marker's way to a level, before its conversation
 const NO_LINES: StoryLine[] = [];
 const toEditorCards = (cards: StoryDeckEntry[]) => cards.map((e) => ({ id: e.cardId, quantity: e.count }));
@@ -82,7 +84,6 @@ const StoryCharacter: React.FC<{
  * with the dialogue window sliding up from the bottom and the characters popping in and out at the sides.
  */
 export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customArtMap, onBattle }) => {
-  const map = INTRO_MAP;
   // The conversation. Kept after it closes, so its last line stays in the window as that slides away.
   const [level, setLevel] = useState<StoryLevel | null>(null);
   const [talking, setTalking] = useState(false);
@@ -92,6 +93,7 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
   // The campaign in progress: its deck is rolled the first time in. The player only gets to see and edit it once they've
   // finished a level.
   const [run, setRun] = useState(openCampaign);
+  const map = STORY_MAPS.find((m) => m.id === run.map) ?? INTRO_MAP;
   const canEditDeck = run.completed.length > 0;
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const editorRun = useMemo(
@@ -108,15 +110,18 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
     [run]
   );
 
-  // The map's own intro: its name first, then the conversation (level is null through it)
-  const [titleShown, setTitleShown] = useState(() => Boolean(map.intro) && !run.seenIntros?.includes(map.id));
+  // The first time on a map: its name, then its intro if it has one (level is null through that)
+  const [titleShown, setTitleShown] = useState(() => !run.seenIntros?.includes(map.id));
 
   // The player's answer, once they've given one: the conversation goes on with its lines
   const [answer, setAnswer] = useState<StoryChoice | null>(null);
+  // (where the player started on this map, if it has more than one place for that)
+  const entrance = map.levels.find((l) => map.entrances?.some((e) => e.level === l.id && run.completed.includes(e.after)));
   const lines = useMemo(() => {
-    const base = (level ? level.dialogue ?? COMING_SOON : map.intro) ?? NO_LINES;
-    return answer ? [...base, ...answer.lines] : base;
-  }, [level, map.intro, answer]);
+    const base = (level ? level.dialogue ?? (map.levels.find((l) => l.id === level.id)?.dialogue ? NOTHING_HERE : COMING_SOON) : map.intro) ?? NO_LINES;
+    const all = answer ? [...base, ...answer.lines] : base;
+    return all.map((l) => (entrance && l.startedAt?.[entrance.id] ? { ...l, text: l.startedAt[entrance.id] } : l));
+  }, [level, map, answer, entrance]);
   const line = lines[index];
   const choices = answer ? undefined : line?.choices;
   const text = line?.text ?? '';
@@ -145,28 +150,41 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
   }, [talking, letters, text]);
 
   // Where the player is: the last level they finished, or where the map begins. On the way to a level, and through its
-  // conversation, they're there instead.
+  // conversation, they're there instead. (Not when it's only a finished level's story again: they stay where they are.)
   const [travelling, setTravelling] = useState(false);
-  const lastDone = map.levels.find((l) => l.id === run.completed[run.completed.length - 1]);
-  const place = lastDone ?? map.start;
-  const markerAt = level?.dialogue && (travelling || talking) ? level : !level && talking ? map.start : place;
+  const lastDoneId = [...run.completed].reverse().find((id) => map.levels.some((l) => l.id === id));
+  const lastDone = map.levels.find((l) => l.id === lastDoneId);
+  const place = lastDone ?? entrance ?? map.start;
+  const isReplay = Boolean(level && run.completed.includes(level.id));
+  const markerAt = level?.dialogue && !isReplay && (travelling || talking) ? level : place;
   const busy = talking || travelling;
+  const isPinBelow = markerAt.y < 105;
   // (the other path of a fork, once one has been taken)
   const isPassedBy = (l: StoryLevel) =>
     Boolean(l.fork && run.forks?.[l.fork] && run.forks[l.fork] !== l.id) ||
     Boolean(l.fork && !run.completed.includes(l.id) && map.levels.some((o) => o.fork === l.fork && run.completed.includes(o.id)));
   const before = (l: StoryLevel): string[] => [l.after ?? []].flat();
-  // (a finished level can't be played again)
-  const isLocked = (l: StoryLevel) => run.completed.includes(l.id) || 
-    (l.after != null && !before(l).some((id) => run.completed.includes(id))) ||
-    isPassedBy(l);
-  // Only the places beside the player are known by name: where they are, and one step along the road either way. (A level
-  // with none before it is a step from where the map begins.)
+  const isJoined = (a: string, b: string) => Boolean(map.roads?.some(([c, d]) => (a === c && b === d) || (a === d && b === c)));
+  const isReached = (l: StoryLevel) =>
+    map.roads
+      ? l === entrance || run.completed.some((id) => isJoined(id, l.id))
+      : l.after == null || before(l).some((id) => run.completed.includes(id));
+  // (a finished level isn't played again, only its story: see finishLevel)
+  const isDone = (l: StoryLevel) => run.completed.includes(l.id);
+  const isLocked = (l: StoryLevel) => !isDone(l) && (!isReached(l) || isPassedBy(l));
+  // Only some places are known by name: the ones finished, the ones open, and those one step along the road from the player
+  // either way. (A level with none before it is a step from where the map begins.)
   const isNear = (l: StoryLevel) =>
-    l === lastDone || (lastDone ? before(l).includes(lastDone.id) || before(lastDone).includes(l.id) : before(l).length === 0);
-  const isStartNear = !lastDone || before(lastDone).length === 0;
+    !isLocked(l) ||
+    (map.roads ? isJoined((lastDone ?? entrance)?.id ?? '', l.id) : lastDone ? before(l).includes(lastDone.id) || before(lastDone).includes(l.id) : before(l).length === 0);
+  const isStartNear = Boolean(map.start.leadsTo) || !lastDone || before(lastDone).length === 0;
   // The place under the pointer (or focused with the keyboard), whose name shows
   const [pointedAt, setPointedAt] = useState<{ x: number; y: number; name?: string } | null>(null);
+  // Where that goes: under its tile, or over it near the bottom of the map, clear of the marker and of the map's sides
+  const isMarked = pointedAt?.x === markerAt.x && pointedAt?.y === markerAt.y;
+  const nameY = !pointedAt ? 0 : pointedAt.y > map.height - 75 ? pointedAt.y - (isMarked ? 112 : 42) : pointedAt.y + (isMarked && isPinBelow ? 140 : 66);
+  const nameRoom = (pointedAt?.name?.length ?? 0) * 9 + 12;
+  const nameX = Math.min(Math.max(pointedAt?.x ?? 0, nameRoom), map.width - nameRoom);
   const showsName = (place: { x: number; y: number; name?: string }) => ({
     onMouseEnter: () => setPointedAt(place),
     onMouseLeave: () => setPointedAt(null),
@@ -174,15 +192,18 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
     onBlur: () => setPointedAt(null)
   });
 
-  const startLevel = (l: StoryLevel) => {
-    if (isLocked(l)) return;
+  const isOthersStart = (l: StoryLevel) => l.id !== entrance?.id && Boolean(map.entrances?.some((e) => e.level === l.id));
+  const startLevel = (chosen: StoryLevel) => {
+    if (isLocked(chosen)) return;
     playCardDrawSound();
+    // (where others start the chapter: what's said there isn't for this player)
+    const l = isOthersStart(chosen) ? { ...chosen, dialogue: undefined } : chosen;
     setLevel(l);
     setAnswer(null);
     setIndex(0);
     setLetters(0);
     // (the marker goes there first, unless it's there already, or there's nothing there yet)
-    if (l.dialogue && !(l.x === place.x && l.y === place.y)) setTravelling(true);
+    if (l.dialogue && !isDone(l) && !(l.x === place.x && l.y === place.y)) setTravelling(true);
     else setTalking(true);
   };
   useEffect(() => {
@@ -197,14 +218,40 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
   // Cards just given in the conversation, shown before it goes on
   const [given, setGiven] = useState<StoryDeckEntry[] | null>(null);
 
+  // On to another map, or back to one: its name comes up the first time
+  const goToMap = useCallback(
+    (id: string) => {
+      setRun(saveCampaign({ ...run, map: id }));
+      setTitleShown(!run.seenIntros?.includes(id));
+      setLevel(null);
+      setAnswer(null);
+      setPointedAt(null);
+    },
+    [run]
+  );
+  // The map after this one, once a level that leads there is finished
+  const nextMap = STORY_MAPS.find((m) => m.id === map.next && m.entrances?.some((e) => run.completed.includes(e.after)));
+
   const startIntro = useCallback(() => {
     setTitleShown(false);
+    if (!map.intro) {
+      if (!run.seenIntros?.includes(map.id)) setRun(saveCampaign({ ...run, seenIntros: [...(run.seenIntros ?? []), map.id] }));
+      return;
+    }
     setLevel(null);
     setAnswer(null);
     setIndex(0);
     setLetters(0);
     setTalking(true);
-  }, []);
+  }, [map, run]);
+  const chooseStart = () => {
+    if (busy) return;
+    if (!map.start.leadsTo) startIntro();
+    else {
+      playCardDrawSound();
+      goToMap(map.start.leadsTo);
+    }
+  };
   // The conversation is stopped short: back to the map (the intro counts as seen all the same)
   const leaveConversation = useCallback(() => {
     setTalking(false);
@@ -219,8 +266,8 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
       return;
     }
     setTalking(false);
-    // (not written yet: nothing to finish)
-    if (!level.dialogue) return;
+    // (not written yet: nothing to finish. Or finished before: this was only its story again, so no battle and no cards.)
+    if (!level.dialogue || run.completed.includes(level.id)) return;
     if (answer?.declines) {
       setRun(declineLevel(run, level));
       return;
@@ -264,6 +311,10 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
 
   // Then a starter card that has made enough kills, one at a time: the player picks what replaces it
   const upgrade = newCards ? undefined : run.upgrades?.[0];
+  // The map is finished, and its cards have been seen: straight on to the next one, the first time
+  useEffect(() => {
+    if (nextMap && !run.seenIntros?.includes(nextMap.id) && !busy && !newCards && !upgrade && !titleShown) goToMap(nextMap.id);
+  }, [nextMap, run.seenIntros, busy, newCards, upgrade, titleShown, goToMap]);
 
   // A click (or Enter, or Space): the rest of the line at once, then the next line, then the end
   const advance = useCallback(() => {
@@ -272,7 +323,7 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
     } else if (choices) {
       // (it has to be answered)
       return;
-    } else if (line?.gives && level && !run.given?.includes(level.id)) {
+    } else if (line?.gives && level && !run.given?.includes(level.id) && !run.completed.includes(level.id)) {
       playCardDrawSound();
       setGiven(line.gives);
     } else if (index + 1 < lines.length) {
@@ -281,7 +332,14 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
     } else {
       finishLevel();
     }
-  }, [letters, text, line, choices, level, run.given, index, lines, finishLevel]);
+  }, [letters, text, line, choices, level, run.given, run.completed, index, lines, finishLevel]);
+
+  // Nobody says a thing: it goes on by itself
+  useEffect(() => {
+    if (!talking || !line || line.text) return;
+    const timer = setTimeout(advance, SILENCE_MS);
+    return () => clearTimeout(timer);
+  }, [talking, line, advance]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -322,7 +380,7 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
           </filter>
         </defs>
         <image href={map.image} width={map.width} height={map.height} />
-        {/* Where it all begins: choosing it plays the intro again */}
+        {/* Where it all begins: choosing it plays the intro again, or goes back to the map before */}
         <g transform={`translate(${map.start.x}, ${map.start.y})`}>
           <g
             role="button"
@@ -330,12 +388,12 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
             aria-label={(isStartNear && map.start.name) || 'Start'}
             data-story-start
             {...showsName(isStartNear ? map.start : { ...map.start, name: undefined })}
-            onClick={() => !busy && startIntro()}
+            onClick={chooseStart}
             onKeyDown={(e) => {
               if (busy || (e.key !== 'Enter' && e.key !== ' ')) return;
               e.preventDefault();
               e.stopPropagation();
-              startIntro();
+              chooseStart();
             }}
             className="group cursor-pointer outline-none transition-transform duration-200 hover:scale-115 focus-visible:scale-115"
           >
@@ -381,20 +439,23 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
             </g>
           </g>
         ))}
-        {/* You are here */}
+        {/* You are here (not on a map they've gone on from, which they only look back at) */}
+        {!(nextMap && run.seenIntros?.includes(nextMap.id)) && (
         <g
+          key={map.id}
           data-story-marker
           pointerEvents="none"
           className="transition-transform ease-in-out motion-reduce:transition-none"
           style={{ transform: `translate(${markerAt.x}px, ${markerAt.y}px)`, transitionDuration: `${TRAVEL_MS}ms` }}
         >
           <polygon points={TILE_POINTS} fill="none" strokeWidth={5} strokeLinejoin="round" className="stroke-amber-300 animate-pulse" />
-          <g filter="url(#story-tile-shadow)">
+          {/* (hanging below a place too near the top for it) */}
+          <g filter="url(#story-tile-shadow)" transform={isPinBelow ? 'scale(1, -1)' : undefined}>
             <path d="M0,-6 C-8,-24 -20,-32 -20,-48 A20,20 0 1 1 20,-48 C20,-32 8,-24 0,-6 Z" strokeWidth={3} className="fill-red-700 stroke-amber-200" />
             <circle cy={-48} r={7} className="fill-amber-200" />
           </g>
           <text
-            y={-78}
+            y={isPinBelow ? 96 : -78}
             textAnchor="middle"
             fontSize={24}
             strokeWidth={6}
@@ -405,12 +466,13 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
             You are here
           </text>
         </g>
+        )}
         {/* The name of the place pointed at, under its tile (over everything else on the map) */}
         {pointedAt?.name && !busy && (
           <text
             data-story-place
-            x={pointedAt.x}
-            y={pointedAt.y + 66}
+            x={nameX}
+            y={nameY}
             textAnchor="middle"
             fontSize={38}
             strokeWidth={8}
@@ -431,6 +493,20 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
         <ChevronLeft className="w-4 h-4" />
         <span>Leave</span>
       </button>
+      {nextMap && (
+        <button
+          data-story-next
+          onClick={() => {
+            if (busy) return;
+            playCardDrawSound();
+            goToMap(nextMap.id);
+          }}
+          className="absolute bottom-4 right-4 z-10 flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-stone-900/90 hover:bg-stone-800 border-2 border-[#8e7960] hover:border-amber-400 font-title text-2xl text-amber-200 shadow-lg cursor-pointer transition-colors"
+        >
+          <span>On to {nextMap.name.split(': ')[0]}</span>
+          <ChevronRight className="w-5 h-5" />
+        </button>
+      )}
       {canEditDeck && (
         <button
           onClick={() => setIsEditorOpen(true)}
@@ -445,7 +521,7 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
         <button
           onClick={() => {
             setRun(startNewCampaign());
-            setTitleShown(Boolean(map.intro));
+            setTitleShown(true);
           }}
           title="Only on the dev server: start the campaign over with a new deck"
           className="absolute bottom-4 left-4 z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700 text-stone-400 text-xs cursor-pointer transition-colors"
@@ -460,6 +536,15 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
         onClick={advance}
         className={`absolute inset-0 z-20 overflow-hidden transition-colors duration-300 ${talking ? 'bg-black/45 cursor-pointer' : 'bg-transparent pointer-events-none'}`}
       >
+        {/* A level that's only a conversation has it in front of its area's picture */}
+        {level?.dialogue && !level.battle && (
+          <img
+            data-story-backdrop
+            src={getStoryBackgroundPath(level)}
+            alt=""
+            className={`absolute inset-0 w-full h-full object-cover brightness-75 transition-opacity duration-500 ${talking ? 'opacity-100' : 'opacity-0'}`}
+          />
+        )}
         {/* (standing just behind the top edge of the dialogue window, whose height this follows) */}
         <div className="absolute inset-x-0 top-[3%] bottom-[calc(max(28%,10rem)-2.25rem)]">
           {cast.map((c) => {

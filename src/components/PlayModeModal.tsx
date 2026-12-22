@@ -106,18 +106,11 @@ export const PlayModeModal: React.FC<PlayModeModalProps> = ({ isOpen, onClose, o
           {/* Step 2: a singleplayer mode */}
           {players === 'single' && (
             <>
-              {option({
-                onClick: onEndless,
-                icon: <InfinityIcon className="w-5 h-5" />,
-                title: 'Endless',
-                detail: 'Hold out against wave after wave of computer opponents.',
-                colour: 'amber'
-              })}
               {onCampaign ? option({
                 onClick: onCampaign,
                 icon: <Map className="w-5 h-5" />,
                 title: 'Campaign',
-                detail: 'Chapter 0: Blood and Melons. More of the story is on its way.',
+                detail: 'Play through the game’s roguelike story mode.',
                 colour: 'emerald'
               }) : <div
                 aria-disabled="true"
@@ -132,6 +125,13 @@ export const PlayModeModal: React.FC<PlayModeModalProps> = ({ isOpen, onClose, o
                 </div>
                 <Lock className="w-4 h-4 text-stone-500 shrink-0" />
               </div>}
+              {option({
+                onClick: onEndless,
+                icon: <InfinityIcon className="w-5 h-5" />,
+                title: 'Endless',
+                detail: 'Hold out against wave after wave of computer opponents.',
+                colour: 'amber'
+              })}
             </>
           )}
 
