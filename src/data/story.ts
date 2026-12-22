@@ -44,11 +44,20 @@ export interface RolledWave {
   basic?: boolean; // only basic units
   creatures?: boolean; // no humans
 }
-export type StoryWave = StoryDeckEntry[] | RolledWave;
+/** Part of a wave: this many different basic units of a class, picked at random. */
+export interface RandomBasics {
+  randomBasics: string; // the class
+  count: number;
+}
+export type StoryWave = (StoryDeckEntry | RandomBasics)[] | RolledWave;
 
 export interface StoryReward {
   cards?: StoryDeckEntry[]; // always these
-  random?: { count: number; set: string; basic: boolean }[]; // and this many different cards, picked from a set
+  // And this many different cards, picked from a set and/or a class (for upgrades, ones that ask for that class; fought: only ones its battle's waves had, not counting rolled ones)
+  random?: { count: number; set?: string; cls?: string; basic: boolean; fought?: boolean }[];
+  enemyCards?: boolean; // one of each card its battle's waves (the ones not rolled) had that the player has none of
+  // This many different upgrades (promotes, fusions and tributes, of any set) that name something a basic unit in the player's deck is
+  upgrades?: number;
 }
 
 export interface StoryLevel {
@@ -60,8 +69,9 @@ export interface StoryLevel {
   // The tile's colour: one of the board's earthy tones (see utils/earthyColors)
   colour: string;
   dialogue?: StoryLine[]; // (none: not written yet, so choosing it only says COMING_SOON)
-  after?: string; // the level to finish before this one can be played
-  fork?: string; // levels with the same one are a choice of paths: finishing one closes the others
+  after?: string | string[]; // the level to finish before this one can be played (several: any one of them)
+  background?: string; // the set whose background its battle is fought on (without one, the default background)
+  fork?: string; // levels with the same one are a choice of paths: setting off on one (its battle starting, or finishing it) closes the others for good
   // The match it leads to: its waves of enemies, the next one coming in once the last is beaten (as in Endless). (None: the
   // level is only its conversation.)
   // charge: once only this many enemies are left, with no more waves to come, they use this ability, drawing its path. (Computer opponents use no other
@@ -71,8 +81,11 @@ export interface StoryLevel {
   // allies: units (by card id) that start on the player's side, each in place of a card in their opening hand.
   // says: what one of the player's units (any one) says as a wave comes in (wave: 1 for the first)
   // deathCries: what an enemy says as it dies, and what one of the player's units then says. The next wave waits for them.
+  // surrender: the first of these enemies left with less than this much HP says its line and is gone (it dies, but goes to no
+  // graveyard). The player is given its card along with the reward if they win.
   battle?: {
     waves?: StoryWave[];
+    surrender?: { cardId: string; belowHp: number; text: string };
     deathCries?: { cardId: string; text: string; reply?: string }[];
     deck?: StoryDeckEntry[];
     allies?: string[];
@@ -201,6 +214,90 @@ const LEVEL_4_LOW: StoryLine[] = [
   }
 ];
 
+// The lower path's last level (5-2)
+const LEVEL_5_LOW: StoryLine[] = [
+  { speaker: 'happy_camper', text: 'Normally I’d say this is as far as I’ll go, but I guess I’m with you guys now.' },
+  { speaker: 'training_fighter', text: 'We appreciate your help in those woods.' },
+  { speaker: 'happy_camper', text: 'Don’t mention it.' },
+  { speaker: 'wooden_wall', text: '…' },
+  { speaker: 'daring_cavalier', side: 'right', text: 'Found them!' },
+  { speaker: 'show_off_mage', text: 'Damn it! We JUST stepped out of the woods!' },
+  { speaker: 'crossbow_fighter', side: 'right', text: 'Save it for the judge!' },
+  { speaker: 'show_off_mage', text: 'Huh?' }
+];
+
+// Where the paths meet again (4), whichever way the player goes on
+const LEVEL_4_AMBUSH: StoryLine[] = [
+  { speaker: 'drakerider_paladin#1', side: 'right', text: 'Not so fast!' },
+  { speaker: 'drakerider_paladin#2', side: 'right', text: 'I told you that you had better run.' },
+  { speaker: 'drakerider_paladin#1', text: 'You what?' },
+  { speaker: 'drakerider_paladin#2', text: 'These are the ones that got away from me earlier.' },
+  { text: 'As he says it, you can see him wink through the helmet.' },
+  { speaker: 'drakerider_paladin#1', text: 'Well then. As supervisors of this mission, we can’t report a failure.' },
+  { speaker: 'foolish_mage', text: 'Can’t we just go back and give them the melons?' },
+  { speaker: 'coward_knight', text: 'The m-melons?' },
+  { speaker: 'braggart_knight', text: 'No! It’s too late now. Besides, what would we eat?' },
+  { speaker: 'drakerider_paladin#2', text: 'I’m sorry. Raise your guards!' }
+];
+// (which way they say changes nothing: the player picks the road itself on the map afterwards)
+const LEVEL_4: StoryLine[] = [
+  { speaker: 'shoddy_engineer', text: 'We need to make a decision here, team.' },
+  { speaker: 'training_fighter', text: 'What is it?' },
+  { speaker: 'shoddy_engineer', text: 'The path ahead! We can choose to either go through the desert, or go through the jungle.' },
+  {
+    speaker: 'braggart_knight',
+    text: 'So? What should we do?',
+    choices: [
+      { label: 'Desert', lines: LEVEL_4_AMBUSH },
+      { label: 'Jungle', lines: LEVEL_4_AMBUSH }
+    ]
+  }
+];
+
+// The jungle road's first level (5-J)
+const LEVEL_5_JUNGLE: StoryLine[] = [
+  { speaker: 'happy_camper', text: 'Chose the jungle eh? That’s what I would’ve done.' },
+  { speaker: 'braggart_knight', text: 'I’ll slay us a monkey to eat!' },
+  { speaker: 'training_fighter', text: 'I’ll find water!' },
+  { speaker: 'plant_knight', side: 'right', text: 'Not so fast!' },
+  { speaker: 'braggart_knight', text: 'Trust me buddy, you don’t wanna know what usually happens when someone says that.' },
+  { speaker: 'plant_knight', text: 'Why?' },
+  { speaker: 'coward_knight', text: 'Shouldn’t we hear her out?' },
+  { speaker: 'plant_knight', text: 'We won’t hear it! Humans are a scourge on nature! We stand between you and the jungle!' },
+  { speaker: 'peasant_fighter', text: 'Oh brother…' },
+  { speaker: 'show_off_mage', text: 'Wait a second. What are you then?' },
+  { speaker: 'plant_knight', text: 'I’m Plant Knight!' },
+  { speaker: 'plant_lasher', side: 'right', text: '…!!!' },
+  { speaker: 'jaw_plant', side: 'right', text: '…!!!' },
+  { speaker: 'peasant_fighter', text: 'Never mind this talk! Let’s fight!' }
+];
+
+// The desert road's first level (5-D)
+const LEVEL_5_DESERT: StoryLine[] = [
+  { speaker: 'happy_camper', text: 'The desert? Why’d you choose this way?' },
+  { speaker: 'peasant_fighter', text: 'I prefer this anyway.' },
+  { speaker: 'coward_knight', text: 'Maybe since nobody lives out here, there’ll be no enemies.' },
+  { speaker: 'spitfire_drake', side: 'right', text: 'GRRRR!' },
+  { speaker: 'peasant_fighter', text: 'You had to say it…' },
+  { speaker: 'braggart_knight', text: 'We can take this thing on!' },
+  // (the joke: the drake reads its stage direction out as if it were a line)
+  { speaker: 'spitfire_drake', text: 'Breathes fire like a drake…' },
+  { speaker: 'foolish_mage', text: 'What?' }
+];
+
+// The desert road's second level (6-D)
+const LEVEL_6_DESERT: StoryLine[] = [
+  { speaker: 'peasant_fighter', text: 'I like the sand!' },
+  { speaker: 'foolish_mage', text: 'Speak for yourself!' },
+  { speaker: 'peasant_fighter', text: 'I did…' },
+  { speaker: 'desert_cactus_plant#1', side: 'right', text: 'Prickle Prickle Prickle!' },
+  { speaker: 'peasant_fighter', text: 'Did I speak too soon though?' },
+  { speaker: 'show_off_mage', text: 'Honestly? You might’ve…' },
+  { speaker: 'desert_cactus_plant#1', text: 'Prickle!' },
+  { speaker: 'desert_cactus_plant#2', side: 'right', text: 'Prickle!' },
+  { speaker: 'desert_cactus_plant#3', side: 'right', text: 'Prickle!' }
+];
+
 // A pack of a set's cards, as a reward
 // (a set with only basic units, e.g. Bridging the Gap: as many cards, all basic)
 const basicPack = (set: string) => [{ count: 5, set, basic: true }];
@@ -326,6 +423,7 @@ export const INTRO_MAP: StoryMap = {
     {
       id: 'intro_5',
       name: 'Fairy Fountain',
+      background: 'Flutter of Fairies',
       x: 791,
       y: 672,
       colour: '#2f4230',
@@ -351,14 +449,195 @@ export const INTRO_MAP: StoryMap = {
         random: pack('Realms of Man')
       }
     },
-    { id: 'intro_6', x: 903, y: 606, colour: '#44352a' },
+    {
+      id: 'intro_6',
+      name: 'Out of the Woods',
+      x: 903,
+      y: 606,
+      colour: '#44352a',
+      after: 'intro_5',
+      dialogue: LEVEL_5_LOW,
+      battle: {
+        waves: [
+          [
+            { cardId: 'daring_cavalier', count: 1 },
+            { cardId: 'crossbow_fighter', count: 2 },
+            { cardId: 'imbued_knight', count: 2 }
+          ],
+          [
+            { cardId: 'daring_cavalier', count: 1 },
+            { cardId: 'frenzied_burster', count: 1 },
+            { cardId: 'crossbow_fighter', count: 2 },
+            { cardId: 'halberd_fighter', count: 2 }
+          ],
+          [
+            { cardId: 'daring_cavalier', count: 1 },
+            { cardId: 'frenzied_burster', count: 2 },
+            { cardId: 'crossbow_fighter', count: 1 },
+            { cardId: 'imbued_knight', count: 1 },
+            { cardId: 'halberd_fighter', count: 1 }
+          ]
+        ]
+      },
+      reward: { enemyCards: true, upgrades: 5 }
+    },
     // Where the paths meet again
-    { id: 'intro_7', x: 1054, y: 480, colour: '#3e3524' },
+    {
+      id: 'intro_7',
+      name: 'A Perilous Choice',
+      x: 1054,
+      y: 480,
+      colour: '#3e3524',
+      after: ['intro_6', 'intro_3'],
+      dialogue: LEVEL_4,
+      battle: {
+        deck: [
+          { cardId: 'arbalest_knight', count: 3 },
+          { cardId: 'imbued_knight', count: 3 },
+          { cardId: 'polearm_knight', count: 3 },
+          { cardId: 'greatsword_knight', count: 3 },
+          { cardId: 'javelin_knight', count: 3 },
+          { cardId: 'battle_engineer', count: 3 },
+          { cardId: 'longbow_knight', count: 2 },
+          { cardId: 'twinaxe_plunderer', count: 3 },
+          { cardId: 'powder_keg_plunderer', count: 3 },
+          { cardId: 'vanguard_commander', count: 3 },
+          { cardId: 'drakerider_paladin', count: 3 },
+          { cardId: 'quartermaster_plunderer', count: 2 },
+          { cardId: 'high_seas_captain', count: 2 },
+          { cardId: 'daring_cavalier', count: 2 },
+          { cardId: 'frenzied_burster', count: 2 }
+        ],
+        surrender: { cardId: 'drakerider_paladin', belowHp: 5, text: 'Wait! I never wanted this. I’ll join your cause.' }
+      },
+      reward: {
+        cards: [{ cardId: 'vanguard_commander', count: 1 }],
+        random: pack('Wrath of the Elements'),
+        upgrades: 5
+      }
+    },
     // To the desert
-    { id: 'intro_8', x: 1263, y: 424, colour: '#2c302d' },
-    { id: 'intro_9', x: 1359, y: 330, colour: '#524630' },
+    {
+      id: 'intro_8',
+      name: 'Valley Passage to the Desert',
+      x: 1263,
+      y: 424,
+      colour: '#2c302d',
+      after: 'intro_7',
+      fork: 'second_road',
+      dialogue: LEVEL_5_DESERT,
+      battle: {
+        waves: [
+          [{ cardId: 'spitfire_drake', count: 1 }],
+          [
+            { cardId: 'flaming_drakeling', count: 3 },
+            { cardId: 'spitfire_drake', count: 1 }
+          ],
+          [
+            { cardId: 'blood_drakeling', count: 2 },
+            { cardId: 'flaming_drakeling', count: 2 },
+            { cardId: 'carrion_drakeling', count: 2 }
+          ],
+          [
+            { cardId: 'platinum_drakeling', count: 1 },
+            { cardId: 'flaming_drakeling', count: 2 },
+            { cardId: 'spitfire_drake', count: 2 }
+          ],
+          [{ cardId: 'spitfire_drake', count: 3 }]
+        ]
+      },
+      reward: {
+        cards: [{ cardId: 'spitfire_drake', count: 1 }],
+        random: [{ count: 3, cls: 'Drakeling', basic: true, fought: true }, ...pack('Wrath of the Elements')]
+      }
+    },
+    {
+      id: 'intro_9',
+      name: 'A Desert Welcome',
+      x: 1359,
+      y: 330,
+      colour: '#524630',
+      after: 'intro_8',
+      dialogue: LEVEL_6_DESERT,
+      battle: {
+        waves: [
+          [{ cardId: 'desert_cactus_plant', count: 3 }],
+          [
+            { cardId: 'desert_scorpion', count: 2 },
+            { cardId: 'desert_pack_wildcat', count: 1 },
+            { cardId: 'desert_scarab', count: 1 }
+          ],
+          [
+            { cardId: 'desert_cactus_plant', count: 1 },
+            { cardId: 'desert_scorpion', count: 1 },
+            { cardId: 'desert_pack_wildcat', count: 2 },
+            { cardId: 'desert_scarab', count: 1 }
+          ],
+          [
+            { cardId: 'ravenous_sandshark', count: 1 },
+            { cardId: 'desert_scorpion', count: 2 },
+            { cardId: 'desert_scarab', count: 1 }
+          ],
+          [
+            { cardId: 'ravenous_sandshark', count: 2 },
+            { cardId: 'desert_scorpion', count: 2 },
+            { cardId: 'desert_scarab', count: 2 }
+          ]
+        ]
+      },
+      reward: {
+        cards: [
+          { cardId: 'desert_cactus_plant', count: 1 },
+          { cardId: 'desert_scorpion', count: 1 },
+          { cardId: 'desert_pack_wildcat', count: 1 }
+        ],
+        random: [
+          { count: 2, cls: 'Desert', basic: true },
+          { count: 2, cls: 'Desert', basic: false }
+        ]
+      }
+    },
     // To the jungle
-    { id: 'intro_10', x: 1206, y: 595, colour: '#3b4c3c' }
+    {
+      id: 'intro_10',
+      name: 'A Warm Jungle Welcome',
+      x: 1206,
+      y: 595,
+      colour: '#3b4c3c',
+      after: 'intro_7',
+      fork: 'second_road',
+      dialogue: LEVEL_5_JUNGLE,
+      battle: {
+        waves: [
+          [
+            { cardId: 'plant_knight', count: 1 },
+            { cardId: 'jaw_plant', count: 1 },
+            { cardId: 'plant_lasher', count: 1 }
+          ],
+          [
+            { cardId: 'plant_lasher', count: 3 },
+            { cardId: 'elder_pine_treant', count: 1 }
+          ],
+          [
+            { cardId: 'jaw_plant', count: 2 },
+            { cardId: 'plant_lasher', count: 2 },
+            { cardId: 'plant_knight', count: 2 },
+            { cardId: 'lumbering_treeback', count: 1 }
+          ],
+          [
+            { randomBasics: 'Plant', count: 3 },
+            { cardId: 'lumbering_treeback', count: 1 },
+            { cardId: 'elder_pine_treant', count: 1 }
+          ],
+          [
+            { cardId: 'elder_pine_treant', count: 2 },
+            { cardId: 'plant_knight', count: 2 },
+            { randomBasics: 'Plant', count: 2 }
+          ]
+        ]
+      },
+      reward: { random: [{ count: 5, cls: 'Plant', basic: true }, ...pack('Wrath of the Elements')] }
+    }
   ]
 };
 

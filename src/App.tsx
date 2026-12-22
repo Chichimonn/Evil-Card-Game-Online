@@ -15,7 +15,7 @@ import { DeckSelectModal, SelectableDeck, buildSelectableDecks } from './compone
 import { PlayModeModal } from './components/PlayModeModal';
 import { isCreature } from './data/creatures';
 import { LAST_WORDS, REVENGE_CHANCE, REVENGE_LINES, type StoryLevel } from './data/story';
-import { SpeechBubble, type Speech } from './components/SpeechBubble';
+import { SpeechBubble, speechMs, type Speech } from './components/SpeechBubble';
 import { StoryDeckEntry, completeLevel, loadCampaign, setInBattle, startNewCampaign } from './data/storyDeck';
 import { StoryMode } from './components/StoryMode';
 import {
@@ -48,7 +48,6 @@ import { CoinFlipModal } from './components/CoinFlipModal';
 import { PlayerTurnPanel } from './components/PlayerTurnPanel';
 import { FocusCardPanel, FocusAction, FocusSubActions } from './components/FocusCardPanel';
 import { VictoryModal } from './components/VictoryModal';
-import { TurnTransitionOverlay } from './components/TurnTransitionOverlay';
 import { CycleModal } from './components/CycleModal';
 import { AssistModal } from './components/AssistModal';
 import { FieldNotesModal } from './components/FieldNotesModal';
@@ -447,6 +446,9 @@ type CardChoicePromptData = {
   // 'tile' | 'unit': the options with a hex are chosen by clicking them on the board (highlighted there)
   board?: 'tile' | 'unit';
 };
+
+// How long one turn takes to give way to the next
+const TURN_CHANGE_MS = 300;
 
 export default function App() {
   const { cardImages, isReady: cardsReady } = useCardImages();
@@ -876,8 +878,9 @@ export default function App() {
   };
   // The computer has a deck and a hand of its own in this match, and plays them (see game/cpuDeck)
   const cpuHasDeck = Boolean(storyLevel?.battle?.deck);
-  // The campaign chooses its own battlefield background (for now always the default one): the player can't change it there
-  const boardBackgroundSrc = storyLevel ? BOARD_BACKGROUND_SRC : boardBackgroundChoices[boardBackgroundIndex];
+  // The campaign chooses its own battlefield background (the level's set's, or the default one): the player can't change it there
+  const storyBackgroundSrc = (storyLevel?.background && getSetBackgroundPath({ set: storyLevel.background } as CardItem)) || BOARD_BACKGROUND_SRC;
+  const boardBackgroundSrc = storyLevel ? storyBackgroundSrc : boardBackgroundChoices[boardBackgroundIndex];
   useEffect(() => {
     const src = boardBackgroundSrc;
     if (!src) {
@@ -1648,6 +1651,7 @@ export default function App() {
     setIsStoryOpen(false);
     setInBattle(true);
     storyKillsRef.current = {};
+    storyJoinedRef.current = [];
     killCreditRef.current = new Map();
     // (without a deck of its own, the computer's is never dealt)
     handleDecksSelected({ player1: chosen, player2: level.battle?.deck ? toDeck('Enemy Deck', level.battle.deck) : chosen });
@@ -2909,6 +2913,15 @@ export default function App() {
     });
   };
 
+  // The next turn starts a moment after the last one ends, once everything that ending it set off has settled
+  const turnTransitionCompleteRef = useRef(handleTurnTransitionComplete);
+  turnTransitionCompleteRef.current = handleTurnTransitionComplete;
+  useEffect(() => {
+    if (!isTurnTransitioning) return;
+    const timer = setTimeout(() => turnTransitionCompleteRef.current(), TURN_CHANGE_MS);
+    return () => clearTimeout(timer);
+  }, [isTurnTransitioning]);
+
   // Active unit taking a turn (Rule 6.2)
   const activeTurnUnit = activeTurnUnitHex ? unitsOnBoard[activeTurnUnitHex] || null : null;
   const turnUnitHasActed = unitHasActed(activeTurnUnit);
@@ -3170,6 +3183,8 @@ export default function App() {
   // which unit killed which (by the killed one's instance id, noted by applyDestroyTriggers)
   const storyKillsRef = useRef<Record<string, number>>({});
   const killCreditRef = useRef<Map<string, BattlefieldUnit>>(new Map());
+  // The cards of enemies who gave themselves up in this battle, won along with its reward
+  const storyJoinedRef = useRef<StoryDeckEntry[]>([]);
 
   // ---- Campaign: what units say in battle ----
   // One of the player's units on the board (any one; tokens don't talk) says something, in a bubble that goes after a while.
@@ -3188,12 +3203,12 @@ export default function App() {
   };
   useEffect(() => {
     if (!speech) return;
-    const timer = setTimeout(() => setSpeech(null), 2800);
+    const timer = setTimeout(() => setSpeech(null), speechMs(speech.text));
     return () => clearTimeout(timer);
   }, [speech]);
   // An enemy with something to say as it dies: it's still seen where it fell until it has said it (it's out of play all the
   // same), and then one of the player's units answers
-  const [dying, setDying] = useState<{ unit: BattlefieldUnit; hex: string; reply?: string } | null>(null);
+  const [dying, setDying] = useState<{ unit: BattlefieldUnit; hex: string; text: string; reply?: string } | null>(null);
   useEffect(() => {
     if (!dying) return;
     if (activeTab !== 'play' || winner) {
@@ -3203,7 +3218,7 @@ export default function App() {
     const timer = setTimeout(() => {
       setDying(null);
       if (dying.reply) sayAsAlly([dying.reply]);
-    }, 2600);
+    }, speechMs(dying.text) - 200);
     return () => clearTimeout(timer);
   }, [dying, activeTab, winner]);
   const leftPlayAliveRef = useRef<Set<string>>(new Set());
@@ -3244,7 +3259,7 @@ export default function App() {
         }
         const cry = p.unit.owner === ENDLESS_CPU ? storyLevel?.battle?.deathCries?.find((c) => c.cardId === p.unit.card.id) : undefined;
         if (cry) {
-          setDying({ unit: { ...p.unit, damageCounters: p.unit.card.hp }, hex: p.hex, reply: cry.reply });
+          setDying({ unit: { ...p.unit, damageCounters: p.unit.card.hp }, hex: p.hex, text: cry.text, reply: cry.reply });
           say(id, cry.text);
         }
       }
@@ -3302,7 +3317,7 @@ export default function App() {
   // (After the effect above, so that the kill that won it is counted.)
   useEffect(() => {
     if (!winner || !storyLevel) return;
-    if (winner === 'player1') completeLevel(loadCampaign(), storyLevel, allCardList, storyKillsRef.current);
+    if (winner === 'player1') completeLevel(loadCampaign(), storyLevel, allCardList, storyKillsRef.current, storyJoinedRef.current);
     else if (winner === 'draw') setInBattle(false);
     else startNewCampaign();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -20106,6 +20121,42 @@ export default function App() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endlessMode, activeTab, winner, gamePhase, endlessBusy, unitsOnBoard, endlessWave, activePlayer, turnCount]);
+  // Campaign: an enemy that gives itself up once it's badly hurt, the first time one is (see StoryLevel's battle.surrender). The
+  // attack that hurt it is let finish first, as it may yet kill it. If it was the last enemy, the battle is won once it has said
+  // its line (by the check above).
+  const surrender = storyLevel?.battle?.surrender;
+  const isResolving =
+    Boolean(openDecision()) ||
+    popupQueue.length > 0 ||
+    Boolean(multiStageState || pendingFreeMove || pendingRabbleMove || pendingMomentumCharge || pendingAttackReplayHex || readySpellReact);
+  useEffect(() => {
+    if (!surrender || winner || gamePhase !== 'playing' || isResolving || dying || storyJoinedRef.current.length > 0) return;
+    const hex = Object.keys(unitsOnBoard).find((h) => {
+      const u = unitsOnBoard[h];
+      const hp = u.card.hp - u.damageCounters;
+      return u.owner === ENDLESS_CPU && u.card.id === surrender.cardId && hp > 0 && hp < surrender.belowHp;
+    });
+    if (!hex) return;
+    const timer = setTimeout(() => {
+      const unit = unitsOnBoard[hex];
+      storyJoinedRef.current = [{ cardId: surrender.cardId, count: 1 }];
+      setDying({ unit, hex, text: surrender.text });
+      say(unit.instanceId, surrender.text);
+      appendLog('note', `${unit.card.name} gave up the fight.`);
+      // (it counts as a unit that died: rule 8.1.1)
+      unitKilledRef.current = true;
+      setUnitKilled(true);
+      setUnitsOnBoard((prev) => {
+        const at = Object.keys(prev).find((h) => prev[h].instanceId === unit.instanceId);
+        if (!at) return prev;
+        const next = { ...prev };
+        delete next[at];
+        return next;
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [surrender, winner, gamePhase, isResolving, dying, unitsOnBoard]);
   const endlessRoundResetRef = useRef<Set<number>>(new Set());
   const endlessClearedOnTurnRef = useRef<number | null>(null);
 
@@ -20120,6 +20171,7 @@ export default function App() {
     const picks = storyLevel
       ? Array.isArray(storyWave)
         ? storyWave.flatMap((e) => {
+            if ('randomBasics' in e) return shuffleWith(basics.filter((c) => hasClass(c, e.randomBasics)), matchRandom).slice(0, e.count);
             const card = allCardList.find((c) => c.id === e.cardId);
             return card ? Array.from({ length: e.count }, () => card) : [];
           })
@@ -20262,7 +20314,7 @@ export default function App() {
     failed: new Set()
   });
   useEffect(() => {
-    if (!endlessMode || activeTab !== 'play' || winner || activePlayer !== ENDLESS_CPU || isTurnTransitioning || isCoinFlipOpen) return;
+    if (!endlessMode || activeTab !== 'play' || winner || activePlayer !== ENDLESS_CPU || isTurnTransitioning || isCoinFlipOpen || dying) return;
     // (an interrupt of its own, e.g. Ready Spell on the player's turn, it targets itself: see runCpuStep)
     const ownInterrupt = Boolean(readySpellReact?.started && readySpellReact.reactorOwner === ENDLESS_CPU);
     if (openDecision() || popupQueue.length > 0 || isCpuActingPrompt || (readySpellReact && !ownInterrupt)) return;
@@ -20275,7 +20327,7 @@ export default function App() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    endlessMode, activeTab, winner, activePlayer, isTurnTransitioning, isCoinFlipOpen, gamePhase, unitsOnBoard, activeTurnUnitHex,
+    endlessMode, activeTab, winner, activePlayer, isTurnTransitioning, isCoinFlipOpen, dying, gamePhase, unitsOnBoard, activeTurnUnitHex,
     activeAbility, multiStageState, pendingFreeMove, popupQueue, cardChoicePrompt, lootPending, scryPending, researchPending,
     knockbackChoicePending, readySpellPrompt, popupOrderChoice, deckArrangePending, pendingRabbleMove, pendingMomentumCharge,
     splitHitPrompt, attackKnockbackPrompt, abilityReinforcePending,
@@ -21500,12 +21552,8 @@ export default function App() {
         />
       </div>
 
-      {/* Turn Transition Animated Overlay */}
-      <TurnTransitionOverlay
-        isOpen={isTurnTransitioning}
-        activePlayer={transitionPlayer}
-        onComplete={handleTurnTransitionComplete}
-      />
+      {/* While one turn gives way to the next: nothing to see, but no clicks either (e.g. Pass Turn pressed twice) */}
+      {isTurnTransitioning && <div className="fixed inset-0 z-50" aria-hidden="true" />}
 
       {/* Cycle Cards Modal (Rule 5.2) */}
       <CycleModal
@@ -21961,8 +22009,7 @@ export default function App() {
               localPlayer !== null &&
               !isWaitingForOpponent &&
               (gamePhase === 'setup' || gamePhase === 'playing') &&
-              !winner &&
-              !isTurnTransitioning && (
+              !winner && (
                 <div className="w-full text-center px-4 py-3 rounded-xl bg-stone-900/95 border-2 border-emerald-600/80 text-emerald-200 text-2xl font-title shadow-xl slow-pulse" style={pulseInStep()}>
                   Your turn!
                 </div>

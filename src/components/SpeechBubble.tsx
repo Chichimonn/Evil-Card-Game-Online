@@ -8,6 +8,9 @@ export interface Speech {
   text: string;
 }
 
+/** How long a line stays up: long enough to read it. */
+export const speechMs = (text: string): number => Math.max(2800, 1200 + text.length * 55);
+
 // The gap between the bubble's tail and the top of the figure (room for the unit's badges)
 const GAP_PX = 30;
 const EDGE_PX = 8;
@@ -87,7 +90,7 @@ export const SpeechBubble: React.FC<{ layer: HTMLElement | null; speech: Speech 
     <div ref={ref} key={speech.id} data-speech className="absolute left-0 top-0 z-10 pointer-events-none select-none" style={{ visibility: 'hidden' }}>
       <div
         role="status"
-        className="relative px-4 py-2 rounded-2xl bg-stone-50 border-[3px] border-stone-950 text-stone-950 text-lg font-bold whitespace-nowrap shadow-xl origin-bottom animate-in fade-in zoom-in-50 duration-200"
+        className="relative px-4 py-2 rounded-2xl bg-stone-50 border-[3px] border-stone-950 text-stone-950 text-lg font-bold w-max max-w-80 text-center leading-snug shadow-xl origin-bottom animate-in fade-in zoom-in-50 duration-200"
       >
         {speech.text}
         {/* (its tail: a turned square over the bubble's edge, its two outer edges drawn) */}

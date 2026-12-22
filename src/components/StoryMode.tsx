@@ -153,8 +153,18 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
   const busy = talking || travelling;
   // (the other path of a fork, once one has been taken)
   const isPassedBy = (l: StoryLevel) =>
+    Boolean(l.fork && run.forks?.[l.fork] && run.forks[l.fork] !== l.id) ||
     Boolean(l.fork && !run.completed.includes(l.id) && map.levels.some((o) => o.fork === l.fork && run.completed.includes(o.id)));
-  const isLocked = (l: StoryLevel) => Boolean(l.after && !run.completed.includes(l.after)) || isPassedBy(l) || Boolean(run.declined?.includes(l.id));
+  const before = (l: StoryLevel): string[] => [l.after ?? []].flat();
+  // (a finished level can't be played again)
+  const isLocked = (l: StoryLevel) => run.completed.includes(l.id) || 
+    (l.after != null && !before(l).some((id) => run.completed.includes(id))) ||
+    isPassedBy(l);
+  // Only the places beside the player are known by name: where they are, and one step along the road either way. (A level
+  // with none before it is a step from where the map begins.)
+  const isNear = (l: StoryLevel) =>
+    l === lastDone || (lastDone ? before(l).includes(lastDone.id) || before(lastDone).includes(l.id) : before(l).length === 0);
+  const isStartNear = !lastDone || before(lastDone).length === 0;
   // The place under the pointer (or focused with the keyboard), whose name shows
   const [pointedAt, setPointedAt] = useState<{ x: number; y: number; name?: string } | null>(null);
   const showsName = (place: { x: number; y: number; name?: string }) => ({
@@ -215,7 +225,8 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
       setRun(declineLevel(run, level));
       return;
     }
-    const withGiven = takeGivenCards(run, level);
+    const onRoad = level.fork ? saveCampaign({ ...run, forks: { ...run.forks, [level.fork]: level.id } }) : run;
+    const withGiven = takeGivenCards(onRoad, level);
     if (level.battle) onBattle(level, withGiven.deck);
     else setRun(completeLevel(withGiven, level, allCards));
   }, [level, answer, run, allCards, leaveConversation, onBattle]);
@@ -316,9 +327,9 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
           <g
             role="button"
             tabIndex={busy ? -1 : 0}
-            aria-label={map.start.name ?? 'Start'}
+            aria-label={(isStartNear && map.start.name) || 'Start'}
             data-story-start
-            {...showsName(map.start)}
+            {...showsName(isStartNear ? map.start : { ...map.start, name: undefined })}
             onClick={() => !busy && startIntro()}
             onKeyDown={(e) => {
               if (busy || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -343,10 +354,10 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
             <g
               role="button"
               tabIndex={busy ? -1 : 0}
-              aria-label={l.name ?? 'Level'}
+              aria-label={(isNear(l) && l.name) || 'Level'}
               data-story-level={l.id}
               aria-disabled={isLocked(l)}
-              {...showsName(l)}
+              {...showsName(isNear(l) ? l : { ...l, name: undefined })}
               onClick={() => !busy && startLevel(l)}
               onKeyDown={(e) => {
                 if (busy || (e.key !== 'Enter' && e.key !== ' ')) return;

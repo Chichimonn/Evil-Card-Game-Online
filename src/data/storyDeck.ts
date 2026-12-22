@@ -1,7 +1,7 @@
 import type { CardItem } from '../types/card';
-import type { StoryLevel, StoryReward } from './story';
+import type { StoryLevel } from './story';
 import { MAX_COPIES } from '../utils/deckText';
-import { getCardClasses, hasClass } from '../utils/unitClasses';
+import { getCardClasses, hasClass, nameHasWord } from '../utils/unitClasses';
 
 /**
  * The deck a campaign starts with: the fixed cards below, then 8 different cards picked from the pool. After each pick,
@@ -73,7 +73,7 @@ export interface CampaignRun {
   owned: StoryDeckEntry[];
   deck: StoryDeckEntry[];
   completed: string[]; // level ids
-  declined?: string[]; // those of them the player turned down
+  forks?: Record<string, string>; // the level taken at each fork the player has set off from
   given?: string[]; // ids of the levels whose conversation has given its cards
   seenIntros?: string[]; // ids of the maps whose intro has played
   newCards?: StoryDeckEntry[]; // just won, and not shown to the player yet
@@ -133,8 +133,8 @@ export function loadCampaign(): CampaignRun {
         deck: saved.deck,
         owned: isCardList(saved.owned) ? saved.owned : saved.deck,
         completed: Array.isArray(saved.completed) ? saved.completed : [],
+        ...(saved.forks && typeof saved.forks === 'object' ? { forks: saved.forks } : {}),
         ...(Array.isArray(saved.given) ? { given: saved.given } : {}),
-        ...(Array.isArray(saved.declined) ? { declined: saved.declined } : {}),
         seenIntros: Array.isArray(saved.seenIntros) ? saved.seenIntros : [],
         ...(isCardList(saved.newCards) ? { newCards: saved.newCards } : {}),
         untouched: Array.isArray(saved.untouched) ? saved.untouched : getWonCardIds(isCardList(saved.owned) ? saved.owned : []),
@@ -163,22 +163,35 @@ export function setInBattle(inBattle: boolean): CampaignRun {
   return saveCampaign({ ...loadCampaign(), inBattle: inBattle || undefined });
 }
 
+const asksFor = (upgrade: CardItem, cls: string): boolean => ((upgrade.reinforce?.requirement ?? []) as string[][]).some((slot) => slot.includes(cls));
+
+// Whether an upgrade can be made with a basic unit, going by what it asks for (a tribute that takes any units asks for nothing
+// in particular, so it matches none)
+const isUpgradeFor = (upgrade: CardItem, basic: CardItem): boolean =>
+  ((upgrade.reinforce?.requirement ?? []) as string[][]).some((slot) => slot.some((word) => word === '*' || nameHasWord(basic, word)));
+
 /**
  * Picks a level's reward cards. The random ones are all different, and never a card the reward always gives, one that's
  * sitting out, or one the player already has as many of as a deck can hold.
  */
 export function rollReward(
-  reward: StoryReward,
-  owned: StoryDeckEntry[],
+  { reward = {}, battle }: Pick<StoryLevel, 'reward' | 'battle'>,
+  { owned, deck }: Pick<CampaignRun, 'owned' | 'deck'>,
   allCards: CardItem[],
+  joined: StoryDeckEntry[] = [],
   random: () => number = Math.random
 ): StoryDeckEntry[] {
-  const out = (reward.cards ?? []).map((e) => ({ ...e }));
-  (reward.random ?? []).forEach(({ count, set, basic }) => {
+  const out = [...(reward.cards ?? []), ...joined].map((e) => ({ ...e }));
+  const used = (battle?.waves ?? []).flatMap((wave) => (Array.isArray(wave) ? wave.flatMap((e) => ('cardId' in e ? [e.cardId] : [])) : []));
+  if (reward.enemyCards) {
+    [...new Set(used)]
+      .filter((id) => ![...owned, ...out].some((e) => e.cardId === id))
+      .forEach((cardId) => out.push({ cardId, count: 1 }));
+  }
+  const addRandom = (count: number, fits: (c: CardItem) => boolean) => {
     const pool = allCards.filter(
       (c) =>
-        c.set === set &&
-        Boolean(c.basic) === basic &&
+        fits(c) &&
         c.type !== 'token' &&
         !c.isWall &&
         !c.sittingOut &&
@@ -189,7 +202,14 @@ export function rollReward(
     for (let i = 0; i < count && pool.length > 0; i++) {
       out.push({ cardId: pool.splice(Math.floor(random() * pool.length), 1)[0].id, count: 1 });
     }
-  });
+  };
+  (reward.random ?? []).forEach(({ count, set, cls, basic, fought }) =>
+    addRandom(count, (c) => (!fought || used.includes(c.id)) && (!set || c.set === set) && (!cls || (basic ? hasClass(c, cls) : asksFor(c, cls))) && Boolean(c.basic) === basic)
+  );
+  if (reward.upgrades) {
+    const basics = allCards.filter((c) => c.basic && deck.some((e) => e.cardId === c.id));
+    addRandom(reward.upgrades, (c) => !c.basic && basics.some((b) => isUpgradeFor(c, b)));
+  }
   return out;
 }
 
@@ -249,7 +269,7 @@ export function chooseUpgrade(run: CampaignRun, to: string): CampaignRun {
 export const declineLevel = (run: CampaignRun, level: StoryLevel): CampaignRun =>
   run.completed.includes(level.id)
     ? run
-    : saveCampaign({ ...run, completed: [...run.completed, level.id], declined: [...(run.declined ?? []), level.id] });
+    : saveCampaign({ ...run, completed: [...run.completed, level.id] });
 
 const addCards = (owned: StoryDeckEntry[], cards: StoryDeckEntry[]): StoryDeckEntry[] => {
   const next = owned.map((e) => ({ ...e }));
@@ -282,7 +302,8 @@ export function completeLevel(
   before: CampaignRun,
   level: StoryLevel,
   allCards: CardItem[],
-  battleKills: Record<string, number> = {}
+  battleKills: Record<string, number> = {},
+  joined: StoryDeckEntry[] = [] // enemies who came over to the player's side in its battle
 ): CampaignRun {
   const kills = { ...(before.kills ?? {}) };
   FIXED_CARDS.forEach(({ cardId }) => {
@@ -290,7 +311,7 @@ export function completeLevel(
   });
   const run: CampaignRun = { ...before, inBattle: undefined, kills };
   if (run.completed.includes(level.id)) return saveCampaign(run);
-  const won = level.reward ? rollReward(level.reward, run.owned, allCards) : [];
+  const won = level.reward ? rollReward(level, run, allCards, joined) : [];
   const owned = addCards(run.owned, won);
   const wonIds = won.map((e) => e.cardId);
   const upgrades = [...(run.upgrades ?? [])];
