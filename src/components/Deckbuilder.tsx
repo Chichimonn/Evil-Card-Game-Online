@@ -45,6 +45,8 @@ interface DeckbuilderProps {
   run?: {
     cards: { id: string; quantity: number }[]; // what the player has
     deck: { id: string; quantity: number }[]; // the deck as it is
+    newCardIds: string[]; // cards won and not clicked here yet, newest first: listed on top, marked New
+    onTouchCard: (cardId: string) => void; // a new card was clicked (or dragged): it isn't new any more
     savedDecksKey: string; // where its saved decks are kept, apart from the main ones
     onUseDeck: (deck: { id: string; quantity: number }[]) => void; // a full deck was saved, loaded or imported
   };
@@ -111,6 +113,13 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
   const maxCopies = (cardId: string): number =>
     runCards ? Math.min(MAX_COPIES, runCards.find((r) => r.id === cardId)?.quantity ?? 0) : MAX_COPIES;
   const savedDecksKey = run?.savedDecksKey ?? LOCAL_STORAGE_SAVED_DECKS;
+  // The new cards on top, as they were when this opened: a clicked one loses its mark at once but keeps its place until
+  // the next time, so the cards don't shift under the pointer (e.g. between two clicks on Add)
+  const [newOnTop] = useState<string[]>(() => run?.newCardIds ?? []);
+  const isNewCard = (cardId: string) => Boolean(run?.newCardIds.includes(cardId));
+  const touchCard = (cardId: string) => {
+    if (isNewCard(cardId)) run?.onTouchCard(cardId);
+  };
 
   // Load saved state or default
   const [deckName, setDeckName] = useState(run ? "Campaign Deck" : "My EVIL Deck");
@@ -288,9 +297,14 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
     const filtered = cards.filter(passesFilters);
     const shown = filtered.filter(passesSearch);
 
-    // Basic units, then promotes, tributes and fusions, alphabetical within each; fairies last (see utils/cardSort)
-    return { catalogCards: [...shown].sort((a, b) => compareCards(a, b)), searchHiddenCount: filtered.length - shown.length };
-  }, [cards, categoryFilter, classFilter, searchFilter, deckClasses]);
+    // A campaign's new cards first, newest on top; then basic units, promotes, tributes and fusions, alphabetical within
+    // each; fairies last (see utils/cardSort)
+    const newRank = (card: CardItem) => {
+      const at = newOnTop.indexOf(card.id);
+      return at < 0 ? newOnTop.length : at;
+    };
+    return { catalogCards: [...shown].sort((a, b) => newRank(a) - newRank(b) || compareCards(a, b)), searchHiddenCount: filtered.length - shown.length };
+  }, [cards, categoryFilter, classFilter, searchFilter, deckClasses, newOnTop]);
  
   // Add card to deck (Max 3 copies of each card, max 40 total, no tokens)
   const handleAddCard = (card: CardItem) => {
@@ -300,6 +314,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
     const max = maxCopies(card.id);
     if ((existing?.quantity ?? 0) >= max) return;
  
+    touchCard(card.id);
     playCardDrawSound();
     setDeckEntries(prev => {
       const match = prev.find(e => e.card.id === card.id);
@@ -1108,7 +1123,9 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
               <div
                 key={`cat-card-${card.id}`}
                 draggable={true}
+                onClick={() => touchCard(card.id)}
                 onDragStart={(e) => {
+                  touchCard(card.id);
                   e.dataTransfer.setData('text/plain', JSON.stringify({ type: 'pool-to-deck', cardId: card.id }));
                   e.dataTransfer.effectAllowed = 'copy';
                   setDraggingFrom('pool');
@@ -1122,6 +1139,11 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                     clear meanwhile so it turns in front of the page: see CardThumbnail) */}
                 <div className="w-full relative aspect-[5/7] bg-stone-950 flex items-center justify-center overflow-hidden has-[[data-flipping]]:overflow-visible has-[[data-flipping]]:bg-transparent">
                   <CardThumbnail card={card} />
+                  {isNewCard(card.id) && (
+                    <div className="absolute top-2.5 left-2.5 z-10 px-3 py-0.5 bg-red-700 text-amber-100 font-title text-xl rounded-lg shadow-lg border-2 border-amber-300 pointer-events-none">
+                      New
+                    </div>
+                  )}
                   {/* Sleek corner pill showing current in deck when > 0 */}
                   {currentInDeck > 0 && (
                     <div className="absolute top-2.5 right-2.5 z-10 px-2.5 py-1 bg-sky-400 text-stone-950 font-mono font-bold text-xs rounded-full shadow-lg border border-sky-300 flex items-center gap-1 pointer-events-none">
@@ -1136,7 +1158,10 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                   <button
                     onClick={() => handleAddCard(card)}
                     disabled={isAtMax || isDeckFull}
-                    className="px-3.5 py-2 bg-red-800 hover:bg-red-700 disabled:bg-stone-800 disabled:text-stone-500 disabled:cursor-not-allowed text-red-50 font-bold rounded-lg text-xs transition-colors flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer shrink-0"
+                    // (a disabled button swallows clicks: on a new card they go through to the card, so it still counts as clicked)
+                    className={`px-3.5 py-2 bg-red-800 hover:bg-red-700 disabled:bg-stone-800 disabled:text-stone-500 disabled:cursor-not-allowed text-red-50 font-bold rounded-lg text-xs transition-colors flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer shrink-0 ${
+                      isNewCard(card.id) ? 'disabled:pointer-events-none' : ''
+                    }`}
                     title={
                       isAtMax
                         ? `Max ${max} ${max === 1 ? 'copy' : 'copies'} reached`

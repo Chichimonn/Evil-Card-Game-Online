@@ -13,8 +13,10 @@ import { Deckbuilder } from './components/Deckbuilder';
 import { HexGridArena, BOARD_ASPECT, BOARD_MAX_WIDTH_REM } from './components/HexGridArena';
 import { DeckSelectModal, SelectableDeck, buildSelectableDecks } from './components/DeckSelectModal';
 import { PlayModeModal } from './components/PlayModeModal';
-import type { StoryLevel } from './data/story';
-import { StoryDeckEntry, completeLevel, loadCampaign } from './data/storyDeck';
+import { isCreature } from './data/creatures';
+import { LAST_WORDS, REVENGE_CHANCE, REVENGE_LINES, type StoryLevel } from './data/story';
+import { SpeechBubble, type Speech } from './components/SpeechBubble';
+import { StoryDeckEntry, completeLevel, loadCampaign, setInBattle, startNewCampaign } from './data/storyDeck';
 import { StoryMode } from './components/StoryMode';
 import {
   ENDLESS_CPU,
@@ -29,6 +31,8 @@ import {
   pullBackToOwnHalf
 } from './game/endless';
 import {
+  attackCouldReach,
+  isAttackAbility as isCpuAttackAbility,
   isCpuUsableAbility,
   chooseCpuAction,
   chooseCpuTarget,
@@ -38,6 +42,7 @@ import {
   planCpuCharge,
   planCpuStepToCharge
 } from './game/cpuPlayer';
+import { chooseCpuAssist, chooseCpuReinforce, chooseCpuSetup, shouldCpuDraw } from './game/cpuDeck';
 import { GraveyardZone } from './components/GraveyardZone';
 import { CoinFlipModal } from './components/CoinFlipModal';
 import { PlayerTurnPanel } from './components/PlayerTurnPanel';
@@ -763,28 +768,6 @@ export default function App() {
     return `${prefix}_${n}`;
   };
 
-  useEffect(() => {
-    const src = boardBackgroundChoices[boardBackgroundIndex];
-    if (!src) {
-      setBgImageSrc(null);
-      return;
-    }
-    let cancelled = false;
-    const img = new Image();
-    img.onload = () => !cancelled && setBgImageSrc(src);
-    img.onerror = () => !cancelled && setBgImageSrc(null);
-    img.src = src;
-    return () => {
-      cancelled = true;
-    };
-  }, [boardBackgroundIndex, boardBackgroundChoices]);
-  const boardBackgroundName = (() => {
-    const src = boardBackgroundChoices[boardBackgroundIndex];
-    if (!src) return 'No image';
-    if (src === BOARD_BACKGROUND_SRC) return 'Default';
-    return src.replace(/^.*\//, '').replace(/\.png$/, '').split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-  })();
-
   // Player 1 & Player 2 Deck, Hand, Graveyard
   const [player1Hand, setPlayer1Hand] = useState<CardItem[]>([]);
   const [player1Deck, setPlayer1Deck] = useState<CardItem[]>([]);
@@ -879,11 +862,43 @@ export default function App() {
   // The deck picker was opened for an Endless run
   const endlessDeckPickRef = useRef(false);
   const [isEndlessDeckSelect, setIsEndlessDeckSelect] = useState(false);
-  // A campaign level's match (see data/story) runs as an Endless one with a single wave, of the level's enemies: beating
-  // them wins it. (null: a real Endless run)
+  // A campaign level's match (see data/story) runs as an Endless one with only the level's own waves: beating the last one
+  // wins it. (null: a real Endless run)
   const storyBattlePickRef = useRef<StoryLevel | null>(null);
   const [storyBattle, setStoryBattle] = useState<StoryLevel | null>(null);
   const storyLevel = endlessMode ? storyBattle : null;
+  const storyWaves = storyLevel?.battle?.waves ?? [];
+  // How a wave is numbered for the player. (Ones that come before rolled waves aren't: more are on the way, but that's a surprise.)
+  const storyWaveLabel = (wave: number): string => {
+    const firstRolled = storyWaves.findIndex((w) => !Array.isArray(w));
+    const unnumbered = firstRolled > 0 ? firstRolled : 0;
+    return wave > unnumbered && storyWaves.length > 1 ? `Wave ${wave - unnumbered} of ${storyWaves.length - unnumbered}` : '';
+  };
+  // The computer has a deck and a hand of its own in this match, and plays them (see game/cpuDeck)
+  const cpuHasDeck = Boolean(storyLevel?.battle?.deck);
+  // The campaign chooses its own battlefield background (for now always the default one): the player can't change it there
+  const boardBackgroundSrc = storyLevel ? BOARD_BACKGROUND_SRC : boardBackgroundChoices[boardBackgroundIndex];
+  useEffect(() => {
+    const src = boardBackgroundSrc;
+    if (!src) {
+      setBgImageSrc(null);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => !cancelled && setBgImageSrc(src);
+    img.onerror = () => !cancelled && setBgImageSrc(null);
+    img.src = src;
+    return () => {
+      cancelled = true;
+    };
+  }, [boardBackgroundSrc]);
+  const boardBackgroundName = (() => {
+    const src = boardBackgroundSrc;
+    if (!src) return 'No image';
+    if (src === BOARD_BACKGROUND_SRC) return 'Default';
+    return src.replace(/^.*\//, '').replace(/\.png$/, '').split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  })();
   // The wave in play (0 before the first one arrives)
   const [endlessWave, setEndlessWave] = useState(0);
   // The player's whole deck, shuffled back in every 10 waves
@@ -1376,13 +1391,19 @@ export default function App() {
 
     // Shuffle each player's chosen deck and deal their opening hand
     const p1Cards = shuffleWith(decks.player1.cardList, matchRandom);
-    setPlayer1Hand(p1Cards.slice(0, 7));
-    setPlayer1Deck(p1Cards.slice(7));
+    const endless = endlessDeckPickRef.current;
+    // (a campaign level's allies, already in play as it starts: each takes the place of a card in the opening hand)
+    const allies = (endless ? storyBattlePickRef.current?.battle?.allies ?? [] : [])
+      .map((id) => allCardList.find((c) => c.id === id))
+      .filter((c): c is CardItem => Boolean(c));
+    const openingHand = 7 - allies.length;
+    setPlayer1Hand(p1Cards.slice(0, openingHand));
+    setPlayer1Deck(p1Cards.slice(openingHand));
     setPlayer1Graveyard([]);
 
-    const endless = endlessDeckPickRef.current;
     endlessDeckPickRef.current = false;
     setEndlessMode(endless);
+    const cpuPlaysDeck = endless && Boolean(storyBattlePickRef.current?.battle?.deck);
     setStoryBattle(endless ? storyBattlePickRef.current : null);
     storyBattlePickRef.current = null;
     setEndlessWave(0);
@@ -1390,11 +1411,11 @@ export default function App() {
     endlessRoundResetRef.current = new Set();
     // (or a turn of the new match with the same number as the last one's would carry on from it)
     cpuTurnRef.current = { key: '', steps: 0, moves: 0, stageSteps: 0, failed: new Set() };
-    if (endless) {
-      // (the computer never uses cards: no hand, no deck)
+    if (endless) setLocalPlayer(ENDLESS_PLAYER);
+    if (endless && !cpuPlaysDeck) {
+      // (the computer never uses cards here: no hand, no deck)
       setPlayer2Hand([]);
       setPlayer2Deck([]);
-      setLocalPlayer(ENDLESS_PLAYER);
     } else {
       const p2Cards = shuffleWith(decks.player2.cardList, matchRandom);
       setPlayer2Hand(p2Cards.slice(0, 7));
@@ -1403,7 +1424,16 @@ export default function App() {
     setPlayer2Graveyard([]);
 
     resetMatchRecord();
-    setUnitsOnBoard({});
+    // (the tiles the hand doesn't cover first)
+    const allyTiles = ['G1', 'H1', 'F1', 'E1', 'D1', 'C1', 'B1', 'A1'];
+    setUnitsOnBoard(
+      Object.fromEntries(
+        allies.map((card, i): [string, BattlefieldUnit] => [
+          allyTiles[i],
+          { instanceId: newInstanceId('unit'), card, owner: ENDLESS_PLAYER, hexId: allyTiles[i], damageCounters: 0, armour: 0, currentAp: card.ap }
+        ])
+      )
+    );
     // (a new match's tiles start unscorched: nothing carries over from the last one)
     setScorchedTiles({});
     setAirborneUnits({});
@@ -1578,31 +1608,75 @@ export default function App() {
 
   // Check victory condition (Rule 8)
   // A campaign match is over once either side has no units left that count
-  const endStoryBattle = (playerHasUnits: boolean, enemyHasUnits: boolean) => {
+  // (lastWords: a token of the player's left standing says something first, and then the result shows)
+  const [resultWaiting, setResultWaiting] = useState(false);
+  useEffect(() => {
+    if (!resultWaiting) return;
+    // (left in the meantime: there's nothing more to show)
+    if (activeTab !== 'play') {
+      setResultWaiting(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setResultWaiting(false);
+      setIsVictoryOpen(true);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [resultWaiting, activeTab]);
+  const endStoryBattle = (playerHasUnits: boolean, enemyHasUnits: boolean, lastWords?: { unitId: string; text: string }) => {
     if (playerHasUnits && enemyHasUnits) return;
     setWinner(playerHasUnits ? 'player1' : enemyHasUnits ? 'player2' : 'draw');
     setVictoryReason(
-      playerHasUnits ? 'Every enemy has been defeated.' : enemyHasUnits ? 'Your last unit has fallen.' : 'Both sides have no units left.'
+      playerHasUnits ? 'Every enemy has been defeated.' : enemyHasUnits ? 'Your last unit has fallen, and your campaign ends here.' : 'Both sides have no units left.'
     );
-    setIsVictoryOpen(true);
+    if (lastWords && !playerHasUnits && enemyHasUnits) {
+      say(lastWords.unitId, lastWords.text);
+      setResultWaiting(true);
+    } else setIsVictoryOpen(true);
   };
-  // Winning one finishes its level in the campaign, there and then
-  useEffect(() => {
-    if (winner === 'player1' && storyLevel) completeLevel(loadCampaign(), storyLevel, allCardList);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [winner]);
   const startStoryBattle = (level: StoryLevel, deck: StoryDeckEntry[]) => {
-    const cardList = deck.flatMap((e) => {
-      const card = allCardList.find((c) => c.id === e.cardId);
-      return card ? Array.from({ length: e.count }, () => card) : [];
-    });
-    const chosen: SelectableDeck = { id: 'campaign', name: 'Campaign Deck', category: 'saved', cardCount: cardList.length, cardList, isValid: true };
+    const toDeck = (name: string, entries: StoryDeckEntry[]): SelectableDeck => {
+      const cardList = entries.flatMap((e) => {
+        const card = allCardList.find((c) => c.id === e.cardId);
+        return card ? Array.from({ length: e.count }, () => card) : [];
+      });
+      return { id: 'campaign', name, category: 'saved', cardCount: cardList.length, cardList, isValid: true };
+    };
+    const chosen = toDeck('Campaign Deck', deck);
     endlessDeckPickRef.current = true;
     storyBattlePickRef.current = level;
     setIsStoryOpen(false);
-    // (the computer plays without a deck)
-    handleDecksSelected({ player1: chosen, player2: chosen });
+    setInBattle(true);
+    storyKillsRef.current = {};
+    killCreditRef.current = new Map();
+    // (without a deck of its own, the computer's is never dealt)
+    handleDecksSelected({ player1: chosen, player2: level.battle?.deck ? toDeck('Enemy Deck', level.battle.deck) : chosen });
   };
+  // Leaving one partway counts as losing it. (The browser also asks before closing or reloading the page: see openCampaign.)
+  const isStoryBattleOn = Boolean(storyLevel) && activeTab === 'play' && !winner;
+  const askLeaveStoryBattle = () =>
+    askCardChoice(
+      {
+        title: 'Leave Match',
+        message: 'Are you sure? Leaving counts as a loss, so your campaign progress will be lost.',
+        options: [
+          { label: 'Leave', value: 'yes' },
+          { label: 'Keep playing', value: 'no' }
+        ],
+        player: ENDLESS_PLAYER
+      },
+      (v) => {
+        if (v !== 'yes') return;
+        startNewCampaign();
+        setActiveTab('gallery');
+      }
+    );
+  useEffect(() => {
+    if (!isStoryBattleOn) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [isStoryBattleOn]);
   const returnToStoryMap = () => {
     setIsVictoryOpen(false);
     setActiveTab('gallery');
@@ -1637,8 +1711,15 @@ export default function App() {
       setUnitKilled(true);
     }
     if (storyLevel) {
-      // (the enemies come in as the game starts)
-      if (endlessWave > 0) endStoryBattle(p1Units.length > 0, p2Units.length > 0);
+      // (the enemies come in as the game starts, and any waves still to come count as enemies left)
+      const talker = Object.values(currentUnits).find((u) => u.owner === ENDLESS_PLAYER && LAST_WORDS[u.card.id]);
+      if (endlessWave > 0 || cpuHasDeck) {
+        endStoryBattle(
+          p1Units.length > 0,
+          p2Units.length > 0 || endlessWave < storyWaves.length, // (no waves when it plays a deck)
+          talker && { unitId: talker.instanceId, text: LAST_WORDS[talker.card.id] }
+        );
+      }
       return;
     }
     if (endlessMode) {
@@ -3085,6 +3166,46 @@ export default function App() {
   // "When this unit dies" (e.g. Firebird's Death Knell): a unit with such a passive that left the board (and wasn't
   // moved, or engulfed) died; its blast goes off around the tile it was on
   const lastBoardRef = useRef<Record<string, { unit: BattlefieldUnit; hex: string }>>({});
+  // Campaign: this battle's kills by the player's units, by the killer's card (kept with the campaign once it's won), and
+  // which unit killed which (by the killed one's instance id, noted by applyDestroyTriggers)
+  const storyKillsRef = useRef<Record<string, number>>({});
+  const killCreditRef = useRef<Map<string, BattlefieldUnit>>(new Map());
+
+  // ---- Campaign: what units say in battle ----
+  // One of the player's units on the board (any one; tokens don't talk) says something, in a bubble that goes after a while.
+  // Only for show, so its choices aren't the match's seeded randomness.
+  const [speech, setSpeech] = useState<Speech | null>(null);
+  const speechCountRef = useRef(0);
+  const say = (unitId: string, text: string) => {
+    speechCountRef.current += 1;
+    setSpeech({ id: speechCountRef.current, unitId, text });
+  };
+  const sayAsAlly = (texts: string[]) => {
+    const allies = Object.values(lastBoardRef.current).filter(({ unit }) => unit.owner === ENDLESS_PLAYER && unit.card.type !== 'token' && !unit.card.isWall);
+    if (allies.length === 0 || texts.length === 0) return;
+    const any = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
+    say(any(allies).unit.instanceId, any(texts));
+  };
+  useEffect(() => {
+    if (!speech) return;
+    const timer = setTimeout(() => setSpeech(null), 2800);
+    return () => clearTimeout(timer);
+  }, [speech]);
+  // An enemy with something to say as it dies: it's still seen where it fell until it has said it (it's out of play all the
+  // same), and then one of the player's units answers
+  const [dying, setDying] = useState<{ unit: BattlefieldUnit; hex: string; reply?: string } | null>(null);
+  useEffect(() => {
+    if (!dying) return;
+    if (activeTab !== 'play' || winner) {
+      setDying(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDying(null);
+      if (dying.reply) sayAsAlly([dying.reply]);
+    }, 2600);
+    return () => clearTimeout(timer);
+  }, [dying, activeTab, winner]);
   const leftPlayAliveRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const prev = lastBoardRef.current;
@@ -3099,6 +3220,7 @@ export default function App() {
     const reassembling: BattlefieldUnit[] = [];
     const survivors: { hex: string; unit: BattlefieldUnit }[] = [];
     const dropped: { hex: string; unit: BattlefieldUnit }[] = [];
+    let lostAlly = false;
     Object.entries(prev).forEach(([id, p]) => {
       // "When this unit dies, place all of the cards under it in their owner's graveyards as well" (e.g. Soul Lantern)
       if (!now[id] && p.unit.soulCards?.length) p.unit.soulCards.forEach((s) => addCardToGraveyard(s.owner, s.card));
@@ -3109,13 +3231,33 @@ export default function App() {
       const offBoard =
         Object.values(airborneUnitsRef.current).some((a) => a.unit.instanceId === id) ||
         Object.values(unitsOnBoard).some((u) => u.carriedUnit?.unit.instanceId === id);
-      if (p.unit.card.type !== 'token' && !offBoard) recordNonTokenDeath(p.unit.owner, turnCount, activePlayer);
+      if (p.unit.card.type !== 'token' && !offBoard) {
+        recordNonTokenDeath(p.unit.owner, turnCount, activePlayer);
+        if (p.unit.owner === ENDLESS_PLAYER && !p.unit.card.isWall) lostAlly = true;
+        if (storyLevel && p.unit.owner === ENDLESS_CPU && !p.unit.card.isWall) {
+          // (a kill nobody was noted for, on the player's turn, is the unit taking the turn's)
+          const killer = killCreditRef.current.get(id) ?? (activePlayer === ENDLESS_PLAYER ? activeTurnUnit : null);
+          if (killer?.owner === ENDLESS_PLAYER) {
+            const card = (killer.card.realCard || killer.card).id;
+            storyKillsRef.current[card] = (storyKillsRef.current[card] ?? 0) + 1;
+          }
+        }
+        const cry = p.unit.owner === ENDLESS_CPU ? storyLevel?.battle?.deathCries?.find((c) => c.cardId === p.unit.card.id) : undefined;
+        if (cry) {
+          setDying({ unit: { ...p.unit, damageCounters: p.unit.card.hp }, hex: p.hex, reply: cry.reply });
+          say(id, cry.text);
+        }
+      }
       if (getDeathBlast(p.unit, p.hex, unitsOnBoard).length > 0) blasts.push(p);
       if (p.unit.engulfedCard && p.unit.engulfedOwner) released.push(p);
       if (reassembles(p.unit)) reassembling.push(p.unit);
       if (hasLoneSurvivor(p.unit)) survivors.push(p);
     });
     leftPlayAliveRef.current.clear();
+    // Campaign: an enemy killed one of the player's units, and another answers. (On the enemy's turn, and not one that went
+    // to reinforce with: a new unit of theirs came in as it left.)
+    const reinforced = Object.entries(now).some(([id, n]) => !prev[id] && n.unit.owner === ENDLESS_PLAYER && n.unit.card.type !== 'token');
+    if (storyLevel && lostAlly && !reinforced && activePlayer === ENDLESS_CPU && Math.random() < REVENGE_CHANCE) sayAsAlly(REVENGE_LINES);
     if (reassembling.length > 0) offerReassemble(reassembling);
     if (survivors.length > 0) offerLoneSurvivor(survivors);
     if (blasts.length === 0 && released.length === 0 && dropped.length === 0) return;
@@ -3156,6 +3298,15 @@ export default function App() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unitsOnBoard]);
+  // Winning one finishes its level in the campaign, there and then; losing one ends the campaign (a draw does neither).
+  // (After the effect above, so that the kill that won it is counted.)
+  useEffect(() => {
+    if (!winner || !storyLevel) return;
+    if (winner === 'player1') completeLevel(loadCampaign(), storyLevel, allCardList, storyKillsRef.current);
+    else if (winner === 'draw') setInBattle(false);
+    else startNewCampaign();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [winner]);
 
   // 'self.takesDamage' draws (e.g. Blood Sage's Sanguine Offering: "The first time this unit takes damage from an enemy
   // unit each turn, draw 1 card."; limits.fromEnemyUnit, see enemyDealtDamageRef): read from the board, so any source of damage counts (attacks, its own
@@ -8913,6 +9064,8 @@ export default function App() {
   // Putting a selected hand card back down without clicking anything on the board: Escape, or a right-click anywhere.
   // (not while a reinforce is something you're locked into, e.g. an ability's Reinforce or an Assist placement)
   useEffect(() => {
+    // (the computer's choice of card isn't the player's to cancel)
+    if (endlessMode && activePlayer === ENDLESS_CPU) return;
     const choosingReinforceCard = reinforcePicking && !abilityReinforcePending;
     if ((selectedHandIndex === null && !choosingReinforceCard) || (abilityReinforcePending && !abilityReinforcePending.apCost) || pendingAssistDeployment) return;
     const unselect = () => {
@@ -8940,7 +9093,7 @@ export default function App() {
       window.removeEventListener('contextmenu', onContext);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedHandIndex, abilityReinforcePending, pendingAssistDeployment, reinforcePicking]);
+  }, [selectedHandIndex, abilityReinforcePending, pendingAssistDeployment, reinforcePicking, endlessMode, activePlayer]);
 
   const handleHexClick = (hexId: string) => {
     // A choice of a tile or unit on the board (e.g. Reassemble's tile, Spirits' Protection's tile): click it
@@ -18794,6 +18947,7 @@ export default function App() {
     const ability = killingAbility ?? activeAbility;
     const ranged = Boolean(ability && ability.effects?.some((e: any) => e.type === 'damage') && !isMeleeAttackAbility(ability));
     const res = applyDestroyBlast(killer, killed, killedHex, board, { ranged });
+    if (killer) [killed, ...res.defeated].forEach((u) => killCreditRef.current.set(u.instanceId, killer));
     res.defeated.forEach((u) => {
       if (u.card.type === 'token') return;
       if (u.owner === 'player1') setPlayer1Graveyard((g) => [...g, u.card]);
@@ -19875,6 +20029,7 @@ export default function App() {
         : [])
     ].some((u) => u.owner === ENDLESS_CPU && u.card.type !== 'token' && !u.card.isWall);
   const endlessBusy =
+    Boolean(dying) ||
     Boolean(openDecision()) ||
     popupQueue.length > 0 ||
     Boolean(activeAbility || multiStageState || pendingFreeMove || pendingRabbleMove || pendingMomentumCharge || readySpellReact) ||
@@ -19889,8 +20044,8 @@ export default function App() {
     // (the turn the computer's side was first seen empty on)
     if (endlessClearedOnTurnRef.current === null) endlessClearedOnTurnRef.current = turnCount;
     if (endlessBusy) return;
-    // (a campaign match has the one wave: it's won, if the check as the last enemy fell hasn't already said so)
-    if (storyLevel && endlessWave > 0) {
+    // (a campaign match's last wave: it's won, if the check as the last enemy fell hasn't already said so)
+    if (storyLevel && endlessWave >= storyWaves.length) {
       endStoryBattle(Object.values(unitsOnBoard).some((u) => u.owner === ENDLESS_PLAYER && u.card.type !== 'token' && !u.card.isWall), false);
       return;
     }
@@ -19903,14 +20058,14 @@ export default function App() {
       // turn, or a new starting phase just ended) is not a whole free turn: it ends, and the computer's turn comes, with
       // the next wave
       const passTimer = setTimeout(() => {
-        appendLog('note', 'Endless: no enemies in play, so the next wave arrives on the enemy turn.');
+        appendLog('note', 'No enemies in play, so the next wave arrives on the enemy turn.');
         switchTurn(false);
       }, 700);
       return () => clearTimeout(passTimer);
     }
     const wave = endlessWave + 1;
     const timer = setTimeout(() => {
-      if (startsNewRound(wave) && endlessWave % WAVES_PER_ROUND === 0 && gamePhase === 'playing' && !endlessRoundResetRef.current.has(wave)) {
+      if (!storyLevel && startsNewRound(wave) && endlessWave % WAVES_PER_ROUND === 0 && gamePhase === 'playing' && !endlessRoundResetRef.current.has(wave)) {
         // A new round: everything back into the deck, a new opening hand and starting phase
         endlessRoundResetRef.current.add(wave);
         const cards = shuffleWith(endlessDeckRef.current, matchRandom);
@@ -19960,11 +20115,15 @@ export default function App() {
     const pool = cpuUnitPool(playableCardList);
     const basics = pool.filter((c) => c.basic !== false && (c.basic === true || c.reinforce?.mode === 'basic'));
     const allBasics = playableCardList.filter((c) => c.type !== 'token' && c.basic === true);
+    const storyWave = storyWaves[wave - 1] ?? [];
+    const creaturesOnly = !Array.isArray(storyWave) && Boolean(storyWave.creatures);
     const picks = storyLevel
-      ? (storyLevel.battle?.enemies ?? []).flatMap((e) => {
-          const card = allCardList.find((c) => c.id === e.cardId);
-          return card ? Array.from({ length: e.count }, () => card) : [];
-        })
+      ? Array.isArray(storyWave)
+        ? storyWave.flatMap((e) => {
+            const card = allCardList.find((c) => c.id === e.cardId);
+            return card ? Array.from({ length: e.count }, () => card) : [];
+          })
+        : chooseWaveUnits(storyWave.threat, (storyWave.basic ? basics : pool).filter((c) => !creaturesOnly || isCreature(c)), matchRandom)
       : chooseWaveUnits(waveBudget(wave), pool, matchRandom);
     const pulled = pullBackToOwnHalf(unitsOnBoard, ENDLESS_PLAYER);
     let board = pulled.board;
@@ -19974,7 +20133,7 @@ export default function App() {
       const hex = tiles.shift();
       if (!hex) return;
       // (from the basic units the computer would field itself, e.g. no fairies, when one fits)
-      const promotedCards = randomPromotedCards(card, allBasics.length ? allBasics : basics, matchRandom, basics);
+      const promotedCards = randomPromotedCards(card, allBasics.length ? allBasics : basics, matchRandom, creaturesOnly ? basics.filter(isCreature) : basics);
       // Faceless King's Perfect Synthesis: a random passive from among its promoted cards
       const synth = (card.passives || []).some((p) => (p.effects || []).some((e: any) => e.type === 'copyPassive'));
       const passiveChoices = promotedCards.flatMap((c) => c.passives || []);
@@ -19997,15 +20156,21 @@ export default function App() {
     });
     setUnitsOnBoard(board);
     setEndlessWave(wave);
+    const pulledNote = pulled.moved.length
+      ? ` Your units were placed back on your side: ${pulled.moved.map((m) => `${m.name} ${m.from}→${m.to}`).join(', ')}.`
+      : '';
     if (storyLevel) {
-      appendLog('note', `The enemy arrives: ${placed.join(', ')}`);
+      const arrival = `${storyWaveLabel(wave) ? `${storyWaveLabel(wave)} arrives` : 'The enemy arrives'}: ${placed.join(', ')}`;
+      appendLog('note', arrival);
+      // (once they're standing there)
+      const lines = (storyLevel.battle?.says ?? []).filter((s) => s.wave === wave).map((s) => s.text);
+      if (lines.length > 0) setTimeout(() => sayAsAlly(lines), 900);
+      if (wave > 1) showNotification(`${arrival}.${pulledNote}`);
       return;
     }
     appendLog('note', `Endless: wave ${wave} arrives (Threat Level ${waveBudget(wave)}): ${placed.join(', ')}`);
     showNotification(
-      `🌊 Wave ${wave} (Threat Level ${waveBudget(wave)}): ${placed.join(', ') || 'no room on the computer\'s home row'}.${
-        pulled.moved.length ? ` Your units were placed back on your side: ${pulled.moved.map((m) => `${m.name} ${m.from}→${m.to}`).join(', ')}.` : ''
-      }`
+      `🌊 Wave ${wave} (Threat Level ${waveBudget(wave)}): ${placed.join(', ') || 'no room on the computer\'s home row'}.${pulledNote}`
     );
   };
 
@@ -20044,9 +20209,9 @@ export default function App() {
   // The other choices that come up while the computer is acting (asked of the unit taking the turn, not listed in
   // openDecision): answered at random too, so its turn always goes on. A split hit's second target, an optional
   // knockback (none against a ranged target: pushing it needs a direction drawn), a Momentum Charge, a Rabble Rouse step,
-  // and an ability's "you may Reinforce now" (the computer has no hand: skipped).
+  // and an ability's "you may Reinforce now" (skipped). The universal Reinforce isn't one of these: see runCpuStep.
   const isCpuActingPrompt = Boolean(
-    splitHitPrompt || attackKnockbackPrompt || pendingMomentumCharge || pendingRabbleMove || abilityReinforcePending || readySpellChoice
+    splitHitPrompt || attackKnockbackPrompt || pendingMomentumCharge || pendingRabbleMove || (abilityReinforcePending && !abilityReinforcePending.apCost) || readySpellChoice
   );
   useEffect(() => {
     if (!endlessMode || winner || activePlayer !== ENDLESS_CPU || !isCpuActingPrompt) return;
@@ -20087,6 +20252,8 @@ export default function App() {
     stageSteps: number;
     failed: Set<string>;
     charge?: string[]; // the path of the charge it's drawing
+    reinforce?: string[]; // the tiles still to click for the card it's reinforcing
+    assist?: string; // the tile for the Assist it's playing
   }>({
     key: '',
     steps: 0,
@@ -20122,10 +20289,38 @@ export default function App() {
     switchTurn(!acted);
   };
 
-  const runCpuStep = () => {
-    // Setup: the computer has nothing to reinforce, so it chooses Start
-    if (gamePhase === 'setup') {
+  // The computer's turn in the starting phase: Start straight away without a deck, else a card at a time as a player would
+  const runCpuSetupStep = () => {
+    if (!cpuHasDeck) {
       handleSetupStartClick();
+      return;
+    }
+    // A card chosen: its tiles, one click at a time (it's the player's turn once it's placed)
+    if (selectedHandIndex !== null) {
+      const next = cpuTurnRef.current.reinforce?.shift();
+      if (next) {
+        handleHexClick(next);
+        return;
+      }
+      // (it couldn't be placed after all)
+      setSelectedHandIndex(null);
+      setFusionSelectedHexes([]);
+      setTributeSacrificeHexes([]);
+      handleSetupStartClick();
+      return;
+    }
+    const choice = chooseCpuSetup(player2Hand, unitsOnBoard, ENDLESS_CPU, sealedReinforceHexes, p2HasCycled, setupConsecutiveStarts > 0, matchRandom);
+    if (choice.kind === 'start') handleSetupStartClick();
+    else if (choice.kind === 'cycle') handleConfirmCycle(choice.indices);
+    else {
+      cpuTurnRef.current.reinforce = [...choice.plan.clicks];
+      setSelectedHandIndex(choice.plan.handIdx);
+    }
+  };
+
+  const runCpuStep = () => {
+    if (gamePhase === 'setup') {
+      runCpuSetupStep();
       return;
     }
     // Interrupting with a readied ability (e.g. Ready Spell): only that ability's targeting, never other actions. Once
@@ -20143,9 +20338,32 @@ export default function App() {
       setActiveAbility(null);
       setPendingFreeMove(null);
       setIsMovingMode(false);
+      if (pendingAssistDeployment || lockedAssist) {
+        // (the turn can't end during an Assist: that ends first)
+        handleCancelAssist();
+        return;
+      }
       cpuEndTurn();
       return;
     }
+
+    // A card it's reinforcing: its tiles, one click at a time. (Backed out of if they run out with it still not placed.)
+    if (abilityReinforcePending?.apCost) {
+      const next = turn.reinforce?.shift();
+      if (next) handleHexClick(next);
+      else {
+        turn.failed.add('reinforce');
+        cancelUniversalReinforce();
+      }
+      return;
+    }
+    // An Assist it's playing: the tile it comes in on, then its attack is aimed below like any other
+    if (pendingAssistDeployment) {
+      if (turn.assist && !unitsOnBoard[turn.assist]) handleDeployAssistToHex(turn.assist);
+      else handleCancelAssist();
+      return;
+    }
+    if (lockedAssist && !activeAbility && !multiStageState && !pendingFreeMove) return;
 
     // A free move offered after an attack: take a step toward the nearest enemy, or skip it
     if (pendingFreeMove && activeTurnUnitHex) {
@@ -20276,7 +20494,7 @@ export default function App() {
     // sets up a better one if it has the AP for both. With no enemy to charge over, it acts as usual.
     const charge = storyLevel?.battle?.charge;
     const enemiesLeft = Object.values(unitsOnBoard).filter((u) => u.owner === ENDLESS_CPU && u.card.type !== 'token' && !u.card.isWall).length;
-    const chargeAbility = charge && enemiesLeft <= charge.whenEnemiesLeft ? unit.card.abilities?.find((a) => a.id === charge.abilityId) : undefined;
+    const chargeAbility = charge && endlessWave >= storyWaves.length && enemiesLeft <= charge.whenEnemiesLeft ? unit.card.abilities?.find((a) => a.id === charge.abilityId) : undefined;
     if (
       chargeAbility &&
       !turn.failed.has(chargeAbility.id) &&
@@ -20300,6 +20518,43 @@ export default function App() {
         // (tried once a turn: a refused charge isn't tried again)
         turn.failed.add(chargeAbility.id);
         handleAbilityClick(chargeAbility);
+        return;
+      }
+    }
+    // Its cards: an Assist (free), reinforcing, or drawing, when that's better than what its unit could do
+    if (cpuHasDeck && !tagTeam && !providerChain && !readySpellReact && !getMustMoveFirstBlock(unit, unitsOnBoard)) {
+      const hand = player2Hand;
+      const canAttack = usable.some((a) => isCpuAttackAbility(a) && attackCouldReach(a, activeTurnUnitHex, unitsOnBoard, ENDLESS_CPU) && distanceToNearestEnemy(activeTurnUnitHex, unitsOnBoard, ENDLESS_CPU) <= 2);
+      // (one a turn, decided once)
+      if (!turn.failed.has('assist') && !getUniversalActionsBar(unit)) {
+        turn.failed.add('assist');
+        const assist = chooseCpuAssist(hand, unitsOnBoard, ENDLESS_CPU, sealedReinforceHexes, random);
+        if (assist) {
+          turn.assist = assist.hex;
+          handleSelectAssist(assist.card, assist.handIdx, assist.ability);
+          return;
+        }
+      }
+      if (!turn.failed.has('reinforce') && !getUniversalReinforceBlock(unit)) {
+        const plan = chooseCpuReinforce(hand, unitsOnBoard, ENDLESS_CPU, sealedReinforceHexes, canAttack, random);
+        if (plan) {
+          turn.reinforce = [...plan.clicks];
+          startUniversalReinforce(plan.handIdx);
+          return;
+        }
+      }
+      if (
+        !turn.failed.has('draw') &&
+        player2Deck.length > 0 &&
+        !unit.usedUniversalDrawThisTurn &&
+        !usedThisTurn('draw') &&
+        !isUnitMindless(unit, unitsOnBoard) &&
+        !getUniversalActionsBar(unit) &&
+        shouldCpuDraw(hand.length, canAttack, random)
+      ) {
+        // (tried once a turn)
+        turn.failed.add('draw');
+        handleUniversalDraw();
         return;
       }
     }
@@ -20735,23 +20990,27 @@ export default function App() {
                 <ZoomIn className="w-4 h-4" />
               </button>
             </div>
-            {/* The battlefield background (default, each set's, none), and Reset (it keeps its place, hidden until the
+            {/* The battlefield background (default, each set's, none; not in the campaign, which sets its own), and Reset (it keeps its place, hidden until the
                 camera has moved, so nothing shifts under the cursor) */}
             <div className="flex items-center gap-1">
-              <button
-                onClick={() => cycleBoardBackground(-1)}
-                title={`Previous background (now: ${boardBackgroundName})`}
-                className="p-1.5 rounded-lg bg-stone-950/80 border border-stone-800 text-emerald-400 hover:text-emerald-200 transition-colors cursor-pointer"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => cycleBoardBackground(1)}
-                title={`Next background (now: ${boardBackgroundName})`}
-                className="p-1.5 rounded-lg bg-stone-950/80 border border-stone-800 text-emerald-400 hover:text-emerald-200 transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
+              {!storyLevel && (
+                <>
+                  <button
+                    onClick={() => cycleBoardBackground(-1)}
+                    title={`Previous background (now: ${boardBackgroundName})`}
+                    className="p-1.5 rounded-lg bg-stone-950/80 border border-stone-800 text-emerald-400 hover:text-emerald-200 transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => cycleBoardBackground(1)}
+                    title={`Next background (now: ${boardBackgroundName})`}
+                    className="p-1.5 rounded-lg bg-stone-950/80 border border-stone-800 text-emerald-400 hover:text-emerald-200 transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
               <button
                 onClick={resetToOriginalPerspective}
                 disabled={!isRotated}
@@ -21211,12 +21470,24 @@ export default function App() {
               ? winner === 'player1' ? 'Victory!' : winner === 'draw' ? 'Draw' : 'Defeat'
               : endlessMode ? `Endless run over: wave ${endlessWave}` : undefined
           }
-          // (a campaign match: on to the map with its rewards, or try it again)
-          playAgainLabel={storyLevel ? (winner === 'player1' ? 'Continue' : 'Try Again') : undefined}
-          other={storyLevel && winner !== 'player1' ? { label: 'Back to the Map', onClick: returnToStoryMap } : undefined}
+          // (a campaign match: on to the map with its rewards, or a new campaign once it's lost; a draw can be tried again)
+          playAgainLabel={storyLevel ? (winner === 'player1' ? 'Continue' : winner === 'draw' ? 'Try Again' : 'New Campaign') : undefined}
+          other={
+            !storyLevel || winner === 'player1'
+              ? undefined
+              : winner === 'draw'
+                ? { label: 'Back to the Map', onClick: returnToStoryMap }
+                : {
+                    label: 'Main Menu',
+                    onClick: () => {
+                      setIsVictoryOpen(false);
+                      setActiveTab('gallery');
+                    }
+                  }
+          }
           onPlayAgain={() => {
             if (storyLevel) {
-              if (winner === 'player1') returnToStoryMap();
+              if (winner !== 'draw') returnToStoryMap();
               else startStoryBattle(storyLevel, loadCampaign().deck);
               return;
             }
@@ -21667,7 +21938,7 @@ export default function App() {
               look through */}
           {/* (floats over the battlefield's top left corner, right under the top bar, so the board is centred on the
               screen whatever its width). Online, whose turn it is shows above it, the same width. */}
-          <div className="absolute left-6 top-3 z-30 w-80 flex flex-col gap-2 pointer-events-none">
+          <div data-over-board className="absolute left-6 top-3 z-30 w-80 flex flex-col gap-2 pointer-events-none">
             {/* Online: whose input the game is waiting on (clicks are blocked meanwhile on the other screen). Not in
                 Endless, where the banner below gives the wave throughout. */}
             {isWaitingForOpponent && !endlessMode && (
@@ -21679,9 +21950,11 @@ export default function App() {
             {endlessMode && (gamePhase === 'setup' || gamePhase === 'playing') && !winner ? (
               <div className="w-full text-center px-4 py-3 rounded-xl bg-stone-900/95 border-2 border-amber-500/80 text-amber-200 text-xl font-title shadow-xl slow-pulse" style={pulseInStep()}>
                 {storyLevel
-                  ? endlessWave === 0
+                  ? cpuHasDeck && gamePhase === 'setup'
+                    ? activePlayer === ENDLESS_PLAYER ? 'Set up your units' : 'The enemy is setting up'
+                    : endlessWave === 0 && !cpuHasDeck
                     ? 'The enemy arrives when the game starts'
-                    : `Enemies left: ${Object.values(unitsOnBoard).filter((u) => u.owner === ENDLESS_CPU && u.card.type !== 'token' && !u.card.isWall).length}`
+                    : `${storyWaveLabel(endlessWave) ? `${storyWaveLabel(endlessWave)} · ` : ''}Enemies left: ${Object.values(unitsOnBoard).filter((u) => u.owner === ENDLESS_CPU && u.card.type !== 'token' && !u.card.isWall).length}`
                   : endlessWave === 0 ? 'Wave 1 arrives when the game starts' : `Wave ${endlessWave} · Threat Level ${waveBudget(endlessWave)}`}
               </div>
             ) : (
@@ -21766,8 +22039,12 @@ export default function App() {
                   stopReconnecting(true);
                   return;
                 }
-                if (storyLevel) returnToStoryMap();
-                else setActiveTab('gallery');
+                // (a campaign battle that isn't over: only once they've confirmed it)
+                if (isStoryBattleOn) {
+                  askLeaveStoryBattle();
+                  return;
+                }
+                setActiveTab('gallery');
               }}
               className="pointer-events-auto flex items-center gap-2 px-4.5 py-2 bg-stone-900/80 hover:bg-stone-900 text-stone-400 hover:text-rose-400 border border-stone-800 hover:border-rose-900/80 rounded-xl text-sm font-mono transition-all shadow-md cursor-pointer"
               title="Leave active match and unlock tabs"
@@ -21938,7 +22215,7 @@ export default function App() {
                       }
                       handleHexClick(hex);
                     }}
-                    unitsOnBoard={unitsOnBoard}
+                    unitsOnBoard={dying && !unitsOnBoard[dying.hex] ? { ...unitsOnBoard, [dying.hex]: dying.unit } : unitsOnBoard}
                     activeTurnUnitHex={abilityReinforcePending ? null : activeTurnUnitHex}
                     validMoveHexes={validMoveHexes}
                     validAttackHexes={
@@ -21993,6 +22270,7 @@ export default function App() {
                 {/* The units' HP, armour and status badges, drawn flat over the board so they stay sharp (the board's
                     floating banners sit above them) */}
                 <div ref={setStandeeBadgeLayer} className="absolute inset-0 pointer-events-none z-30" />
+                {storyLevel && <SpeechBubble layer={standeeBadgeLayer} speech={speech} />}
               </div>
 
               {/* The battlefield's top right, under Leave Match: one big card. It's the card in focus: the hand card last
@@ -22001,6 +22279,7 @@ export default function App() {
                   focus stays on it. The match log is under it. */}
               {(gamePhase === 'setup' || gamePhase === 'playing') && (
                 <div
+                  data-over-board
                   className="absolute right-6 -top-1 pt-3 z-40 w-[340px] flex flex-col gap-1.5 pointer-events-auto overflow-y-auto hide-scrollbar rounded-xl"
                   // (it ends just above the action menu: scroll it to see what doesn't fit; scrolling it doesn't zoom. It
                   // starts 12px higher than the card, padded down by as much, so the card's tag over its top edge, e.g.

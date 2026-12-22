@@ -18,11 +18,13 @@
  * 0.10.0: ten sets (Arena of Champions added), the December 2026 roster changes (Reassemble rework, fairy wording,
  *   Skeleton Battle Mage, cards sitting out).
  * 0.10.1: the campaign opens with its first level (story units, a deck that grows as you win), and a Glue Gun fix.
+ * 0.10.2: four more campaign levels and a choice of paths, an opponent that plays a deck, speech bubbles, starter cards that
+ *   get replaced as they win fights, and a fix for clicking abilities on the big card.
  * BUILD_ID: made automatically from all of the game's code and card data (see vite.config.ts), so two copies with any
  * rules difference never match even if GAME_VERSION wasn't bumped. The dev server makes it when it starts, so restart
  * it after editing to get the new fingerprint.
  */
-export const GAME_VERSION = '0.10.1';
+export const GAME_VERSION = '0.10.2';
 
 declare const __BUILD_ID__: string;
 export const BUILD_ID: string = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'unknown';

@@ -258,13 +258,21 @@ export const FocusCardPanel: React.FC<Props> = ({
       const root = cardRef.current;
       if (!frame || !root) return;
       const base = frame.getBoundingClientRect();
+      // (measured in the screen's pixels but placed in the panel's own, which the page's zoom scales again: without this,
+      // at any zoom but 1, e.g. on a 1440p screen, the layers are too big and too low, over the next ability's box)
+      const zoom = (frame.offsetWidth > 0 && base.width / frame.offsetWidth) || 1;
       const boxes = Array.from(root.querySelectorAll<HTMLElement>('[data-box]'));
       boxesRef.current = boxes;
       const next = boxes.map((box) => {
         // (the box's drawn layer, where it has one: it reaches past the box's own edges)
         const drawn = box.querySelector<HTMLElement>(':scope > [data-box-bg]') || box;
         const r = drawn.getBoundingClientRect();
-        return { left: r.left - base.left, top: r.top - base.top, width: r.width, height: r.height };
+        return {
+          left: (r.left - base.left) / zoom,
+          top: (r.top - base.top) / zoom,
+          width: r.width / zoom,
+          height: r.height / zoom
+        };
       });
       setRects((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       const fit = readCardTextFit(root);

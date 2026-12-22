@@ -1,6 +1,7 @@
 import type { CardItem } from '../types/card';
 import type { StoryLevel, StoryReward } from './story';
 import { MAX_COPIES } from '../utils/deckText';
+import { getCardClasses, hasClass } from '../utils/unitClasses';
 
 /**
  * The deck a campaign starts with: the fixed cards below, then 8 different cards picked from the pool. After each pick,
@@ -57,13 +58,29 @@ export function rollStartingDeck(random: () => number = Math.random): StoryDeckE
   return [...FIXED_CARDS, ...picks];
 }
 
+/** One copy of a starter card being replaced with one of these, the player's choice. */
+export interface CardUpgrade {
+  from: string;
+  options: string[];
+}
+
+// A starter card with more kills than this has a copy replaced the next time the player gets a reward
+const KILLS_BEFORE_UPGRADE = 5;
+const UPGRADE_OPTIONS = 2;
+
 /** A campaign in progress: the cards the player has, the deck they made of them, and the levels they've finished. */
 export interface CampaignRun {
   owned: StoryDeckEntry[];
   deck: StoryDeckEntry[];
   completed: string[]; // level ids
+  declined?: string[]; // those of them the player turned down
+  given?: string[]; // ids of the levels whose conversation has given its cards
   seenIntros?: string[]; // ids of the maps whose intro has played
   newCards?: StoryDeckEntry[]; // just won, and not shown to the player yet
+  untouched?: string[]; // ids of cards won and not clicked in the deck editor yet (marked New there), newest first
+  kills?: Record<string, number>; // each starter card's kills (all its copies together) since one was last replaced
+  upgrades?: CardUpgrade[]; // starter cards due to be replaced, waiting for the player to choose
+  inBattle?: boolean; // a level's battle is being played (still set when the campaign is opened: it was left unfinished)
 }
 
 // The campaign in progress, on this device, and the decks saved in its deck editor
@@ -97,6 +114,16 @@ export function startNewCampaign(): CampaignRun {
   return saveCampaign({ owned: deck, deck, completed: [] });
 }
 
+// The cards won in a campaign saved before it kept track of which are new, newest first: they come after the starting
+// ones, and a starting one with more copies than it began with was won again
+const getWonCardIds = (owned: StoryDeckEntry[]): string[] => {
+  const startedWith = [...FIXED_CARDS.map((e) => e.count), ...PICK_COPIES];
+  return owned
+    .filter((e, i) => e.count > (startedWith[i] ?? 0))
+    .map((e) => e.cardId)
+    .reverse();
+};
+
 /** The campaign in progress, else (the first time in) a new one. */
 export function loadCampaign(): CampaignRun {
   try {
@@ -106,14 +133,34 @@ export function loadCampaign(): CampaignRun {
         deck: saved.deck,
         owned: isCardList(saved.owned) ? saved.owned : saved.deck,
         completed: Array.isArray(saved.completed) ? saved.completed : [],
+        ...(Array.isArray(saved.given) ? { given: saved.given } : {}),
+        ...(Array.isArray(saved.declined) ? { declined: saved.declined } : {}),
         seenIntros: Array.isArray(saved.seenIntros) ? saved.seenIntros : [],
-        ...(isCardList(saved.newCards) ? { newCards: saved.newCards } : {})
+        ...(isCardList(saved.newCards) ? { newCards: saved.newCards } : {}),
+        untouched: Array.isArray(saved.untouched) ? saved.untouched : getWonCardIds(isCardList(saved.owned) ? saved.owned : []),
+        ...(saved.kills && typeof saved.kills === 'object' ? { kills: saved.kills } : {}),
+        ...(Array.isArray(saved.upgrades) ? { upgrades: saved.upgrades } : {}),
+        ...(saved.inBattle === true ? { inBattle: true } : {})
       };
     }
   } catch {
     // (unreadable: a new one)
   }
   return currentRun ?? startNewCampaign();
+}
+
+/**
+ * The campaign as the player comes to its map. It's a roguelike: losing a battle or leaving one ends the campaign, and a
+ * new one starts. That includes closing or reloading the page partway through one, which is only found out here.
+ */
+export function openCampaign(): CampaignRun {
+  const run = loadCampaign();
+  return run.inBattle ? startNewCampaign() : run;
+}
+
+/** Marks that a level's battle has started, or has ended without a loss (e.g. a draw). */
+export function setInBattle(inBattle: boolean): CampaignRun {
+  return saveCampaign({ ...loadCampaign(), inBattle: inBattle || undefined });
 }
 
 /**
@@ -146,19 +193,122 @@ export function rollReward(
   return out;
 }
 
-/** Finishes a level: the first time, its reward cards join the player's (and wait in newCards to be shown). */
-export function completeLevel(run: CampaignRun, level: StoryLevel, allCards: CardItem[]): CampaignRun {
-  if (run.completed.includes(level.id)) return run;
-  const won = level.reward ? rollReward(level.reward, run.owned, allCards) : [];
-  const owned = run.owned.map((e) => ({ ...e }));
-  won.forEach((r) => {
-    const have = owned.find((e) => e.cardId === r.cardId);
-    if (have) have.count += r.count;
-    else owned.push({ ...r });
+/**
+ * What a starter card can be replaced with: `UPGRADE_OPTIONS` different cards of its class, from the starting pool, or once that
+ * runs out from the main game's other basic units. Never one the player has as many of as a deck can hold, or one of
+ * `taken` (already offered for another card at the same time).
+ */
+export function rollUpgradeOptions(
+  from: string,
+  owned: StoryDeckEntry[],
+  allCards: CardItem[],
+  taken: string[] = [],
+  random: () => number = Math.random
+): string[] {
+  const cardClass = getCardClasses(allCards.find((c) => c.id === from))[0];
+  if (!cardClass) return [];
+  const fits = allCards.filter(
+    (c) =>
+      c.basic &&
+      c.type !== 'token' &&
+      !c.isWall &&
+      !c.sittingOut &&
+      !c.storyOnly &&
+      hasClass(c, cardClass) &&
+      !taken.includes(c.id) &&
+      (owned.find((e) => e.cardId === c.id)?.count ?? 0) < MAX_COPIES
+  );
+  const inPool = (c: CardItem) => Boolean(STARTING_POOL[cardClass]?.includes(c.id));
+  const out: string[] = [];
+  [fits.filter(inPool), fits.filter((c) => !inPool(c))].forEach((cards) => {
+    while (out.length < UPGRADE_OPTIONS && cards.length > 0) out.push(cards.splice(Math.floor(random() * cards.length), 1)[0].id);
   });
+  return out;
+}
+
+/** The player chose what replaces the first starter card waiting: one copy of it, the one in their deck if it's there. */
+export function chooseUpgrade(run: CampaignRun, to: string): CampaignRun {
+  const [upgrade, ...rest] = run.upgrades ?? [];
+  if (!upgrade?.options.includes(to)) return run;
+  const swap = (list: StoryDeckEntry[]): StoryDeckEntry[] => {
+    if (!list.some((e) => e.cardId === upgrade.from)) return list;
+    const next = list.map((e) => (e.cardId === upgrade.from ? { ...e, count: e.count - 1 } : e.cardId === to ? { ...e, count: e.count + 1 } : e));
+    if (!list.some((e) => e.cardId === to)) next.push({ cardId: to, count: 1 });
+    return next.filter((e) => e.count > 0);
+  };
+  return saveCampaign({
+    ...run,
+    owned: swap(run.owned),
+    deck: swap(run.deck),
+    untouched: [to, ...(run.untouched ?? []).filter((id) => id !== to)],
+    upgrades: rest.length > 0 ? rest : undefined
+  });
+}
+
+/** Passes a level by, on the player's own answer: it's behind them, with nothing won. */
+export const declineLevel = (run: CampaignRun, level: StoryLevel): CampaignRun =>
+  run.completed.includes(level.id)
+    ? run
+    : saveCampaign({ ...run, completed: [...run.completed, level.id], declined: [...(run.declined ?? []), level.id] });
+
+const addCards = (owned: StoryDeckEntry[], cards: StoryDeckEntry[]): StoryDeckEntry[] => {
+  const next = owned.map((e) => ({ ...e }));
+  cards.forEach((c) => {
+    const have = next.find((e) => e.cardId === c.cardId);
+    if (have) have.count += c.count;
+    else next.push({ ...c });
+  });
+  return next;
+};
+const markNew = (run: CampaignRun, ids: string[]) => [...ids, ...(run.untouched ?? []).filter((id) => !ids.includes(id))];
+
+/** A level's conversation is over: the cards given in it are the player's, the first time. */
+export function takeGivenCards(run: CampaignRun, level: StoryLevel): CampaignRun {
+  const cards = (level.dialogue ?? []).flatMap((line) => line.gives ?? []);
+  if (cards.length === 0 || run.given?.includes(level.id)) return run;
+  return saveCampaign({
+    ...run,
+    owned: addCards(run.owned, cards),
+    untouched: markNew(run, cards.map((e) => e.cardId)),
+    given: [...(run.given ?? []), level.id]
+  });
+}
+
+/**
+ * Finishes a level: the first time, its reward cards join the player's (and wait in newCards to be shown), and starter
+ * cards with enough kills come up to be replaced (see upgrades). battleKills: the kills in its battle, by the killer's card.
+ */
+export function completeLevel(
+  before: CampaignRun,
+  level: StoryLevel,
+  allCards: CardItem[],
+  battleKills: Record<string, number> = {}
+): CampaignRun {
+  const kills = { ...(before.kills ?? {}) };
+  FIXED_CARDS.forEach(({ cardId }) => {
+    if (battleKills[cardId]) kills[cardId] = (kills[cardId] ?? 0) + battleKills[cardId];
+  });
+  const run: CampaignRun = { ...before, inBattle: undefined, kills };
+  if (run.completed.includes(level.id)) return saveCampaign(run);
+  const won = level.reward ? rollReward(level.reward, run.owned, allCards) : [];
+  const owned = addCards(run.owned, won);
+  const wonIds = won.map((e) => e.cardId);
+  const upgrades = [...(run.upgrades ?? [])];
+  if (won.length > 0) {
+    FIXED_CARDS.forEach(({ cardId }) => {
+      if ((kills[cardId] ?? 0) <= KILLS_BEFORE_UPGRADE || !owned.some((e) => e.cardId === cardId)) return;
+      const options = rollUpgradeOptions(cardId, owned, allCards, upgrades.flatMap((u) => u.options));
+      // (nothing left to replace it with: it keeps its count)
+      if (options.length === 0) return;
+      upgrades.push({ from: cardId, options });
+      kills[cardId] = 0;
+    });
+  }
   return saveCampaign({
     ...run,
     owned,
+    ...(upgrades.length > 0 ? { upgrades } : {}),
+    untouched: markNew(run, wonIds),
     completed: [...run.completed, level.id],
     ...(won.length > 0 ? { newCards: won } : {})
   });
