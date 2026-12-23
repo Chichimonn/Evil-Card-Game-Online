@@ -16,7 +16,46 @@ import { isLeaderOfTheBunchPassive, getLeaderOfTheBunchBonusHp } from '../utils/
  * the unit does (its abilities, Move, Draw, Assist, abilities granted or borrowed, a choice of cost) is on the big card:
  * see FocusCardPanel.
  */
+/** Something the player is asked to do or answer on the board, with any buttons for it (e.g. a free move's Skip). */
+export interface TurnPrompt {
+  key: string;
+  title: string;
+  message: React.ReactNode;
+  buttons?: { label: string; onClick: () => void; primary?: boolean }[];
+}
+
+/** Those prompts, as boxes in the panel under the big card. Nothing like them goes over the board: it hides the far rows. */
+export const TurnPrompts: React.FC<{ prompts: TurnPrompt[] }> = ({ prompts }) => (
+  <>
+    {prompts.map((p) => (
+      <div key={p.key} data-turn-prompt={p.key} className="bg-amber-950/80 border-2 border-amber-400 rounded-lg p-2.5 flex flex-col gap-2 shadow-lg animate-in fade-in">
+        <span className="font-mono font-bold text-amber-300 text-xs flex items-center gap-1.5">
+          <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+          {p.title}
+        </span>
+        <div className="text-xs text-amber-100 font-sans leading-snug">{p.message}</div>
+        {p.buttons && p.buttons.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {p.buttons.map((b, i) => (
+              <button
+                key={i}
+                onClick={b.onClick}
+                className={`px-3 py-1 rounded font-bold text-xs uppercase tracking-wider cursor-pointer transition-colors border ${
+                  b.primary ? 'bg-amber-500 hover:bg-amber-400 text-stone-950 border-amber-400' : 'bg-stone-800 hover:bg-stone-700 text-stone-200 border-stone-600'
+                }`}
+              >
+                {b.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    ))}
+  </>
+);
+
 interface PlayerTurnPanelProps {
+  prompts?: TurnPrompt[];
   activePlayer: PlayerId;
   activeTurnUnit: BattlefieldUnit | null;
   onPassTurn: () => void;
@@ -42,6 +81,7 @@ interface PlayerTurnPanelProps {
 }
 
 export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
+  prompts = [],
   activePlayer,
   activeTurnUnit,
   onPassTurn,
@@ -99,46 +139,29 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
         </button>
       </div>
 
+      <TurnPrompts
+        prompts={[
+          ...(multiStageState && multiStageTargetInfo
+            ? [
+                {
+                  key: 'multi-stage',
+                  title: `${multiStageState.ability.name} ${multiStageState.targets.length > 0 ? `(${multiStageState.targets.length} selected)` : `(Stage ${multiStageState.stage})`}`,
+                  message: multiStageTargetInfo.promptMessage,
+                  buttons: [
+                    ...(multiStageTargetInfo.isOptional && onFinishMultiStage
+                      ? [{ label: multiStageTargetInfo.finishButtonLabel || 'Finish', onClick: onFinishMultiStage, primary: true }]
+                      : []),
+                    ...(onCancelMultiStage ? [{ label: 'Cancel', onClick: onCancelMultiStage }] : [])
+                  ]
+                }
+              ]
+            : []),
+          ...prompts
+        ]}
+      />
+
       {activeTurnUnit ? (
         <div className="flex flex-col gap-1.5">
-          {/* Multi-Stage Targeting Indicator Banner */}
-          {multiStageState && multiStageTargetInfo && (
-            <div className="bg-amber-950/80 border-2 border-amber-400 rounded-lg p-2.5 flex flex-col gap-1.5 shadow-lg">
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-mono font-bold text-amber-300 text-xs flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-amber-400" />
-                  {multiStageState.ability.name}{' '}
-                  {multiStageState.targets.length > 0
-                    ? `(${multiStageState.targets.length} tiles)`
-                    : `(Stage ${multiStageState.stage})`}
-                </span>
-                <div className="flex items-center gap-1">
-                  {multiStageTargetInfo.isOptional && onFinishMultiStage && (
-                    <button
-                      onClick={onFinishMultiStage}
-                      className="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-[10px] uppercase tracking-wider cursor-pointer shadow-xs transition-colors"
-                      title="Finish targeting with current selections"
-                    >
-                      {multiStageTargetInfo.finishButtonLabel || 'Finish'}
-                    </button>
-                  )}
-                  {onCancelMultiStage && (
-                    <button
-                      onClick={onCancelMultiStage}
-                      className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-[10px] uppercase tracking-wider cursor-pointer border border-stone-600 transition-colors"
-                      title="Cancel targeting"
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="text-[11px] text-amber-100 font-sans leading-tight">
-                {multiStageTargetInfo.promptMessage}
-              </div>
-            </div>
-          )}
-
           {/* An Assist under way: its Cancel */}
           {(pendingAssistDeployment || isAssistLocked) && (
             <div className="flex flex-col gap-2 p-3 rounded-xl bg-amber-950/80 border-2 border-amber-500/80 shadow-md animate-in fade-in">

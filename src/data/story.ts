@@ -11,15 +11,19 @@
  *   { ..., enter: [{ id: 'archer', side: 'right' }] }         others who pop in on this line without talking
  *   { ..., leave: ['spear_fighter'] }                         who pops out just before this line
  *   { ..., gives: [{ cardId: 'archer', count: 1 }] }          cards the player is given, shown right after this line
+ *   { ..., takesGold: true }                                   all the player's gold is taken as this line comes (they get it back for finishing the level)
  *   { ..., choices: [{ label: 'Yes', lines: [...] }] }         the player answers, and the conversation goes on with those lines
  *
  *   { ..., startedAt: { J1: '...' } }                          what's said instead, if that's where the player started the chapter
+ *   { ..., unlessDone: 'intro_10' }                            only said if the player hasn't finished that level
+ *   { ..., ifMet: { id: 'crossroads_signkeeper', from: 1 } }   only said if they've met before (to: 0, only if they haven't)
  *
  * Two of the same card are told apart by a # after the id: 'daring_cavalier#1' and 'daring_cavalier#2'.
  * A side holds MAX_PER_SIDE at once: when another comes in, whoever there has been quiet the longest makes way for them.
  * Everyone still there pops out when the conversation ends.
  */
 import type { StoryDeckEntry } from './storyDeck';
+import type { StoryShop } from './storyShop';
 import { CHAPTER_1_MAP } from './storyChapter1';
 import { DESERT_BACKGROUND } from './storyBackgrounds';
 import { basicPack, pack } from './storyPacks';
@@ -29,12 +33,18 @@ export type StorySide = 'left' | 'right';
 export interface StoryLine {
   text: string;
   startedAt?: Record<string, string>; // other text, by the level the player started the map at (see entrances)
+  unlessDone?: string; // left out if the player has finished this level
+  ifMet?: { id: string; from?: number; to?: number }; // left out unless the player has met this character (a card id) this many times before (see timesMet)
+  cutOff?: boolean; // the next line breaks in on this one, by itself, as soon as it's out
   speaker?: string;
+  with?: string[]; // others who say it in unison with the speaker
   side?: StorySide;
   name?: string;
+  outline?: boolean; // the speaker is only a dark shape, until they say a line without this
   enter?: { id: string; side: StorySide }[];
   leave?: string[];
   gives?: StoryDeckEntry[]; // (theirs once the conversation is over, whether or not they skipped to its end)
+  takesGold?: boolean; // all the player's gold is stolen as this line comes, until they finish the level (also if they skip past it)
   choices?: StoryChoice[]; // (only on a level's last line)
 }
 
@@ -43,6 +53,7 @@ export interface StoryChoice {
   label: string;
   lines: StoryLine[];
   declines?: boolean; // the level is passed by, for good: no battle and no reward
+  goesTo?: string; // once the level is finished and its reward seen, on to this one (its id), as if the player had chosen it (unless they've finished it)
 }
 
 /** Units picked at random as in Endless: they cost this much altogether (see game/endless). */
@@ -60,8 +71,18 @@ export type StoryWave = (StoryDeckEntry | RandomBasics)[] | RolledWave;
 
 export interface StoryReward {
   cards?: StoryDeckEntry[]; // always these
-  // And this many different cards, picked from a set and/or a class (for upgrades, ones that ask for that class; fought: only ones its battle's waves had, not counting rolled ones)
-  random?: { count: number; set?: string; cls?: string; basic: boolean; fought?: boolean }[];
+  ifFull?: string; // a set: in place of each of those cards the player has as many of as a deck can hold, a random basic unit from it
+  // And one of two cards: the first if the player owns at least this many basic units with this word in their names (every copy
+  // counts, in their deck or not), else the other
+  ifHas?: { basics: number; word: string; cardId: string; otherwise: string };
+  // And this many different cards, picked from a set and/or a class (for upgrades, ones that ask for that class; fought: only ones its battle's waves or enemy deck had, not counting rolled ones)
+  // newFirst: ones the player has none of come first. Once there are no more of those, it's any of them: one they have as many
+  // of as a deck can hold is picked again, once, and if that's another of those there's no card.
+  // reroll: one of any of these classes (or an upgrade that asks for one) is picked again, up to this many times. These are free:
+  // the cards passed over aren't ones the player was denied, so they're worth no hidden points.
+  // creatures: no humans. not: none of these classes (or upgrades that ask for one)
+  random?: { count: number; set?: string; cls?: string; not?: string[]; creatures?: boolean; basic: boolean; fought?: boolean; newFirst?: boolean; reroll?: { classes: string[]; times: number } }[];
+  drops?: boolean; // each enemy its battle's waves (the ones not rolled) had may leave its card (see getDropChance), and one of them, picked at random, always does
   enemyCards?: boolean; // one of each card its battle's waves (the ones not rolled) had that the player has none of
   // This many different upgrades (promotes, fusions and tributes, of any set) that name something a basic unit in the player's deck is
   upgrades?: number;
@@ -75,7 +96,12 @@ export interface StoryLevel {
   y: number;
   // The tile's colour: one of the board's earthy tones (see utils/earthyColors)
   colour: string;
-  dialogue?: StoryLine[]; // (none: not written yet, so choosing it only says COMING_SOON)
+  dialogue?: StoryLine[]; // (none: not written yet, so choosing it only says COMING_SOON, unless it's an onward one)
+  // No story of its own: one of the player's friends says a line picked at random (see storyOnward), then there's a random
+  // battle with the enemies of this area (see storyOnwardBattles)
+  onward?: string;
+  // It's a shop: there's no battle, and after its conversation (only the first time) the player can buy things
+  shop?: StoryShop;
   after?: string | string[]; // the level to finish before this one can be played (several: any one of them)
   // (A level with no battle has its conversation in front of this, instead of the map)
   background?: string; // what its battle is fought on: a set, for that set's background, or a picture's path (without one, the default background)
@@ -92,10 +118,13 @@ export interface StoryLevel {
   // then says. The next wave waits for them.
   // firstIsAll: the first wave looks like the whole fight. It isn't numbered, and the ones after it count from 1. (Waves
   // before rolled ones are like that anyway.)
+  // ambush: (with a greeting, the first wave is already there as the battle opens, before anything is set up, and says it.) The first time the player's units come to a higher Threat Level than this altogether, the enemy says its line and
+  // the player's hand is discarded. If that's while they're still setting up, the enemy is there at once and the game starts.
   // surrender: the first of these enemies left with less than this much HP says its line and is gone (it dies, but goes to no
   // graveyard). The player is given its card along with the reward if they win.
   battle?: {
     waves?: StoryWave[];
+    ambush?: { greeting?: string; threatOver: number; text: string };
     surrender?: { cardId: string; belowHp: number; text: string };
     deathCries?: { cardId: string; text: string; reply?: string; wave?: number }[];
     firstIsAll?: boolean;
@@ -691,7 +720,8 @@ export function getStageAt(lines: StoryLine[], index: number): StageCharacter[] 
     line.enter?.forEach((c) => add(c, at));
     if (line.speaker) {
       const there = stage.find((s) => s.id === line.speaker);
-      add({ id: line.speaker, side: line.side ?? there?.side ?? 'left' }, at);
+      const side = line.side ?? there?.side ?? 'left';
+      [line.speaker, ...(line.with ?? [])].forEach((id) => add({ id, side }, at));
     }
   });
   return stage;
@@ -699,3 +729,19 @@ export function getStageAt(lines: StoryLine[], index: number): StageCharacter[] 
 
 /** Every map, in the story's order. */
 export const STORY_MAPS: StoryMap[] = [INTRO_MAP, CHAPTER_1_MAP];
+
+/**
+ * How many times the player has met a character in this campaign, which they're never told: the finished levels (`completed`)
+ * it was in the conversation of. (Not the ones it was only an enemy in, e.g. on an Onward! tile.)
+ */
+export const timesMet = (id: string, completed: string[]): number =>
+  STORY_MAPS.flatMap((m) => m.levels).filter((l) => completed.includes(l.id) && l.dialogue?.some((line) => line.speaker === id || line.with?.includes(id))).length;
+
+/** The lines of a conversation that are for this player, by the levels they'd finished before it. */
+export const linesFor = (lines: StoryLine[], completed: string[]): StoryLine[] =>
+  lines.filter(({ unlessDone, ifMet }) => {
+    if (unlessDone && completed.includes(unlessDone)) return false;
+    if (!ifMet) return true;
+    const times = timesMet(ifMet.id, completed);
+    return times >= (ifMet.from ?? 0) && times <= (ifMet.to ?? Infinity);
+  });

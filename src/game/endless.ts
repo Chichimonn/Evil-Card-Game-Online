@@ -21,6 +21,8 @@ import { hasClass } from '../utils/unitClasses';
 export const ENDLESS_PLAYER: PlayerId = 'player1';
 export const ENDLESS_CPU: PlayerId = 'player2';
 export const WAVES_PER_ROUND = 10;
+/** The most of one unit a wave can bring ("there's only ever allowed to be three of anyone"). */
+export const MAX_ALIKE = 3;
 
 /** Units the computer never fields: their strength is drawing and handling cards, which it doesn't have, or it can't
  * use them properly (Assault Lander). */
@@ -99,13 +101,14 @@ export function randomPromotedCards(card: CardItem, basics: CardItem[], random: 
 
 /**
  * The units of a wave: spend the Threat Level one unit at a time, each a random affordable unit, favouring the most expensive
- * cost it can afford (so a Threat Level of 2 is one promoted unit, not two basic ones, when it can be).
+ * cost it can afford (so a Threat Level of 2 is one promoted unit, not two basic ones, when it can be). Never more than MAX_ALIKE
+ * of the same one.
  */
 export function chooseWaveUnits(budget: number, pool: CardItem[], random: () => number): CardItem[] {
   const out: CardItem[] = [];
   let left = budget;
   while (left > 0) {
-    const affordable = pool.filter((c) => unitCost(c) <= left);
+    const affordable = pool.filter((c) => unitCost(c) <= left && out.filter((o) => o.id === c.id).length < MAX_ALIKE);
     if (affordable.length === 0) break;
     const top = Math.max(...affordable.map(unitCost));
     const card = pick(affordable.filter((c) => unitCost(c) === top), random);

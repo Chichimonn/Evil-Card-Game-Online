@@ -16,7 +16,7 @@ import { PlayModeModal } from './components/PlayModeModal';
 import { isCreature } from './data/creatures';
 import { LAST_WORDS, REVENGE_CHANCE, REVENGE_LINES, type StoryLevel } from './data/story';
 import { SpeechBubble, speechMs, type Speech } from './components/SpeechBubble';
-import { StoryDeckEntry, completeLevel, loadCampaign, setInBattle, startNewCampaign } from './data/storyDeck';
+import { StoryDeckEntry, completeLevel, OVERKILL_FOR_GOLD, loadCampaign, setInBattle, startNewCampaign } from './data/storyDeck';
 import { StoryMode } from './components/StoryMode';
 import { getStoryBackgroundPath } from './utils/storyBackground';
 import {
@@ -29,7 +29,8 @@ import {
   chooseWaveUnits,
   randomPromotedCards,
   freeHomeRowHexes,
-  pullBackToOwnHalf
+  pullBackToOwnHalf,
+  unitCost
 } from './game/endless';
 import {
   attackCouldReach,
@@ -46,7 +47,7 @@ import {
 import { chooseCpuAssist, chooseCpuReinforce, chooseCpuSetup, shouldCpuDraw } from './game/cpuDeck';
 import { GraveyardZone } from './components/GraveyardZone';
 import { CoinFlipModal } from './components/CoinFlipModal';
-import { PlayerTurnPanel } from './components/PlayerTurnPanel';
+import { PlayerTurnPanel, TurnPrompt, TurnPrompts } from './components/PlayerTurnPanel';
 import { FocusCardPanel, FocusAction, FocusSubActions } from './components/FocusCardPanel';
 import { VictoryModal } from './components/VictoryModal';
 import { CycleModal } from './components/CycleModal';
@@ -258,6 +259,7 @@ import { sortNotice } from './utils/noticeText';
 import { isAreaAttack, isSelfCentredArea, resolveAreaAttack } from './utils/areaAttacks';
 import { withAttackStatuses, resolveSlowVenom, clearDamageMarks } from './utils/statusEffects';
 import { applyDestroyBlast } from './utils/destroyPassives';
+import { clearOverkills, getOverkill, isLethal, noteDamage } from './utils/overkill';
 import { nextRandom, makeSeed, shuffleWith } from './utils/rng';
 import { GameState, GAME_STATE_VERSION, serializeGameState, parseGameState, TurnUniversals, TagTeamState } from './game/gameState';
 import {
@@ -1518,31 +1520,36 @@ export default function App() {
 
     if (nextStarts >= 2) {
       // Both players agreed to start in a row!
-      setGamePhase('playing');
-      setActivePlayer(initialFirstPlayer);
-      setBoardYaw(initialFirstPlayer === 'player1' ? 0 : 180);
-      setTurnCount(1);
-      setTransitionPlayer(initialFirstPlayer);
-      setIsTurnTransitioning(true);
-
-      // Pre-apply turn-start passives for Turn 1 immediately so units have their armour/heals ready
-      turnStartKeyRef.current += 1;
-      const firstTurnKey = turnStartKeyRef.current;
-      setUnitsOnBoard((prevUnits) => {
-        const { updatedUnits, logMessages } = applyTurnStartPassives(prevUnits, initialFirstPlayer, firstTurnKey);
-        showNotification(
-          logMessages.length > 0
-            ? `Both players agreed to start! Gameplay begins! ${logMessages.join(' • ')}`
-            : "Both players agreed to start! Pregame setup ends and gameplay begins!"
-        );
-        return updatedUnits;
-      });
+      beginPlay('Both players agreed to start! Gameplay begins!');
     } else {
       const next: PlayerId = activePlayer === 'player1' ? 'player2' : 'player1';
       setActivePlayer(next);
       setBoardYaw(next === 'player1' ? 0 : 180);
       showNotification(`${activePlayer === 'player1' ? 'Player 1' : 'Player 2'} chose Start! If ${next === 'player1' ? 'Player 1' : 'Player 2'} also chooses Start in a row, the game will begin.`);
     }
+  };
+
+  // The pregame setup ends and the first turn begins
+  const beginPlay = (message: string) => {
+    setGamePhase('playing');
+    setActivePlayer(initialFirstPlayer);
+    setBoardYaw(initialFirstPlayer === 'player1' ? 0 : 180);
+    setTurnCount(1);
+    setTransitionPlayer(initialFirstPlayer);
+    setIsTurnTransitioning(true);
+
+    // Pre-apply turn-start passives for Turn 1 immediately so units have their armour/heals ready
+    turnStartKeyRef.current += 1;
+    const firstTurnKey = turnStartKeyRef.current;
+    setUnitsOnBoard((prevUnits) => {
+      const { updatedUnits, logMessages } = applyTurnStartPassives(prevUnits, initialFirstPlayer, firstTurnKey);
+      showNotification(
+        logMessages.length > 0
+          ? `${message} ${logMessages.join(' • ')}`
+          : message
+      );
+      return updatedUnits;
+    });
   };
 
   // Handle Cycle action during setup (Rule 5.2: Put chosen cards on bottom of deck, draw that many)
@@ -1652,6 +1659,12 @@ export default function App() {
     setInBattle(true);
     storyKillsRef.current = {};
     storyJoinedRef.current = [];
+    overkillWavesRef.current = new Set();
+    unitsLostRef.current = 0;
+    unlostRef.current = new Set();
+    clearOverkills();
+    ambushDoneRef.current = false;
+    greetingDoneRef.current = false;
     killCreditRef.current = new Map();
     // (without a deck of its own, the computer's is never dealt)
     handleDecksSelected({ player1: chosen, player2: level.battle?.deck ? toDeck('Enemy Deck', level.battle.deck) : chosen });
@@ -2253,6 +2266,7 @@ export default function App() {
     const target = unitsOnBoard[toHex];
     if (!target) return;
     const attach = getAttachPassive(mover.card);
+    unlostRef.current.add(mover.instanceId);
     setUnitsOnBoard((prev) => (prev[fromHex]?.instanceId === mover.instanceId && prev[toHex] ? attachUnitOnto(prev, fromHex, toHex) : prev));
     setActiveTurnUnitHex(null);
     setSelectedHex(toHex);
@@ -3183,6 +3197,11 @@ export default function App() {
   // which unit killed which (by the killed one's instance id, noted by applyDestroyTriggers)
   const storyKillsRef = useRef<Record<string, number>>({});
   const killCreditRef = useRef<Map<string, BattlefieldUnit>>(new Map());
+  // What its gold depends on (see getBattleGold): the waves an enemy was overkilled in, and how many units the player lost. Not
+  // the ones in unlostRef, which they sent off themselves: attached to another unit, or given up as a tribute.
+  const overkillWavesRef = useRef<Set<number>>(new Set());
+  const unitsLostRef = useRef(0);
+  const unlostRef = useRef<Set<string>>(new Set());
   // The cards of enemies who gave themselves up in this battle, won along with its reward
   const storyJoinedRef = useRef<StoryDeckEntry[]>([]);
 
@@ -3248,8 +3267,12 @@ export default function App() {
         Object.values(unitsOnBoard).some((u) => u.carriedUnit?.unit.instanceId === id);
       if (p.unit.card.type !== 'token' && !offBoard) {
         recordNonTokenDeath(p.unit.owner, turnCount, activePlayer);
-        if (p.unit.owner === ENDLESS_PLAYER && !p.unit.card.isWall) lostAlly = true;
+        if (p.unit.owner === ENDLESS_PLAYER && !p.unit.card.isWall) {
+          lostAlly = true;
+          if (!unlostRef.current.has(id)) unitsLostRef.current += 1;
+        }
         if (storyLevel && p.unit.owner === ENDLESS_CPU && !p.unit.card.isWall) {
+          if (getOverkill(id) >= OVERKILL_FOR_GOLD) overkillWavesRef.current.add(endlessWave);
           // (a kill nobody was noted for, on the player's turn, is the unit taking the turn's)
           const killer = killCreditRef.current.get(id) ?? (activePlayer === ENDLESS_PLAYER ? activeTurnUnit : null);
           if (killer?.owner === ENDLESS_PLAYER) {
@@ -3317,7 +3340,14 @@ export default function App() {
   // (After the effect above, so that the kill that won it is counted.)
   useEffect(() => {
     if (!winner || !storyLevel) return;
-    if (winner === 'player1') completeLevel(loadCampaign(), storyLevel, allCardList, storyKillsRef.current, storyJoinedRef.current);
+    if (winner === 'player1') {
+      completeLevel(loadCampaign(), storyLevel, allCardList, storyKillsRef.current, storyJoinedRef.current, {
+        deck: cpuHasDeck,
+        waves: storyWaves.length,
+        overkills: overkillWavesRef.current.size,
+        lost: unitsLostRef.current
+      });
+    }
     else if (winner === 'draw') setInBattle(false);
     else startNewCampaign();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -5392,6 +5422,7 @@ export default function App() {
         const allSacrificeHexes = [...tributeSacrificeHexes];
         const sacrificedUnits = allSacrificeHexes.map((h) => unitsOnBoard[h]).filter(Boolean);
         if (sacrificedUnits.length < requiredTributeCount) return;
+        sacrificedUnits.forEach((u) => unlostRef.current.add(u.instanceId));
 
         playCardDrawSound();
 
@@ -5594,7 +5625,7 @@ export default function App() {
     const absorbed = Math.min(armour, amount);
     armour -= absorbed;
     counters += amount - absorbed;
-    const defeated = counters >= activeTurnUnit.card.hp;
+    const defeated = isLethal(activeTurnUnit, counters);
     if (defeated) noteMultiStepAttack({ attackerDefeated: true });
     const id = activeTurnUnit.instanceId;
     setUnitsOnBoard((prev) => {
@@ -5604,7 +5635,7 @@ export default function App() {
       let next = { ...prev };
       const curAbsorbed = Math.min(cur.armour, amount);
       const curCounters = cur.damageCounters + amount - curAbsorbed;
-      if (curCounters >= cur.card.hp) {
+      if (isLethal(cur, curCounters)) {
         delete next[hex];
         if (cur.card.type !== 'token') {
           if (cur.owner === 'player1') setPlayer1Graveyard((g) => [...g, cur.card]);
@@ -5898,7 +5929,7 @@ export default function App() {
       if (opts?.previousHex && opts.previousHex !== tgtHex) {
         delete next[opts.previousHex];
       }
-      if (exec.isDefeated) {
+      if (isLethal(tgt, exec.finalDamageCounters)) {
         delete next[tgtHex];
         if (tgt.card.type !== 'token') {
           if (tgt.owner === 'player1') {
@@ -5973,7 +6004,7 @@ export default function App() {
         activeTurnUnit,
         activeTurnUnitHex,
         null,
-        { dealtDamage: damageDealt > 0, killedEnemy: exec.finalDamageCounters >= tgt.card.hp },
+        { dealtDamage: damageDealt > 0, killedEnemy: isLethal(tgt, exec.finalDamageCounters) },
         unitsOnBoard
       ).forEach((l) => triggerLoot(l.player, l.amount, l.title, activeTurnUnit.card.name));
     }
@@ -6131,7 +6162,7 @@ export default function App() {
     const kbTiles = Math.max(getAbilityKnockbackTiles(ab), isMeleeAttackAbility(ab) ? getMeleeTargetedSelfKnockback(target) : 0);
     setUnitsOnBoard((prev) => {
       let next = { ...prev };
-      if (exec.isDefeated) {
+      if (isLethal(target, exec.finalDamageCounters)) {
         delete next[targetHex];
         sendToGraveyard([target]);
         next = applyDestroyTriggers(ally, target, targetHex, next, ab);
@@ -6530,7 +6561,7 @@ export default function App() {
               damageAmount: dealtBack
             });
           }
-          if (reflectedExec.isDefeated) {
+          if (isLethal(activeTurnUnit, reflectedExec.finalDamageCounters)) {
             delete nextBoard[activeTurnUnitHex];
             defeated.push(activeTurnUnit);
           } else {
@@ -6560,7 +6591,7 @@ export default function App() {
               instanceId: tgt.instanceId
             });
           }
-          if (targetExec.isDefeated) {
+          if (isLethal(tgt, targetExec.finalDamageCounters)) {
             delete nextBoard[hex];
             defeated.push(tgt);
           } else {
@@ -6592,7 +6623,7 @@ export default function App() {
               instanceId: tgt.instanceId
             });
           }
-          if (targetExec.isDefeated) {
+          if (isLethal(tgt, targetExec.finalDamageCounters)) {
             delete nextBoard[hex];
             defeated.push(tgt);
           } else {
@@ -6648,7 +6679,7 @@ export default function App() {
           });
         }
         nextBoard[hex] = { ...tgt, reflectStance: tgt.reflectStance?.once ? null : tgt.reflectStance };
-        if (reflectedExec.isDefeated) {
+        if (isLethal(activeTurnUnit, reflectedExec.finalDamageCounters)) {
           delete nextBoard[activeTurnUnitHex];
           defeated.push(activeTurnUnit);
         } else {
@@ -6719,7 +6750,7 @@ export default function App() {
         noteMultiStepAttack({ anyTargetArmoured: tgt.armour > 0 });
         if (scry) openDefenderScryForMultiStep(tgt, scry.name);
       }
-      if (exec.isDefeated) {
+      if (isLethal(tgt, exec.finalDamageCounters)) {
         delete nextBoard[hex];
         defeated.push(tgt);
       } else {
@@ -6818,7 +6849,7 @@ export default function App() {
         rem -= abs;
       }
       casterCounters += rem;
-      const casterDef = casterCounters >= caster.card.hp;
+      const casterDef = isLethal(caster, casterCounters);
       if (casterDef) {
         delete nextBoard[activeTurnUnitHex];
         defeated.push(caster);
@@ -6922,7 +6953,7 @@ export default function App() {
           currentDamageCounters += scorchDmg - currentArmour;
           currentArmour = 0;
         }
-        isDefeatedByScorch = currentDamageCounters >= activeTurnUnit.card.hp;
+        isDefeatedByScorch = isLethal(activeTurnUnit, currentDamageCounters);
       }
 
       delete boardAfterMove[casterHex];
@@ -7024,7 +7055,7 @@ export default function App() {
       if (dmg > 0) {
         const absorbed = Math.min(other.armour, dmg);
         const counters = other.damageCounters + dmg - absorbed;
-        if (counters >= other.card.hp) {
+        if (isLethal(other, counters)) {
           delete next[h];
           defeated.push(other);
           notes.push(`${dmg} damage to ${u.card.name} (defeated)`);
@@ -7192,7 +7223,7 @@ export default function App() {
         currentDamageCounters += scorchDmg - currentArmour;
         currentArmour = 0;
       }
-      isDefeatedByScorch = currentDamageCounters >= activeTurnUnit.card.hp;
+      isDefeatedByScorch = isLethal(activeTurnUnit, currentDamageCounters);
     }
 
     if (overRes) sendToGraveyard(overRes.defeated);
@@ -8224,7 +8255,7 @@ export default function App() {
             finalArmour = 0;
           }
         }
-        const isCasterDefeated = scorchDmg > 0 && finalDamageCounters >= activeTurnUnit.card.hp;
+        const isCasterDefeated = scorchDmg > 0 && isLethal(activeTurnUnit, finalDamageCounters);
 
         setUnitsOnBoard((prev) => {
           const next = { ...prev };
@@ -8313,7 +8344,7 @@ export default function App() {
             finalArmour = 0;
           }
         }
-        const isCasterDefeated = scorchDmg > 0 && finalDamageCounters >= activeTurnUnit.card.hp;
+        const isCasterDefeated = scorchDmg > 0 && isLethal(activeTurnUnit, finalDamageCounters);
 
         // Gain 2 armour
         if (!isCasterDefeated) {
@@ -8875,7 +8906,7 @@ export default function App() {
             finalArmour = 0;
           }
         }
-        const isDefeated = scorchDmg > 0 && finalDamageCounters >= activeTurnUnit.card.hp;
+        const isDefeated = scorchDmg > 0 && isLethal(activeTurnUnit, finalDamageCounters);
 
         setUnitsOnBoard((prev) => {
           const next = { ...prev };
@@ -8973,7 +9004,7 @@ export default function App() {
             finalArmour = 0;
           }
         }
-        const isDefeated = scorchDmg > 0 && finalDamageCounters >= activeTurnUnit.card.hp;
+        const isDefeated = scorchDmg > 0 && isLethal(activeTurnUnit, finalDamageCounters);
 
         setUnitsOnBoard((prev) => {
           const next = { ...prev };
@@ -9803,7 +9834,7 @@ export default function App() {
         const hitAmount = friendlyHitEff ? friendlyHitEff.amount * (typeof friendlyHitEff.hits === 'number' ? friendlyHitEff.hits : 1) : 0;
         const hitAbsorbed = Math.min(clickedUnit.armour, hitAmount);
         const countersAfterHit = clickedUnit.damageCounters + hitAmount - hitAbsorbed;
-        const killedByHit = hitAmount > 0 && countersAfterHit >= clickedUnit.card.hp;
+        const killedByHit = hitAmount > 0 && isLethal(clickedUnit, countersAfterHit);
         const healed = killedByHit ? 0 : Math.min(healAmount, countersAfterHit);
         const newAp = Math.max(0, activeTurnUnit.currentAp - cost);
         const nextCounts = recordAbilityUse(activeTurnUnit.usedTurnCounts || {}, activeAbility);
@@ -10299,7 +10330,7 @@ export default function App() {
           currentCounters += rem;
         }
 
-        const defeatedByScorch = currentCounters >= activeTurnUnit.card.hp;
+        const defeatedByScorch = isLethal(activeTurnUnit, currentCounters);
 
         // Move unit to destination tile FIRST ("move the unit to that tile along the connecting ones before the 3 self damage is dealt")
         const selfDmg = getAbilitySelfDamage(activeAbility, activeTurnUnit);
@@ -10316,7 +10347,7 @@ export default function App() {
             remSelf -= abs;
           }
           finalCounters += remSelf;
-          defeatedBySelfDmg = finalCounters >= activeTurnUnit.card.hp;
+          defeatedBySelfDmg = isLethal(activeTurnUnit, finalCounters);
         }
 
         const isDefeated = defeatedByScorch || defeatedBySelfDmg;
@@ -10447,7 +10478,7 @@ export default function App() {
           }
           finalCounters += rem;
         }
-        const isDefeated = finalCounters >= activeTurnUnit.card.hp;
+        const isDefeated = isLethal(activeTurnUnit, finalCounters);
 
         // Self armour that comes with the placement (e.g. Runic Vanish: "This unit gains 2 armour")
         const placeArmourEff: any = activeAbility.effects?.find((e: any) => e.type === 'armour' && e.target === 'self');
@@ -10623,7 +10654,7 @@ export default function App() {
           rem -= abs;
         }
         finalCounters += rem;
-        const isDefeated = finalCounters >= activeTurnUnit.card.hp;
+        const isDefeated = isLethal(activeTurnUnit, finalCounters);
 
         const newAp = Math.max(0, activeTurnUnit.currentAp - cost);
         const currentCounts = activeTurnUnit.usedTurnCounts || {};
@@ -10970,7 +11001,7 @@ export default function App() {
           }
           casterCounters += rem;
         }
-        const casterDefeated = casterCounters >= activeTurnUnit.card.hp;
+        const casterDefeated = isLethal(activeTurnUnit, casterCounters);
 
         // Cast as though an enemy unit was on that tile:
         // Leyline Invoker Volatile Hexes: "Whenever an attack from this unit deals damage to a unit, the tile that unit is on becomes scorched until the end of your opponent's next turn"
@@ -11322,7 +11353,7 @@ export default function App() {
                 }
               );
               const targetDamageDealt = targetExec.hitResults.reduce((sum, h) => sum + h.damage, 0);
-              const targetDefeated = targetExec.isDefeated;
+              const targetDefeated = isLethal(targetUnit, targetExec.finalDamageCounters);
 
               // 2. Attacker takes reflected attack
               const reflectedExec = executeSequentialHits(
@@ -11341,7 +11372,7 @@ export default function App() {
                 }
               );
               const attackerDamageDealt = reflectedExec.hitResults.reduce((sum, h) => sum + h.damage, 0);
-              const attackerDefeated = reflectedExec.isDefeated;
+              const attackerDefeated = isLethal(activeTurnUnit, reflectedExec.finalDamageCounters);
               if (attackerDamageDealt > 0 && targetUnit.owner !== activeTurnUnit.owner) markDamageFromEnemy(activeTurnUnit.instanceId);
 
               // Knockback handling on attacker if ability has knockback and attacker survived
@@ -11525,7 +11556,7 @@ export default function App() {
           );
 
           const attackerDamageDealt = reflectedExec.hitResults.reduce((sum, h) => sum + h.damage, 0);
-          const attackerDefeated = reflectedExec.isDefeated;
+          const attackerDefeated = isLethal(activeTurnUnit, reflectedExec.finalDamageCounters);
           if (attackerDamageDealt > 0 && targetUnit.owner !== activeTurnUnit.owner) markDamageFromEnemy(activeTurnUnit.instanceId);
 
           // Knockback handling on attacker if ability has knockback and attacker survived
@@ -11814,6 +11845,7 @@ export default function App() {
         }
         if (coupBypass) newArmour = targetUnit.armour + (targetedScry?.armour || 0);
         newDamageCounters = exec.finalDamageCounters;
+        noteDamage(targetUnit, exec.finalDamageCounters);
         isDefeated = exec.isDefeated;
         multiHitRecords = exec.hitResults;
         damage = exec.hitResults.reduce((sum, h) => sum + h.damage, 0);
@@ -12123,7 +12155,7 @@ export default function App() {
             casterCountersAfterDamage += remainingSelfDmg;
           }
 
-          casterDefeated = casterCountersAfterDamage >= activeTurnUnit.card.hp;
+          casterDefeated = isLethal(activeTurnUnit, casterCountersAfterDamage);
 
           // (Sanguine Offering, Blood Sage's draw when it takes damage, is handled for every source of damage by the
           // watcher on the board: see 'self.takesDamage' draws)
@@ -12268,7 +12300,7 @@ export default function App() {
           } else {
             // Apply any extra damage if blocked on knockback
             const finalCounters = newDamageCounters + extraBlockedDamage;
-            const defeatedFromBlocked = finalCounters >= targetUnit.card.hp;
+            const defeatedFromBlocked = isLethal(targetUnit, finalCounters);
 
             if (defeatedFromBlocked) {
               delete next[hexId];
@@ -12351,7 +12383,7 @@ export default function App() {
                   }
                 }
                 const sCounters = sUnit.damageCounters + sRem;
-                if (sCounters >= sUnit.card.hp) {
+                if (isLethal(sUnit, sCounters)) {
                   delete next[sHex];
                   if (sUnit.card.type !== 'token') {
                     if (sUnit.owner === 'player1') {
@@ -12393,7 +12425,7 @@ export default function App() {
                 }
               }
               const secCounters = secUnit.damageCounters + secRem;
-              if (secCounters >= secUnit.card.hp) {
+              if (isLethal(secUnit, secCounters)) {
                 delete next[secondaryHit.hexId];
                 if (secUnit.card.type !== 'token') {
                   if (secUnit.owner === 'player1') {
@@ -12999,7 +13031,7 @@ export default function App() {
                 }
                 const oCounters = otherUnit.damageCounters + oDamage;
                 const nextB = { ...prevUnits };
-                if (oCounters >= otherUnit.card.hp) {
+                if (isLethal(otherUnit, oCounters)) {
                   delete nextB[otherEnemyHex];
                   if (otherUnit.card.type !== 'token') {
                     if (otherUnit.owner === 'player1') setPlayer1Graveyard((g) => [...g, otherUnit.card]);
@@ -13471,7 +13503,7 @@ export default function App() {
           movedDirectionsThisTurn: trampleDir !== null ? [...(spent.movedDirectionsThisTurn || []), trampleDir] : spent.movedDirectionsThisTurn,
           tilesMovedThisTurn: (spent.tilesMovedThisTurn || 0) + 1
         };
-        if (next[toHexId].damageCounters >= next[toHexId].card.hp) {
+        if (isLethal(next[toHexId], next[toHexId].damageCounters)) {
           sendToGraveyard([next[toHexId]]);
           delete next[toHexId];
           checkVictory(next);
@@ -13527,7 +13559,7 @@ export default function App() {
             const board = unitsOnBoardRef.current;
             const scorch = isImmuneToScorchDamage(mover) ? 0 : scorchMoveDamage(mover, [fromHexId, toHexId], board);
             const absorbed = Math.min(mover.armour, scorch);
-            const moverDies = mover.damageCounters + scorch - absorbed >= mover.card.hp;
+            const moverDies = isLethal(mover, mover.damageCounters + scorch - absorbed);
             setUnitsOnBoard((prev) => {
               const me = prev[fromHexId];
               const other = prev[toHexId];
@@ -13594,7 +13626,7 @@ export default function App() {
       const carryDir = getHexMovementDirection(fromHexId, toHexId);
       const carryScorch = isImmuneToScorchDamage(currentUnit) ? 0 : scorchMoveDamage(currentUnit, [fromHexId, toHexId]);
       const absorbed = Math.min(currentUnit.armour, carryScorch);
-      const carrierDies = currentUnit.damageCounters + carryScorch - absorbed >= currentUnit.card.hp;
+      const carrierDies = isLethal(currentUnit, currentUnit.damageCounters + carryScorch - absorbed);
       const moverId = currentUnit.instanceId;
       if (!carrierDies) leftPlayAliveRef.current.add(carried.instanceId);
       setUnitsOnBoard((prev) => {
@@ -13673,7 +13705,7 @@ export default function App() {
         rem -= absorbed;
       }
       enemyCounters += rem;
-      const enemyDefeated = enemyCounters >= occupant.card.hp;
+      const enemyDefeated = isLethal(occupant, enemyCounters);
       const moveDirThrough = getHexMovementDirection(fromHexId, toHexId);
       const passingUnit: BattlefieldUnit = {
         ...onto.mover,
@@ -13783,7 +13815,7 @@ export default function App() {
       finalDamageCounters += remainingDamage;
     }
 
-    const isDefeatedByScorch = scorchDamage > 0 && finalDamageCounters >= movingUnit.card.hp;
+    const isDefeatedByScorch = scorchDamage > 0 && isLethal(movingUnit, finalDamageCounters);
 
     const moveDir = getHexMovementDirection(fromHexId, toHexId);
     const nextMovedDirections =
@@ -14107,7 +14139,7 @@ export default function App() {
       armour -= absorbed;
       counters += scorchDmg - absorbed;
     }
-    const isDefeated = counters >= unit.card.hp;
+    const isDefeated = isLethal(unit, counters);
     setUnitsOnBoard((prev) => {
       const next = { ...prev };
       delete next[unitHex];
@@ -14201,7 +14233,7 @@ export default function App() {
         finalArmour = 0;
       }
     }
-    const isDefeated = scorchDmg > 0 && finalDamageCounters >= unit.card.hp;
+    const isDefeated = scorchDmg > 0 && isLethal(unit, finalDamageCounters);
 
     setUnitsOnBoard((prev) => {
       const next = { ...prev };
@@ -15171,7 +15203,7 @@ export default function App() {
         const rolls = (!there || defeated || pushedAway) && !isUnitMovementDisabled(caster);
         const scorch = rolls && !isImmuneToScorchDamage(caster) ? scorchMoveDamage(caster, [casterHex, tile]) : 0;
         const scorchAbsorbed = Math.min(caster.armour, scorch);
-        const casterDies = rolls && caster.damageCounters + scorch - scorchAbsorbed >= caster.card.hp;
+        const casterDies = rolls && isLethal(caster, caster.damageCounters + scorch - scorchAbsorbed);
         setUnitsOnBoard((prev) => {
           let next = { ...prev };
           const u = next[tile];
@@ -15686,7 +15718,7 @@ export default function App() {
       Object.entries(state).forEach(([t, st]) => {
         const u = board[t];
         if (st.dealt > 0) events.push({ hexId: t, damagedUnitOwner: u.owner, damageAmount: st.dealt, instanceId: u.instanceId });
-        if (st.counters >= u.card.hp) defeated.push({ ...u, hexId: t });
+        if (isLethal(u, st.counters)) defeated.push({ ...u, hexId: t });
         else board = { ...board, [t]: { ...u, armour: st.armour, damageCounters: st.counters, tookDamageThisTurn: u.tookDamageThisTurn || st.dealt > 0 } };
       });
       defeated.forEach((u) => {
@@ -15936,7 +15968,7 @@ export default function App() {
         remainingDmg -= absorbed;
       }
       finalDamageCounters += remainingDmg;
-      const isDefeated = finalDamageCounters >= activeTurnUnit.card.hp;
+      const isDefeated = isLethal(activeTurnUnit, finalDamageCounters);
 
       const newAp = activeTurnUnit.currentAp - cost;
       const currentCounts = activeTurnUnit.usedTurnCounts || {};
@@ -19061,7 +19093,7 @@ export default function App() {
     if (amount <= 0) return false;
     const absorbed = Math.min(unit.armour, amount);
     const counters = unit.damageCounters + amount - absorbed;
-    const defeated = counters >= unit.card.hp;
+    const defeated = isLethal(unit, counters);
     setUnitsOnBoard((prev) => {
       const cur = prev[hexId];
       if (!cur || cur.instanceId !== unit.instanceId) return prev;
@@ -19248,7 +19280,7 @@ export default function App() {
         (answer) => {
           if (answer !== 'yes') return;
           const before = Object.values(unitsOnBoard).find((u) => u.instanceId === unitId) || unit;
-          const died = before.damageCounters + cost.amount - Math.min(before.armour, cost.amount) >= before.card.hp;
+          const died = isLethal(before, before.damageCounters + cost.amount - Math.min(before.armour, cost.amount));
           setUnitsOnBoard((prev) => {
             const h = Object.keys(prev).find((k) => prev[k].instanceId === unitId);
             if (!h) return prev;
@@ -19256,7 +19288,7 @@ export default function App() {
             const absorbed = Math.min(cur.armour, cost.amount);
             const counters = cur.damageCounters + cost.amount - absorbed;
             let next = { ...prev };
-            if (counters >= cur.card.hp) {
+            if (isLethal(cur, counters)) {
               delete next[h];
             } else {
               next[h] = {
@@ -20124,6 +20156,73 @@ export default function App() {
   // Campaign: an enemy that gives itself up once it's badly hurt, the first time one is (see StoryLevel's battle.surrender). The
   // attack that hurt it is let finish first, as it may yet kill it. If it was the last enemy, the battle is won once it has said
   // its line (by the check above).
+  // Campaign: an ambush (see StoryLevel's battle.ambush). While it plays out, nobody can do anything.
+  const ambush = storyLevel?.battle?.ambush;
+  const ambushDoneRef = useRef(false);
+  const greetingDoneRef = useRef(false);
+  // (an ambusher with a greeting is there from the start, and says it once the player can see it)
+  useEffect(() => {
+    if (!ambush?.greeting || greetingDoneRef.current || winner || activeTab !== 'play' || gamePhase !== 'setup') return;
+    if (endlessWave === 0) {
+      spawnEndlessWave(1);
+      return;
+    }
+    const greeting = ambush.greeting;
+    const timer = setTimeout(() => {
+      greetingDoneRef.current = true;
+      const enemy = Object.values(lastBoardRef.current).find(({ unit }) => unit.owner === ENDLESS_CPU);
+      if (enemy) say(enemy.unit.instanceId, greeting);
+    }, 900);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ambush, winner, activeTab, gamePhase, endlessWave]);
+  const [isAmbushing, setIsAmbushing] = useState(false);
+  useEffect(() => {
+    if (!ambush || ambushDoneRef.current || winner || activeTab !== 'play' || endlessBusy) return;
+    if (gamePhase === 'playing' && endlessWave === 0) return;
+    const threat = Object.values(unitsOnBoard)
+      .filter((u) => u.owner === ENDLESS_PLAYER && u.card.type !== 'token' && !u.card.isWall)
+      .reduce((sum, u) => sum + unitCost(u.card), 0);
+    if (threat <= ambush.threatOver) return;
+    ambushDoneRef.current = true;
+    setIsAmbushing(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ambush, winner, activeTab, endlessBusy, gamePhase, endlessWave, unitsOnBoard]);
+  useEffect(() => {
+    if (!isAmbushing || !ambush) return;
+    const isSetup = gamePhase === 'setup';
+    const steps: [number, () => void][] = [
+      [500, () => isSetup && endlessWave === 0 && spawnEndlessWave(1)],
+      [
+        1100,
+        () => {
+          const enemy = Object.values(lastBoardRef.current).find(({ unit }) => unit.owner === ENDLESS_CPU);
+          if (enemy) say(enemy.unit.instanceId, ambush.text);
+        }
+      ],
+      [
+        1900,
+        () => {
+          setSelectedHandIndex(null);
+          if (player1Hand.length === 0) return;
+          playCardDrawSound();
+          setPlayer1Graveyard((g) => [...g, ...player1Hand]);
+          setPlayer1Hand([]);
+          appendLog('note', `${ambush.text} Your hand was discarded.`);
+        }
+      ],
+      [
+        3000,
+        () => {
+          setIsAmbushing(false);
+          if (isSetup) beginPlay('Your hand was discarded, and gameplay begins!');
+        }
+      ]
+    ];
+    const timers = steps.map(([at, step]) => setTimeout(step, at));
+    return () => timers.forEach(clearTimeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAmbushing]);
   const surrender = storyLevel?.battle?.surrender;
   const isResolving =
     Boolean(openDecision()) ||
@@ -20314,7 +20413,7 @@ export default function App() {
     failed: new Set()
   });
   useEffect(() => {
-    if (!endlessMode || activeTab !== 'play' || winner || activePlayer !== ENDLESS_CPU || isTurnTransitioning || isCoinFlipOpen || dying) return;
+    if (!endlessMode || activeTab !== 'play' || winner || activePlayer !== ENDLESS_CPU || isTurnTransitioning || isCoinFlipOpen || dying || isAmbushing) return;
     // (an interrupt of its own, e.g. Ready Spell on the player's turn, it targets itself: see runCpuStep)
     const ownInterrupt = Boolean(readySpellReact?.started && readySpellReact.reactorOwner === ENDLESS_CPU);
     if (openDecision() || popupQueue.length > 0 || isCpuActingPrompt || (readySpellReact && !ownInterrupt)) return;
@@ -20327,7 +20426,7 @@ export default function App() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    endlessMode, activeTab, winner, activePlayer, isTurnTransitioning, isCoinFlipOpen, dying, gamePhase, unitsOnBoard, activeTurnUnitHex,
+    endlessMode, activeTab, winner, activePlayer, isTurnTransitioning, isCoinFlipOpen, dying, isAmbushing, gamePhase, unitsOnBoard, activeTurnUnitHex,
     activeAbility, multiStageState, pendingFreeMove, popupQueue, cardChoicePrompt, lootPending, scryPending, researchPending,
     knockbackChoicePending, readySpellPrompt, popupOrderChoice, deckArrangePending, pendingRabbleMove, pendingMomentumCharge,
     splitHitPrompt, attackKnockbackPrompt, abilityReinforcePending,
@@ -21098,6 +21197,95 @@ export default function App() {
     if (e.key === 'Enter' || e.key === ' ') blockWhileWaiting(e);
   };
 
+  // What the player is asked to do or answer on the board, for the panel under the big card. (Never as a banner over the board.)
+  const turnPrompts: TurnPrompt[] = [];
+  if (cardChoicePrompt?.board && isMyDecision(cardChoicePrompt.player ?? activePlayer)) {
+    turnPrompts.push({
+      key: 'board-choice',
+      title: cardChoicePrompt.title,
+      message: (
+        <>
+          {cardChoicePrompt.message}{' '}
+          <span className="text-amber-200 font-semibold">Click a highlighted {cardChoicePrompt.board === 'unit' ? 'unit' : 'tile'} on the board.</span>
+        </>
+      ),
+      buttons: cardChoicePrompt.options.filter((o) => !o.hex).map((o) => ({ label: o.label, onClick: () => answerCardChoice(o.value) }))
+    });
+  }
+  if (pendingFreeMove) {
+    turnPrompts.push({
+      key: 'free-move',
+      title: pendingFreeMove.sourceName,
+      message: pendingFreeMove.mustMove ? 'Move 1 tile for free first.' : 'You may move 1 tile for free.',
+      buttons: pendingFreeMove.mustMove
+        ? []
+        : [
+            {
+              label: 'Skip',
+              onClick: () => {
+                setPendingFreeMove(null);
+                setIsMovingMode(false);
+                showNotification(`${pendingFreeMove.sourceName}: skipped the free move.`);
+                if (activeTurnUnit && activeTurnUnit.currentAp <= 0 && !abilityAfterFreeMoveRef.current) switchTurn(false);
+              }
+            }
+          ]
+    });
+  }
+  if (gamePhase === 'playing' && reinforcePicking && !abilityReinforcePending) {
+    turnPrompts.push({
+      key: 'reinforce',
+      title: `Reinforce (${UNIVERSAL_REINFORCE_COST} AP)`,
+      message: 'Choose a highlighted card in your hand, then where it goes.',
+      buttons: [{ label: 'Cancel', onClick: cancelUniversalReinforce }]
+    });
+  }
+  if (abilityReinforcePending) {
+    const { apCost, card, sourceTitle } = abilityReinforcePending;
+    turnPrompts.push({
+      key: 'ability-reinforce',
+      title: apCost ? `Reinforce (${apCost} AP)` : sourceTitle,
+      message: apCost ? `${card.name} (${reinforceHint(card)})` : `Reinforce ${card.name} now?`,
+      buttons: [
+        {
+          label: apCost ? 'Cancel' : 'Skip',
+          onClick: () => {
+            if (apCost) {
+              cancelUniversalReinforce();
+              return;
+            }
+            showNotification(`${sourceTitle}: Skipped reinforcing ${card.name}; it stays in your hand.`, {
+              privateTo: activePlayer,
+              publicText: `${sourceTitle}: skipped reinforcing; the card stays in hand.`
+            });
+            finishAbilityReinforce([]);
+          }
+        }
+      ]
+    });
+  }
+  if (pendingRabbleMove) {
+    turnPrompts.push({
+      key: 'move-on',
+      title: pendingRabbleMove.passiveName,
+      message: pendingRabbleMove.mustMove
+        ? `Passing through ${pendingRabbleMove.throughHex}: click a highlighted empty tile to land on.`
+        : `Move 1 more tile in any direction (click a highlighted tile)? ${rabbleSecondsLeft}s`,
+      buttons: pendingRabbleMove.mustMove ? [] : [{ label: 'Skip', onClick: () => handleDeclineRabbleMove('skip') }]
+    });
+  }
+  if (pendingMomentumCharge) {
+    turnPrompts.push({
+      key: 'momentum-charge',
+      title: `Momentum Charge (${pendingMomentumCharge.unit.card.name})`,
+      message: `You may move an additional tile in the same direction to ${pendingMomentumCharge.nextHex} for free!`,
+      buttons: [
+        { label: `Charge (${pendingMomentumCharge.nextHex})`, onClick: () => handleExecuteMomentumCharge(), primary: true },
+        { label: 'Stay Here', onClick: handleDeclineMomentumCharge }
+      ]
+    });
+  }
+
   return (
     <div className="fixed inset-0 h-full w-full overflow-hidden bg-stone-950 text-stone-100 flex flex-col font-sans selection:bg-sky-500 selection:text-stone-950 select-none"
       // The game's size for this screen, as Chrome's zoom would set it (see utils/device)
@@ -21553,7 +21741,7 @@ export default function App() {
       </div>
 
       {/* While one turn gives way to the next: nothing to see, but no clicks either (e.g. Pass Turn pressed twice) */}
-      {isTurnTransitioning && <div className="fixed inset-0 z-50" aria-hidden="true" />}
+      {(isTurnTransitioning || isAmbushing) && <div className="fixed inset-0 z-50" aria-hidden="true" />}
 
       {/* Cycle Cards Modal (Rule 5.2) */}
       <CycleModal
@@ -21665,30 +21853,9 @@ export default function App() {
           onChoose={handleReadySpellChoice}
         />
       )}
-      {cardChoicePrompt && isMyDecision(cardChoicePrompt.player ?? activePlayer) && (
-        cardChoicePrompt.board ? (
-          <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[65] flex flex-col items-center gap-2 px-5 py-3 rounded-xl bg-stone-900/95 border-2 border-amber-400/90 shadow-[0_15px_40px_rgba(0,0,0,0.9)] max-w-lg text-center select-none animate-in fade-in">
-            <div className="text-amber-300 font-mono font-bold text-sm uppercase tracking-wider">{cardChoicePrompt.title}</div>
-            <p className="text-sm text-stone-200">
-              {cardChoicePrompt.message} <span className="text-amber-200 font-semibold">Click a highlighted {cardChoicePrompt.board === 'unit' ? 'unit' : 'tile'} on the board.</span>
-            </p>
-            {cardChoicePrompt.options.some((o) => !o.hex) && (
-              <div className="flex flex-wrap gap-2 justify-center">
-                {cardChoicePrompt.options
-                  .filter((o) => !o.hex)
-                  .map((o) => (
-                    <button
-                      key={o.value}
-                      onClick={() => answerCardChoice(o.value)}
-                      className="py-1.5 px-4 rounded-lg font-bold text-xs uppercase tracking-wide bg-stone-700 hover:bg-stone-600 text-stone-100 cursor-pointer"
-                    >
-                      {o.label}
-                    </button>
-                  ))}
-              </div>
-            )}
-          </div>
-        ) : cardChoicePrompt.options.some((o) => o.card) ? (
+      {/* (one answered by clicking the board is in the turn panel: see turnPrompts) */}
+      {cardChoicePrompt && !cardChoicePrompt.board && isMyDecision(cardChoicePrompt.player ?? activePlayer) && (
+        cardChoicePrompt.options.some((o) => o.card) ? (
           <CardChoiceModal
             title={cardChoicePrompt.title}
             message={cardChoicePrompt.message}
@@ -21750,72 +21917,6 @@ export default function App() {
           tiles={knockbackChoicePending.tiles}
           onChoose={handleKnockbackChoice}
         />
-      )}
-      {pendingFreeMove && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 px-4 py-2 rounded-xl bg-stone-900/95 border-2 border-emerald-400/90 shadow-xl text-xs sm:text-sm text-stone-200 font-sans">
-          <span>
-            <span className="font-bold text-emerald-300">{pendingFreeMove.sourceName}</span>:{' '}
-            {pendingFreeMove.mustMove ? 'move 1 tile for free first.' : 'you may move 1 tile for free.'}
-          </span>
-          {!pendingFreeMove.mustMove && (
-            <button
-              onClick={() => {
-                setPendingFreeMove(null);
-                setIsMovingMode(false);
-                showNotification(`${pendingFreeMove.sourceName}: skipped the free move.`);
-                if (activeTurnUnit && activeTurnUnit.currentAp <= 0 && !abilityAfterFreeMoveRef.current) switchTurn(false);
-              }}
-              className="px-3 py-1 rounded-lg font-bold text-xs uppercase tracking-wide bg-stone-700 hover:bg-stone-600 text-stone-100 cursor-pointer transition-colors"
-            >
-              Skip
-            </button>
-          )}
-        </div>
-      )}
-      {gamePhase === 'playing' && reinforcePicking && !abilityReinforcePending && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 px-4 py-2 rounded-xl bg-stone-900/95 border-2 border-emerald-400/90 shadow-xl text-xs sm:text-sm text-stone-200 font-sans">
-          <span>
-            <span className="font-bold text-amber-300">Reinforce ({UNIVERSAL_REINFORCE_COST} AP)</span>: choose a highlighted card in your hand, then where it goes
-          </span>
-          <button
-            onClick={cancelUniversalReinforce}
-            className="px-3 py-1 rounded-lg font-bold text-xs uppercase tracking-wide bg-stone-700 hover:bg-stone-600 text-stone-100 cursor-pointer transition-colors"
-          >
-            Cancel
-          </button>
-        </div>
-      )}
-      {abilityReinforcePending && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 px-4 py-2 rounded-xl bg-stone-900/95 border-2 border-amber-400/90 shadow-xl text-xs sm:text-sm text-stone-200 font-sans">
-          {abilityReinforcePending.apCost ? (
-            <span>
-              <span className="font-bold text-amber-300">Reinforce ({abilityReinforcePending.apCost} AP)</span>:{' '}
-              <span className="font-semibold text-emerald-300">{abilityReinforcePending.card.name}</span>
-              {' '}({reinforceHint(abilityReinforcePending.card)})
-            </span>
-          ) : (
-            <span>
-              <span className="font-bold text-amber-300">{abilityReinforcePending.sourceTitle}</span>: Reinforce{' '}
-              <span className="font-semibold text-emerald-300">{abilityReinforcePending.card.name}</span> now?
-            </span>
-          )}
-          <button
-            onClick={() => {
-              if (abilityReinforcePending.apCost) {
-                cancelUniversalReinforce();
-                return;
-              }
-              showNotification(`${abilityReinforcePending.sourceTitle}: Skipped reinforcing ${abilityReinforcePending.card.name}; it stays in your hand.`, {
-                privateTo: activePlayer,
-                publicText: `${abilityReinforcePending.sourceTitle}: skipped reinforcing; the card stays in hand.`
-              });
-              finishAbilityReinforce([]);
-            }}
-            className="px-3 py-1 rounded-lg font-bold text-xs uppercase tracking-wide bg-stone-700 hover:bg-stone-600 text-stone-100 cursor-pointer transition-colors"
-          >
-            {abilityReinforcePending.apCost ? 'Cancel' : 'Skip'}
-          </button>
-        </div>
       )}
       {lootPending && isMyDecision(lootPending.player) && (
         <LootModal
@@ -22130,92 +22231,6 @@ export default function App() {
                   perspectiveOrigin: '50% 30%'
                 }}
               >
-                {/* Floating Multi-Stage Targeting Banner Above Arena */}
-                {multiStageState && multiStageTargetInfo && (
-                  <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40 bg-amber-950/95 border-2 border-amber-400 text-amber-200 px-4 py-2.5 rounded-xl shadow-2xl backdrop-blur-md flex items-center gap-3 max-w-xl select-none animate-in fade-in slide-in-from-top-2">
-                    <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
-                    <div className="flex flex-col text-xs min-w-0">
-                      <span className="font-mono font-bold text-amber-300 truncate">
-                        {multiStageState.ability.name}{' '}
-                        {getMultiTargetSpec(multiStageState.ability)
-                          ? `(${multiStageState.targets.length} selected)`
-                          : `(Stage ${multiStageState.stage})`}
-                      </span>
-                      <span className="text-[11px] text-amber-100 font-sans leading-tight">
-                        {multiStageTargetInfo.promptMessage}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 ml-auto shrink-0">
-                      {multiStageTargetInfo.isOptional && (
-                        <button
-                          onClick={handleFinishMultiStage}
-                          className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs uppercase cursor-pointer shadow-xs transition-colors"
-                        >
-                          {multiStageTargetInfo.finishButtonLabel || 'Finish'}
-                        </button>
-                      )}
-                      <button
-                        onClick={handleCancelMultiStage}
-                        className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs uppercase cursor-pointer border border-stone-600 transition-colors"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Floating Move-Through (Rabble Rouse) Banner Above Arena */}
-                {pendingRabbleMove && (
-                  <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40 bg-emerald-950/95 border-2 border-emerald-400 text-emerald-100 px-4 py-2.5 rounded-xl shadow-2xl backdrop-blur-md flex items-center gap-3 max-w-xl select-none animate-in fade-in slide-in-from-top-2">
-                    <span className="text-xl shrink-0">🏃</span>
-                    <div className="flex flex-col text-xs min-w-0">
-                      <span className="font-mono font-bold text-emerald-300 truncate">{pendingRabbleMove.passiveName}</span>
-                      <span className="text-[11px] font-sans leading-tight">
-                        {pendingRabbleMove.mustMove
-                          ? `Passing through ${pendingRabbleMove.throughHex}: click a highlighted empty tile to land on.`
-                          : `Move 1 more tile in any direction (click a highlighted tile)? ${rabbleSecondsLeft}s`}
-                      </span>
-                    </div>
-                    {!pendingRabbleMove.mustMove && (
-                      <button
-                        onClick={() => handleDeclineRabbleMove('skip')}
-                        className="ml-auto px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs uppercase cursor-pointer border border-stone-600 transition-colors shrink-0"
-                      >
-                        Skip
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Floating Momentum Charge Banner Above Arena */}
-                {pendingMomentumCharge && (
-                  <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40 bg-amber-950/95 border-2 border-amber-400 text-amber-200 px-4 py-2.5 rounded-xl shadow-2xl backdrop-blur-md flex items-center gap-3 max-w-xl select-none animate-in fade-in slide-in-from-top-2">
-                    <span className="text-xl shrink-0">⚡</span>
-                    <div className="flex flex-col text-xs min-w-0">
-                      <span className="font-mono font-bold text-amber-300 truncate">
-                        Momentum Charge ({pendingMomentumCharge.unit.card.name})
-                      </span>
-                      <span className="text-[11px] text-amber-100 font-sans leading-tight">
-                        You may move an additional tile in the same direction to <span className="font-black text-amber-300">{pendingMomentumCharge.nextHex}</span> for free!
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 ml-auto shrink-0">
-                      <button
-                        onClick={() => handleExecuteMomentumCharge()}
-                        className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs uppercase cursor-pointer shadow-xs transition-colors"
-                      >
-                        Charge ({pendingMomentumCharge.nextHex})
-                      </button>
-                      <button
-                        onClick={handleDeclineMomentumCharge}
-                        className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs uppercase cursor-pointer border border-stone-600 transition-colors"
-                      >
-                        Stay Here
-                      </button>
-                    </div>
-                  </div>
-                )}
-
                 {/* Camera pan: the whole battlefield shifts opposite to the camera (no transition, so holding a d-pad
                     arrow moves it smoothly) */}
                 {/* (both layers ignore the mouse: the board tilts away, so its far rows sit behind these layers' flat
@@ -22403,6 +22418,7 @@ export default function App() {
                         <span className="font-title text-xs tracking-wider">Reinforce Phase</span>
                       </div>
                     </div>
+                    <TurnPrompts prompts={turnPrompts} />
                     <span className="text-[11px] font-mono text-stone-400 leading-snug">
                       Reinforce 1 unit to {activePlayer === 'player1' ? 'Row 1' : 'Row 6'}, Cycle, or Start Game
                     </span>
@@ -22448,6 +22464,7 @@ export default function App() {
                 <div ref={actionMenuRef} className="absolute right-6 bottom-2.5 z-40 w-[340px] pointer-events-auto">
                   <div className="relative flex flex-col" style={{ minHeight: cameraHeight }}>
                   <PlayerTurnPanel
+                    prompts={turnPrompts}
                     widthClass="w-full flex-1"
                     activePlayer={activePlayer}
                     activeTurnUnit={activeTurnUnit}

@@ -1,3 +1,4 @@
+import { isLethal } from './overkill';
 import { BattlefieldUnit, PlayerId } from '../types/game';
 import { HitExecutionRecord } from './attackLogic';
 import { getUnitPassives } from './unitPassives';
@@ -112,7 +113,7 @@ export function resolveSlowVenom(
     const venomDamage = u.slowVenomDamage ?? 0;
     const absorbed = Math.min(u.armour, venomDamage);
     const counters = u.damageCounters + (venomDamage - absorbed);
-    if (counters >= u.card.hp) {
+    if (isLethal(u, counters)) {
       delete updatedUnits[hex];
       defeated.push(u);
       logMessages.push(`${u.card.name} succumbed to Slow Venom`);

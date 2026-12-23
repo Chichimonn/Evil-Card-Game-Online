@@ -1,3 +1,4 @@
+import { isLethal } from './overkill';
 import { BattlefieldUnit } from '../types/game';
 import { getSurroundingHexes } from './hexGridMath';
 import { getUnitPassives, DamageEvent } from './unitPassives';
@@ -56,7 +57,7 @@ export function resolveEarthenShards(units: Record<string, BattlefieldUnit>): {
         damagedUnitOwner: target.owner,
         damageAmount: damage
       });
-      if (counters >= target.card.hp) {
+      if (isLethal(target, counters)) {
         delete working[nHex];
         defeated.push(target);
       } else {

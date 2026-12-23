@@ -1,10 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ChevronsRight, Layers, RotateCcw } from 'lucide-react';
 import { CardItem } from '../types/card';
 import { COMING_SOON, INTRO_MAP, NOTHING_HERE, STORY_MAPS, StageCharacter, StoryChoice, StoryLevel, StoryLine, characterCardId, getStageAt } from '../data/story';
-import { CAMPAIGN_DECKS_KEY, StoryDeckEntry, chooseUpgrade, completeLevel, declineLevel, openCampaign, saveCampaign, startNewCampaign, takeGivenCards } from '../data/storyDeck';
+import { dialogueFor } from '../data/storyMeetings';
+import { CAMPAIGN_DECKS_KEY, CampaignRun, StoryDeckEntry, chooseUpgrade, completeLevel, declineLevel, getBattleGold, GOLD_FOR_DECK, GOLD_FOR_WINNING, LEAST_GOLD_FOR_DECK, openCampaign, saveCampaign, startNewCampaign, stealGold, takeGivenCards, takesGold } from '../data/storyDeck';
+import { rollOnwardLines } from '../data/storyOnward';
+import { rollOnwardBattle } from '../data/storyOnwardBattles';
+import { SHOP_ITEMS, visitShop } from '../data/storyShop';
 import { CardThumbnail } from './CardThumbnail';
-import { STORY_TOKENS } from '../data/storyCards';
+import { StoryShopScreen } from './StoryShopScreen';
+import { STORY_PEOPLE, STORY_TOKENS } from '../data/storyCards';
 import { Deckbuilder } from './Deckbuilder';
 import { useProcessedArt } from '../utils/artHalo';
 import { getCardArtPaths } from '../utils/cardArt';
@@ -35,6 +40,7 @@ const TILE_POINTS = [
 
 const LETTER_MS = 18;
 const SILENCE_MS = 1300; // how long a line with nothing said lasts
+const CUT_OFF_MS = 350; // from a line's last letter to someone breaking in on it
 const TRAVEL_MS = 900; // the marker's way to a level, before its conversation
 const NO_LINES: StoryLine[] = [];
 const toEditorCards = (cards: StoryDeckEntry[]) => cards.map((e) => ({ id: e.cardId, quantity: e.count }));
@@ -47,9 +53,10 @@ const StoryCharacter: React.FC<{
   side: 'left' | 'right';
   present: boolean;
   speaking: boolean;
+  outlined: boolean; // only a dark shape, not known yet
   place: number; // 0 nearest the edge, then further in
   spacing: number; // how far apart they stand, in % of the screen's width
-}> = ({ card, id, customArtUrl, side, present, speaking, place, spacing }) => {
+}> = ({ card, id, customArtUrl, side, present, speaking, outlined, place, spacing }) => {
   const art = useProcessedArt(customArtUrl ? [customArtUrl] : card ? getCardArtPaths(card) : [`/assets/art/${characterCardId(id)}.png`], true);
   const away = side === 'left' ? '-130%' : '130%';
   return (
@@ -62,13 +69,17 @@ const StoryCharacter: React.FC<{
         opacity: present ? 1 : 0,
         transform: `translateX(${present ? '0' : away}) scale(${speaking ? 1 : 0.92})`,
         transformOrigin: 'bottom',
-        filter: speaking ? 'none' : 'brightness(0.5)'
+        filter: outlined
+          ? 'brightness(0) drop-shadow(0 0 2px #d6d3d1) drop-shadow(0 0 2px #d6d3d1)'
+          : speaking
+            ? 'none'
+            : 'brightness(0.5)'
       }}
     >
       {art.status === 'ready' ? (
         <img
           src={art.src}
-          alt={card?.name ?? id}
+          alt={outlined ? '???' : card?.name ?? id}
           draggable={false}
           className="w-full h-full object-contain object-bottom drop-shadow-[0_12px_24px_rgba(0,0,0,0.7)]"
         />
@@ -76,6 +87,30 @@ const StoryCharacter: React.FC<{
         <span className="mb-10 px-4 py-3 rounded-xl bg-stone-900 border-2 border-stone-700 font-title text-xl text-stone-200">{card?.name ?? id}</span>
       ) : null}
     </div>
+  );
+};
+
+const GOLD_FALL_MS = 900;
+/** The player's gold, over a conversation in which it's stolen: it runs down to what's left. */
+const FallingGold: React.FC<{ gold: number }> = ({ gold }) => {
+  const [shown, setShown] = useState(gold);
+  const from = useRef(gold);
+  useEffect(() => {
+    const start = performance.now();
+    const before = from.current;
+    if (before === gold) return;
+    const timer = setInterval(() => {
+      const done = Math.min(1, (performance.now() - start) / GOLD_FALL_MS);
+      from.current = Math.round(before + (gold - before) * done);
+      setShown(from.current);
+      if (done === 1) clearInterval(timer);
+    }, 30);
+    return () => clearInterval(timer);
+  }, [gold]);
+  return (
+    <span data-story-gold-falling className="absolute top-4 right-4 z-30 px-5 py-2 rounded-xl bg-stone-900/90 border border-stone-700 text-amber-200 text-xl font-bold shadow-lg">
+      Gold: {shown}
+    </span>
   );
 };
 
@@ -132,8 +167,14 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
     lines.forEach((_, i) => getStageAt(lines, i).forEach((c) => all.set(`${c.side}:${c.id}`, c)));
     return [...all.values()];
   }, [lines]);
-  // (tokens, e.g. the Wooden Wall, aren't among the cards)
-  const cardOf = (id: string) => [...allCards, ...STORY_TOKENS].find((c) => c.id === characterCardId(id));
+  // (tokens, e.g. the Wooden Wall, and characters with no card aren't among the cards)
+  const cardOf = (id: string) => [...allCards, ...STORY_TOKENS, ...STORY_PEOPLE].find((c) => c.id === characterCardId(id));
+  // (still a dark shape on their latest line, or on their first if that's yet to come)
+  const isOutlined = (id: string) => {
+    const own = lines.filter((l) => l.speaker === id);
+    return Boolean((lines.slice(0, index + 1).filter((l) => l.speaker === id).pop() ?? own[0])?.outline);
+  };
+  const nameOf = (id: string) => cardOf(id)?.name ?? id;
   // With people on both sides, three on one of them stand closer together, to keep clear of the others
   const hasBothSides = cast.some((c) => c.side === 'left') && cast.some((c) => c.side === 'right');
   const speakerSide = stage.find((c) => c.id === line?.speaker)?.side ?? cast.find((c) => c.id === line?.speaker)?.side ?? 'left';
@@ -192,12 +233,35 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
     onBlur: () => setPointedAt(null)
   });
 
+  // The shop the player is in
+  const [shopId, setShopId] = useState<string | null>(null);
+  const shopLevel = map.levels.find((l) => l.id === shopId);
+  // (coming to one finishes it as a level, which opens the roads past it)
+  const enterShop = useCallback(
+    (l: StoryLevel, from: CampaignRun) => {
+      setRun(visitShop(completeLevel(from, l, allCards), l, map.levels, allCards));
+      setPointedAt(null);
+      setShopId(l.id);
+    },
+    [allCards, map.levels]
+  );
+
   const isOthersStart = (l: StoryLevel) => l.id !== entrance?.id && Boolean(map.entrances?.some((e) => e.level === l.id));
   const startLevel = (chosen: StoryLevel) => {
     if (isLocked(chosen)) return;
     playCardDrawSound();
+    // (a shop's conversation is only for the first time there)
+    if (chosen.shop && (isDone(chosen) || !chosen.dialogue)) {
+      enterShop(chosen, run);
+      return;
+    }
     // (where others start the chapter: what's said there isn't for this player)
-    const l = isOthersStart(chosen) ? { ...chosen, dialogue: undefined } : chosen;
+    let l = { ...chosen, dialogue: isOthersStart(chosen) ? undefined : dialogueFor(chosen, run.completed) };
+    const onward = l.onward ? rollOnwardLines(run.onwardSaid) : null;
+    if (onward) {
+      l = { ...l, dialogue: onward.lines, battle: rollOnwardBattle(l.onward!, allCards, run.onwardWaves) };
+      setRun(saveCampaign({ ...run, onwardSaid: onward.said }));
+    }
     setLevel(l);
     setAnswer(null);
     setIndex(0);
@@ -259,8 +323,11 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
     if (!level && !run.seenIntros?.includes(map.id)) setRun(saveCampaign({ ...run, seenIntros: [...(run.seenIntros ?? []), map.id] }));
   }, [level, run, map.id]);
 
+  // Where the player's answer takes them next (see StoryChoice's goesTo)
+  const [headedTo, setHeadedTo] = useState<string | null>(null);
+
   // The conversation is over (or skipped): straight into the level's match, or without one that finishes the level
-  const finishLevel = useCallback(() => {
+  const finishLevel = useCallback((given: StoryChoice | null = answer) => {
     if (!level) {
       leaveConversation();
       return;
@@ -268,18 +335,25 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
     setTalking(false);
     // (not written yet: nothing to finish. Or finished before: this was only its story again, so no battle and no cards.)
     if (!level.dialogue || run.completed.includes(level.id)) return;
-    if (answer?.declines) {
+    if (given?.goesTo) setHeadedTo(given.goesTo);
+    if (given?.declines) {
       setRun(declineLevel(run, level));
       return;
     }
     const onRoad = level.fork ? saveCampaign({ ...run, forks: { ...run.forks, [level.fork]: level.id } }) : run;
-    const withGiven = takeGivenCards(onRoad, level);
-    if (level.battle) onBattle(level, withGiven.deck);
+    const withGiven = takeGivenCards(takesGold(level) ? stealGold(onRoad) : onRoad, level);
+    if (level.shop) enterShop(level, withGiven);
+    else if (level.battle) onBattle(level, withGiven.deck);
     else setRun(completeLevel(withGiven, level, allCards));
-  }, [level, answer, run, allCards, leaveConversation, onBattle]);
+  }, [level, answer, run, allCards, leaveConversation, onBattle, enterShop]);
 
   const giveAnswer = (choice: StoryChoice) => {
     playCardDrawSound();
+    // (nothing more is said)
+    if (choice.lines.length === 0) {
+      finishLevel(choice);
+      return;
+    }
     setAnswer(choice);
     setIndex(index + 1);
     setLetters(0);
@@ -296,10 +370,12 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
   };
 
   // Cards to show: those just given in the conversation (closing them goes on with it), or just won
-  const newCards = given ?? run.newCards;
+  const newGold = given ? undefined : run.newGold;
+  // (gold on its own, if the player has enough of every card there was)
+  const newCards = given ?? run.newCards ?? (newGold ? [] : undefined);
   const closeReward = useCallback(() => {
     if (!given) {
-      setRun(saveCampaign({ ...run, newCards: undefined }));
+      setRun(saveCampaign({ ...run, newCards: undefined, newGold: undefined }));
       return;
     }
     setGiven(null);
@@ -311,6 +387,13 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
 
   // Then a starter card that has made enough kills, one at a time: the player picks what replaces it
   const upgrade = newCards ? undefined : run.upgrades?.[0];
+  useEffect(() => {
+    if (!headedTo || busy || newCards || upgrade) return;
+    setHeadedTo(null);
+    const next = map.levels.find((l) => l.id === headedTo);
+    if (next && !isDone(next)) startLevel(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [headedTo, busy, newCards, upgrade]);
   // The map is finished, and its cards have been seen: straight on to the next one, the first time
   useEffect(() => {
     if (nextMap && !run.seenIntros?.includes(nextMap.id) && !busy && !newCards && !upgrade && !titleShown) goToMap(nextMap.id);
@@ -334,12 +417,27 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
     }
   }, [letters, text, line, choices, level, run.given, run.completed, index, lines, finishLevel]);
 
+  // The player's gold is stolen (not when it's only a finished level's story again)
+  const isRobbery = Boolean(level && takesGold(level) && !run.completed.includes(level.id));
+  useEffect(() => {
+    if (talking && isRobbery && line?.takesGold) setRun(stealGold);
+  }, [talking, isRobbery, line]);
+
   // Nobody says a thing: it goes on by itself
   useEffect(() => {
     if (!talking || !line || line.text) return;
     const timer = setTimeout(advance, SILENCE_MS);
     return () => clearTimeout(timer);
   }, [talking, line, advance]);
+
+  // Someone is cut off: the next line comes by itself too
+  useEffect(() => {
+    if (!talking || !line?.cutOff || letters < text.length) return;
+    // (where lines don't type out, there's still the time to read it)
+    const isInstant = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = setTimeout(advance, CUT_OFF_MS + (isInstant ? text.length * LETTER_MS * 2 : 0));
+    return () => clearTimeout(timer);
+  }, [talking, line, letters, text, advance]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -351,6 +449,7 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
         else if (newCards) closeReward();
         // (it has to be chosen)
         else if (upgrade) return;
+        else if (shopId) setShopId(null);
         else if (travelling) setTravelling(false);
         else if (talking) leaveConversation();
         else onClose();
@@ -367,7 +466,7 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [talking, advance, onClose, titleShown, startIntro, leaveConversation, isEditorOpen, given, newCards, closeReward, upgrade, travelling]);
+  }, [talking, advance, onClose, titleShown, startIntro, leaveConversation, isEditorOpen, given, newCards, closeReward, upgrade, travelling, shopId]);
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-stone-950 animate-in fade-in duration-200" role="dialog" aria-label={map.name}>
@@ -507,14 +606,24 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
           <ChevronRight className="w-5 h-5" />
         </button>
       )}
-      {canEditDeck && (
+      {canEditDeck && !(isRobbery && talking) && (
+        <div className="absolute top-4 right-4 z-10 flex items-center gap-3">
+        {run.items && run.items.length > 0 && (
+          <span data-story-items className="px-4 py-2 rounded-xl bg-stone-900/90 border border-stone-700 text-amber-200 text-sm font-bold shadow-lg">
+            {run.items.map((id) => SHOP_ITEMS[id]?.name ?? id).join(', ')}
+          </span>
+        )}
+        <span data-story-gold className="px-4 py-2 rounded-xl bg-stone-900/90 border border-stone-700 text-amber-200 text-sm font-bold shadow-lg">
+          Gold: {run.gold ?? 0}
+        </span>
         <button
           onClick={() => setIsEditorOpen(true)}
-          className="absolute top-4 right-4 z-10 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900/90 hover:bg-stone-800 border border-stone-700 text-stone-100 text-sm font-bold shadow-lg cursor-pointer transition-colors"
+          className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900/90 hover:bg-stone-800 border border-stone-700 text-stone-100 text-sm font-bold shadow-lg cursor-pointer transition-colors"
         >
           <Layers className="w-4 h-4" />
           <span>Deck editor</span>
         </button>
+        </div>
       )}
       {/* (for testing, on the dev server only: a new campaign with a new deck) */}
       {import.meta.env.DEV && (
@@ -545,6 +654,7 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
             className={`absolute inset-0 w-full h-full object-cover brightness-75 transition-opacity duration-500 ${talking ? 'opacity-100' : 'opacity-0'}`}
           />
         )}
+        {isRobbery && talking && <FallingGold gold={run.gold ?? 0} />}
         {/* (standing just behind the top edge of the dialogue window, whose height this follows) */}
         <div className="absolute inset-x-0 top-[3%] bottom-[calc(max(28%,10rem)-2.25rem)]">
           {cast.map((c) => {
@@ -558,7 +668,8 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
                 customArtUrl={customArtMap[characterCardId(c.id)]}
                 side={c.side}
                 present={place >= 0}
-                speaking={place >= 0 && line?.speaker === c.id}
+                speaking={place >= 0 && (line?.speaker === c.id || Boolean(line?.with?.includes(c.id)))}
+                  outlined={isOutlined(c.id)}
                 place={Math.max(0, place)}
                 spacing={hasBothSides && sameSide.length > 2 ? 12 : 17}
               />
@@ -580,7 +691,7 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
                   speakerSide === 'left' ? 'left-6' : 'right-6'
                 }`}
               >
-                {line.name ?? cardOf(line.speaker)?.name ?? line.speaker}
+                {line.name ?? [line.speaker, ...(line.with ?? [])].map(nameOf).join(', ')}
               </div>
             )}
             {/* (the letters still to come are there but unseen, so words don't jump to the next line as they type out) */}
@@ -621,6 +732,19 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
         </div>
       </div>
 
+      {shopLevel && (
+        <StoryShopScreen
+          key={shopLevel.id}
+          level={shopLevel}
+          run={run}
+          allCards={allCards}
+          customArtMap={customArtMap}
+          cardOf={cardOf}
+          onRun={setRun}
+          onLeave={() => setShopId(null)}
+        />
+      )}
+
       {/* The chapter's name, before its intro */}
       {titleShown && (
         <div
@@ -641,10 +765,10 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
       {newCards && (
         <div className="absolute inset-0 z-30 flex items-center justify-center p-4 bg-black/75 animate-in fade-in duration-300" role="dialog" aria-label="Reward">
           <div className="max-h-full max-w-full rounded-2xl bg-stone-900 border-2 border-[#8e7960] shadow-2xl flex flex-col items-center overflow-hidden">
-            <h2 className="pt-5 px-8 font-title text-4xl text-amber-200">{newCards.length > 1 || newCards[0].count > 1 ? 'New cards!' : 'New card!'}</h2>
-            <p className="pb-4 px-8 text-sm text-stone-400">
+            <h2 className="pt-5 px-8 font-title text-4xl text-amber-200">{newCards.length === 0 ? 'Victory!' : newCards.length > 1 || newCards[0].count > 1 ? 'New cards!' : 'New card!'}</h2>
+            {newCards.length > 0 && <p className="pb-4 px-8 text-sm text-stone-400">
               {given && level?.battle?.allies ? 'Yours for the rest of this campaign, and by your side in the battle ahead.' : "They're yours for the rest of this campaign. Add them to your deck in the deck editor."}
-            </p>
+            </p>}
             <div className="min-h-0 w-full overflow-y-auto px-6 py-2 flex flex-wrap justify-center gap-5">
               {newCards.map((entry) => {
                 const card = cardOf(entry.cardId);
@@ -660,6 +784,24 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
                 ) : null;
               })}
             </div>
+            {newGold && (
+              <div data-story-new-gold className="pt-4 px-8 text-center">
+                {newGold.returned ? <p className="font-title text-3xl text-amber-200">+{newGold.returned} gold</p> : null}
+                <p className="font-title text-3xl text-amber-200">+{getBattleGold(newGold)} gold</p>
+                <p className="text-sm text-stone-400">
+                  {[
+                    newGold.deck && `${GOLD_FOR_DECK} for beating an enemy deck`,
+                    !newGold.deck && `${newGold.waves} for ${newGold.waves === 1 ? 'the wave' : 'waves'} cleared`,
+                    !newGold.deck && newGold.overkills > 0 && `${newGold.overkills} for ${newGold.overkills === 1 ? 'a wave' : 'waves'} with an overkill`,
+                    newGold.lost > 0 && `−${newGold.lost} for ${newGold.lost === 1 ? 'a unit' : 'units'} lost`,
+                    !newGold.deck && `${GOLD_FOR_WINNING} for winning`,
+                    newGold.deck && GOLD_FOR_DECK - newGold.lost < LEAST_GOLD_FOR_DECK && `but never less than ${LEAST_GOLD_FOR_DECK}`
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                </p>
+              </div>
+            )}
             <button
               autoFocus
               onClick={closeReward}

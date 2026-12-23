@@ -35,6 +35,12 @@ export const STORY_TOKENS: CardItem[] = [
   }
 ];
 
+/** Characters with no card of their own, who are only met in conversations and shops. */
+export const STORY_PEOPLE: CardItem[] = [
+  { id: 'gold_hungry_dweller', name: 'Gold-Hungry Dweller', type: 'unit', storyOnly: true, hp: 0, ap: 0, art: 'art/story-mode/gold_hungry_dweller.png', passives: [], abilities: [] },
+  { id: 'bizarre_clerk', name: 'Bizarre Clerk', type: 'unit', storyOnly: true, hp: 0, ap: 0, art: 'art/story-mode/bizarre-clerk.png', passives: [], abilities: [] }
+];
+
 export const STORY_CARDS: CardItem[] = [
   card(
     'training_fighter',

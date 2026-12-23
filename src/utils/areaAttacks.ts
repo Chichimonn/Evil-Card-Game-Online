@@ -1,3 +1,4 @@
+import { noteDamage } from './overkill';
 import { CardAbility } from '../types/card';
 import { BattlefieldUnit, PlayerId } from '../types/game';
 import {
@@ -429,6 +430,7 @@ export function resolveAreaAttack(
     const settled = settleSharedArmour(working, usable, exec.finalArmour);
     Object.assign(working, settled.units);
     if (exec.isDefeated) {
+      noteDamage(u, exec.finalDamageCounters);
       delete working[hexId];
       defeated.push(u);
     } else {

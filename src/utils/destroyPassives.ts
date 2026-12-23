@@ -1,3 +1,4 @@
+import { isLethal } from './overkill';
 import { BattlefieldUnit } from '../types/game';
 import { getSurroundingHexes } from './hexGridMath';
 import { getUnitPassives } from './unitPassives';
@@ -78,7 +79,7 @@ export function applyDestroyBlast(
       const absorbed = Math.min(u.armour, blast.amount);
       const counters = u.damageCounters + blast.amount - absorbed;
       hitNames.push(u.card.name);
-      if (counters >= u.card.hp) {
+      if (isLethal(u, counters)) {
         delete next[h];
         defeated.push(u);
         if (blast.chainsOn && u.instanceId !== killer.instanceId && blast.chainsOn(killer, u)) queue.push({ unit: u, hex: h });

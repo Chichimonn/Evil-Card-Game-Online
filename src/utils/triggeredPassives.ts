@@ -1,3 +1,4 @@
+import { isLethal } from './overkill';
 import { BattlefieldUnit, PlayerId } from '../types/game';
 import { CardAbility, CardPassive } from '../types/card';
 import { getSurroundingHexes, getHexDistance, getKnockbackDestination, getHexMovementDirection, parseHexId, offsetToCube, cubeToOffset, toHexId, CUBE_DIRECTIONS } from './hexGridMath';
@@ -40,7 +41,7 @@ export function dealPassiveDamage(
     const absorbed = Math.min(u.armour, amount);
     const counters = u.damageCounters + amount - absorbed;
     next = { ...next };
-    if (counters >= u.card.hp) {
+    if (isLethal(u, counters)) {
       delete next[r.hex];
       defeated.push({ ...u, hexId: r.hex });
     } else {
