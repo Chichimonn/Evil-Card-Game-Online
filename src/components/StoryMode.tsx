@@ -3,11 +3,11 @@ import { ChevronLeft, ChevronRight, ChevronsRight, Layers, RotateCcw } from 'luc
 import { CardItem } from '../types/card';
 import { COMING_SOON, INTRO_MAP, NOTHING_HERE, STORY_MAPS, StageCharacter, StoryChoice, StoryLevel, StoryLine, characterCardId, getStageAt } from '../data/story';
 import { dialogueFor, rollLines } from '../data/storyMeetings';
-import { CAMPAIGN_DECKS_KEY, CampaignRun, StoryDeckEntry, chooseUpgrade, completeLevel, declineLevel, getBattleGold, GOLD_FOR_DECK, GOLD_FOR_WINNING, isFinished, LEAST_GOLD_FOR_DECK, openCampaign, saveCampaign, startNewCampaign, stealGold, takeGivenCards, saveChapterStart, saveCheckpoint, takesGold } from '../data/storyDeck';
+import { canBeGiven, CAMPAIGN_DECKS_KEY, CampaignRun, StoryDeckEntry, chooseUpgrade, completeLevel, declineLevel, getBattleGold, GOLD_FOR_DECK, GOLD_FOR_WINNING, isFinished, LEAST_GOLD_FOR_DECK, openCampaign, saveCampaign, startNewCampaign, stealGold, takeGivenCards, saveChapterStart, saveCheckpoint, takesGold } from '../data/storyDeck';
 import { rollOnwardLines } from '../data/storyOnward';
 import { rollOnwardBattle } from '../data/storyOnwardBattles';
 import { SHOP_ITEMS, visitShop } from '../data/storyShop';
-import { collectBrawl, enterTown, getBrawl, getQuestBattle, getVisit, isTownClosed, morningAfter, spendTime, takeQuest, townDialogue, type TownPlace } from '../data/storyTown';
+import { collectBrawl, enterTown, getBrawl, getQuestBattle, getVisit, isTownClosed, morningAfter, spendTime, getCompanion, takeQuest, townDialogue, withCompanion, type TownPlace } from '../data/storyTown';
 import { StoryFortuneScreen, StoryTradeScreen } from './StoryTownScreens';
 import { CardThumbnail } from './CardThumbnail';
 import { StoryShopScreen } from './StoryShopScreen';
@@ -352,8 +352,13 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
     if (l.town) l = { ...l, dialogue: townDialogue(chosen, run, map.levels, allCards), ...(isDone(l) ? { background: l.town.background } : {}) };
     const onward = l.onward ? rollOnwardLines(run.onwardSaid) : null;
     if (onward) {
-      const battle = rollOnwardBattle(l.onward!, allCards, run.onwardWaves);
-      l = { ...l, dialogue: onward.lines, battle, ...(run.quest === l.id ? { quest: true, battle: getQuestBattle(battle, l.onward!, allCards) } : {}) };
+      // (on a quest, someone they've beaten may be there on the same one, and so isn't among the enemies)
+      const isQuest = run.quest === l.id;
+      const companion = isQuest ? getCompanion(run, STORY_MAPS.flatMap((m) => m.levels), allCards) : undefined;
+      const enemies = companion ? allCards.filter((c) => c.id !== companion) : allCards;
+      const battle = rollOnwardBattle(l.onward!, enemies, run.onwardWaves);
+      l = { ...l, dialogue: onward.lines, battle, ...(isQuest ? { quest: true, battle: getQuestBattle(battle, l.onward!, enemies) } : {}) };
+      if (companion && l.battle) l = withCompanion(l, companion, enemies);
       setRun(saveCampaign({ ...run, onwardSaid: onward.said }));
     }
     if (l.dialogue) l = { ...l, dialogue: rollLines(l.dialogue) };
@@ -576,7 +581,7 @@ export const StoryMode: React.FC<StoryModeProps> = ({ onClose, allCards, customA
     } else if (choices) {
       // (it has to be answered)
       return;
-    } else if (line?.gives && level && !run.given?.includes(level.id) && !run.completed.includes(level.id)) {
+    } else if (line?.gives && level && canBeGiven(run, level) && (level.companion || !run.completed.includes(level.id))) {
       playCardDrawSound();
       setGiven(line.gives);
     } else if (index + 1 < lines.length) {

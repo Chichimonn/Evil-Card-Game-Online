@@ -1,8 +1,9 @@
-import { cpuUnitPool } from '../game/endless';
+import { cpuUnitPool, MAX_ALIKE, unitCost } from '../game/endless';
 import type { CardItem } from '../types/card';
 import { DECK_SIZE, MAX_COPIES } from '../utils/deckText';
+import { nameHasWord } from '../utils/unitClasses';
 import { isCreature } from './creatures';
-import type { StoryChoice, StoryLevel, StoryLine, StoryMap } from './story';
+import type { StoryChoice, StoryLevel, StoryLine, StoryMap, StoryWave } from './story';
 import { ONWARD_LINES } from './storyOnward';
 import { getOnwardPool, makeHarder } from './storyOnwardBattles';
 import { addCards, addKills, markNew, saveCampaign, type CampaignRun, type StoryDeckEntry } from './storyDeck';
@@ -200,6 +201,44 @@ export function takeQuest(run: CampaignRun, map: StoryMap, random: () => number 
 /** A quest's battle: in each wave, one of the enemies makes way for one a Threat Level higher. */
 export const getQuestBattle = (battle: StoryLevel['battle'], area: string, allCards: CardItem[], random: () => number = Math.random): StoryLevel['battle'] =>
   battle && { ...battle, waves: battle.waves?.map((wave) => (Array.isArray(wave) ? makeHarder(wave, getOnwardPool(area, allCards), random) : wave)) };
+
+/**
+ * Who comes along on the player's next quest: the avatar of the last of the hardest fights they won (see StoryLevel's hardFight)
+ * who hasn't yet. None, if there isn't one, or they have as many of them as a deck can hold. levels: every map's.
+ */
+export function getCompanion(run: CampaignRun, levels: StoryLevel[], allCards: CardItem[]): string | undefined {
+  return run.completed
+    .filter((id) => !run.declined?.includes(id))
+    .flatMap((id) => levels.find((l) => l.id === id && l.hardFight)?.battle?.waves ?? [])
+    .flatMap((wave) => (Array.isArray(wave) ? wave.flatMap((e) => ('cardId' in e ? [e.cardId] : [])) : []))
+    .filter((id) => nameHasWord(allCards.find((c) => c.id === id), 'Avatar'))
+    .reverse()
+    .find((id) => !run.companions?.includes(id) && (run.owned.find((e) => e.cardId === id)?.count ?? 0) < MAX_COPIES);
+}
+
+/**
+ * A quest's level with a beaten enemy who's there on the same quest: they join the player, for good and in the battle ahead. To
+ * make up for it, there's one more basic unit of the area's in each wave.
+ */
+export function withCompanion(level: StoryLevel, companion: string, allCards: CardItem[], random: () => number = Math.random): StoryLevel {
+  const basics = getOnwardPool(level.onward ?? '', allCards).filter((c) => unitCost(c) === 1);
+  const oneMore = (wave: StoryWave): StoryWave => {
+    if (!Array.isArray(wave)) return { ...wave, threat: wave.threat + 1 };
+    const free = basics.filter((c) => wave.reduce((sum, e) => sum + ('cardId' in e && e.cardId === c.id ? e.count : 0), 0) < MAX_ALIKE);
+    return free.length > 0 ? [...wave, { cardId: free[Math.floor(random() * free.length)].id, count: 1, extra: true }] : wave;
+  };
+  return {
+    ...level,
+    companion,
+    dialogue: [
+      ...(level.dialogue ?? []),
+      { speaker: companion, side: 'right', text: 'What are you doing here?' },
+      { anyOf: Object.keys(ONWARD_LINES), side: 'left', text: 'We could ask you the same!' },
+      { speaker: companion, text: 'Were we given the same quest? Fine, I’ll join you. At least for now.', gives: [{ cardId: companion, count: 1 }] }
+    ],
+    battle: level.battle && { ...level.battle, allies: [companion], waves: level.battle.waves?.map(oneMore) }
+  };
+}
 
 // ---- The trading post ----
 

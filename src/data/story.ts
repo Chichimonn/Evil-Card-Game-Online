@@ -87,6 +87,7 @@ export interface RandomBasics {
 /** Part of a wave: these units. damage: how much they've already taken as they come in (for a lone unit that's too much for the player at full HP). */
 export interface WaveUnits extends StoryDeckEntry {
   damage?: number;
+  extra?: boolean; // on top of the rest: they always come (see thinWave)
 }
 export type StoryWave = (WaveUnits | RandomBasics)[] | RolledWave;
 
@@ -138,6 +139,7 @@ export interface StoryLevel {
   arena?: StoryArena;
   // It's a town, which the player can come back to: after its conversation (only the first time) they pick what to do there
   town?: StoryTown;
+  companion?: string; // a beaten enemy (a card id) who comes along with the player here (see storyTown's withCompanion)
   quest?: boolean; // the player is here on a quest (see storyTown): it can be played again if it was finished before, and pays twice the gold
   after?: string | string[]; // the level to finish before this one can be played (several: any one of them)
   // (A level with no battle has its conversation in front of this, instead of the map)

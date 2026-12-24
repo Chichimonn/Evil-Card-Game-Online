@@ -121,6 +121,7 @@ export interface CampaignRun {
   points?: number; // hidden from the player: see POINTS_FOR_BONUS
   onwardWaves?: number; // how many waves the last Onward! tile finished had
   joined?: string[]; // card ids of the enemies who came over to their side in a battle (owning the card doesn't tell: it can be won too)
+  companions?: string[]; // card ids of the beaten enemies who have come along on a quest since (see storyTown)
   onwardSaid?: string[]; // what's been said on Onward! tiles (see storyOnward)
   items?: string[]; // bought in a shop, or found (see storyShop's SHOP_ITEMS)
   shops?: Record<string, ShopStock>; // what each shop visited has for sale, by its level's id
@@ -240,6 +241,7 @@ const readRun = (saved: any): CampaignRun | null =>
         ...(typeof saved.points === 'number' ? { points: saved.points } : {}),
         ...(typeof saved.onwardWaves === 'number' ? { onwardWaves: saved.onwardWaves } : {}),
         ...(Array.isArray(saved.joined) ? { joined: saved.joined } : {}),
+        ...(Array.isArray(saved.companions) ? { companions: saved.companions } : {}),
         ...(Array.isArray(saved.onwardSaid) ? { onwardSaid: saved.onwardSaid } : {}),
         ...(Array.isArray(saved.items) ? { items: saved.items } : {}),
         ...(saved.shops && typeof saved.shops === 'object' ? { shops: saved.shops } : {}),
@@ -611,15 +613,19 @@ export const addCards = (owned: StoryDeckEntry[], cards: StoryDeckEntry[]): Stor
 };
 export const markNew = (run: CampaignRun, ids: string[]) => [...ids, ...(run.untouched ?? []).filter((id) => !ids.includes(id))];
 
+/** Whether the cards given in a level's conversation aren't the player's yet. (One who comes along on a quest does so once, wherever it is.) */
+export const canBeGiven = (run: CampaignRun, level: StoryLevel): boolean =>
+  level.companion ? !run.companions?.includes(level.companion) : !run.given?.includes(level.id);
+
 /** A level's conversation is over: the cards given in it are the player's, the first time. */
 export function takeGivenCards(run: CampaignRun, level: StoryLevel): CampaignRun {
   const cards = (level.dialogue ?? []).flatMap((line) => line.gives ?? []);
-  if (cards.length === 0 || run.given?.includes(level.id)) return run;
+  if (cards.length === 0 || !canBeGiven(run, level)) return run;
   return saveCampaign({
     ...run,
     owned: addCards(run.owned, cards),
     untouched: markNew(run, cards.map((e) => e.cardId)),
-    given: [...(run.given ?? []), level.id]
+    ...(level.companion ? { companions: [...(run.companions ?? []), level.companion] } : { given: [...(run.given ?? []), level.id] })
   });
 }
 

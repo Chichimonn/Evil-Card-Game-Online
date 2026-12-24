@@ -20297,13 +20297,18 @@ export default function App() {
     const storyWave = storyWaves[wave - 1] ?? [];
     const creaturesOnly = !Array.isArray(storyWave) && Boolean(storyWave.creatures);
     const rolled = (units: CardItem[]): { card: CardItem; damage?: number }[] => units.map((card) => ({ card }));
-    const picks = storyLevel && !isArena
+    // (a wave's units are a pool, apart from any extra ones)
+    const comingOf = <T extends { card: CardItem; extra?: boolean }>(units: T[]): T[] => [
+      ...thinWave(units.filter((u) => !u.extra), getSceneCast(storyLevel!), matchRandom),
+      ...units.filter((u) => u.extra)
+    ];
+    const picks: { card: CardItem; damage?: number }[] = storyLevel && !isArena
       ? Array.isArray(storyWave)
-        ? thinWave(storyWave.flatMap((e): { card: CardItem; damage?: number }[] => {
+        ? comingOf(storyWave.flatMap((e): { card: CardItem; damage?: number; extra?: boolean }[] => {
             if ('randomBasics' in e) return rolled(shuffleWith(basics.filter((c) => hasClass(c, e.randomBasics)), matchRandom).slice(0, e.count));
             const card = allCardList.find((c) => c.id === e.cardId);
-            return card ? Array.from({ length: e.count }, () => ({ card, damage: e.damage })) : [];
-          }), getSceneCast(storyLevel), matchRandom)
+            return card ? Array.from({ length: e.count }, () => ({ card, damage: e.damage, extra: e.extra })) : [];
+          }))
         : rolled(chooseWaveUnits(thinnedThreat(storyWave.threat), (storyWave.basic ? basics : pool).filter((c) => !creaturesOnly || isCreature(c)), matchRandom))
       : rolled(chooseWaveUnits(waveBudget(wave), pool, matchRandom));
     const pulled = pullBackToOwnHalf(unitsOnBoard, ENDLESS_PLAYER);
