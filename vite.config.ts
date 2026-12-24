@@ -7,6 +7,8 @@ import {defineConfig, type Plugin} from 'vite';
 import {haloArtPixels, type ArtFrame} from './src/utils/artHaloPixels';
 
 const ART_DIR = path.resolve(import.meta.dirname, 'public/assets/art');
+// The pictures ranged attacks throw, named after their card (see src/utils/projectileArt)
+const PROJECTILE_DIR = path.resolve(import.meta.dirname, 'public/assets/projectiles');
 const SRC_DIR = path.resolve(import.meta.dirname, 'src');
 // The card art with its white halo, made ahead of time (see prepareHaloedArt). Outside ART_DIR, so writing it doesn't
 // restart the dev server or change the art's stamps; not kept in git (each build makes it again).
@@ -41,6 +43,17 @@ function computeArtId(): string {
   };
   walk(ART_DIR);
   return hash.digest('hex').slice(0, 12);
+}
+
+/** Each projectile picture's stamp (its size and time modified), by its card's id. */
+function computeProjectileArt(): Record<string, string> {
+  if (!fs.existsSync(PROJECTILE_DIR)) return {};
+  return Object.fromEntries(
+    fs.readdirSync(PROJECTILE_DIR).filter((f) => f.endsWith('.png')).map((f) => {
+      const stat = fs.statSync(path.join(PROJECTILE_DIR, f));
+      return [f.slice(0, -4), `${stat.size}-${Math.round(stat.mtimeMs)}`];
+    })
+  );
 }
 
 /**
@@ -111,7 +124,7 @@ function restartOnArtChange(): Plugin {
   return {
     name: 'restart-on-art-change',
     configureServer(server) {
-      server.watcher.add(ART_DIR);
+      server.watcher.add([ART_DIR, PROJECTILE_DIR]);
       let timer: NodeJS.Timeout | null = null;
       let faceCodeId = computeFaceCodeId();
       const isFaceCodeChange = (file: string) => {
@@ -122,7 +135,7 @@ function restartOnArtChange(): Plugin {
         return true;
       };
       const onChange = (file: string) => {
-        if (!isInside(file, ART_DIR) && !isFaceCodeChange(file)) return;
+        if (!isInside(file, ART_DIR) && !isInside(file, PROJECTILE_DIR) && !isFaceCodeChange(file)) return;
         // (a copy of several files at once restarts once)
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => server.restart(), 500);
@@ -248,6 +261,7 @@ export default defineConfig(async () => {
       __ART_ID__: JSON.stringify(computeArtId()),
       __ART_STAMPS__: JSON.stringify(computeArtStamps()),
       __FACE_CODE_ID__: JSON.stringify(computeFaceCodeId()),
+      __PROJECTILE_ART__: JSON.stringify(computeProjectileArt()),
       __HALOED_ART__: JSON.stringify(haloedArt),
     },
     resolve: {

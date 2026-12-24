@@ -1907,12 +1907,12 @@ export const initialCardsData: CardsDataSchema = {
           "id": "stopping_power",
           "name": "Stopping Power",
           "trigger": "static",
-          "text": "This unit's ranged attacks against a target at range 1 deal an additional 3 damage.",
+          "text": "This unit's ranged attacks against a target at range 1 deal an additional 2 damage.",
           "effects": [
             {
               "type": "damageBonus",
               "appliesTo": "ownRangedAttacks",
-              "amount": 3,
+              "amount": 2,
               "if": "target.inMeleeRange"
             }
           ],
@@ -1956,11 +1956,11 @@ export const initialCardsData: CardsDataSchema = {
           "limits": {
             "oncePerTurn": true
           },
-          "text": "Deals 7 damage. Use only once per turn.",
+          "text": "Deals 6 damage. Use only once per turn.",
           "effects": [
             {
               "type": "damage",
-              "amount": 7,
+              "amount": 6,
               "hits": 1,
               "area": "firstUnitInStraightLine"
             }

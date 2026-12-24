@@ -50,3 +50,8 @@ export function playCardDrawSound() {
     // Ignore audio failures if browser policy blocks autoplay
   }
 }
+
+// Placeholders, all the same bloop for now: a melee attack landing, a ranged one being fired, and a unit taking damage
+export const playMeleeSound = playCardDrawSound;
+export const playShotSound = playCardDrawSound;
+export const playDamageSound = playCardDrawSound;

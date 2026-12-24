@@ -65,6 +65,7 @@ export const BattlefieldCardStandee: React.FC<BattlefieldCardStandeeProps> = ({
     <div className="w-full h-full relative flex flex-col items-center justify-end select-none pointer-events-none">
       {/* 3D Rotated Standee Body (Crisp native resolution positioned precisely on hex center) */}
       <div
+        data-standee-body
         className="w-[140px] h-[170px] relative flex flex-col items-center justify-end pointer-events-none"
         style={{
           transformOrigin: '50% 100%',

@@ -426,6 +426,16 @@ const rotateYawToNextEdge = (yaw: number, direction: 1 | -1): number => {
   return [...YAW_STOPS].reverse().find((stop) => stop < y) ?? YAW_STOPS[YAW_STOPS.length - 1];
 };
 const BASELINE_ZOOM = 100; // Baseline zoom is 100%
+// At 100% the board is as big as fits this screen (see boardFit): with its far row's badges under the header and its near row
+// hardly behind the hand. How far it reaches from its centre at a fit of 1, laid out BOARD_FULL_WIDTH wide, in the page's pixels
+// (upFlipped: seen from Player 2's side, as the centre isn't quite in the middle):
+const BOARD_FULL_WIDTH = 1152;
+const BOARD_REACH = { up: 302, upFlipped: 288, down: 260, side: 340 };
+// How far the room for it goes above the battlefield (up to the header) and behind the hand, and the panels at its sides
+const BOARD_ROOM = { above: 60, behindHand: 24, side: 375 };
+// How high a hand of cards stands (it may not be there yet when the room is measured)
+const HAND_HEIGHT = 258;
+const MAX_BOARD_FIT = 1.5;
 // Where the camera starts (and goes back to on Reset): home, the board's centre (where D4, D3 and E3 meet) in the middle
 // of the part of the battlefield that's in view (see boardHome). Panning reaches MAX_CAMERA_PAN either way from there.
 const DEFAULT_CAMERA_PAN = { x: 0, y: 0 };
@@ -458,6 +468,8 @@ type CardChoicePromptData = {
   board?: 'tile' | 'unit';
 };
 
+// How long the blow that ends a match shows before its result does
+const LAST_BLOW_MS = 1500;
 // How long one turn takes to give way to the next
 const TURN_CHANGE_MS = 300;
 // How long everything takes to go black after an arena battle, and to lift again
@@ -615,10 +627,12 @@ export default function App() {
   const [cameraPan, setCameraPan] = useState(DEFAULT_CAMERA_PAN);
   // The board's centre (where D4, D3 and E3 meet): the board turns and zooms about it (boardOrigin, the spot on the board,
   // in its own pixels), and with no pan it sits in the middle of the battlefield's full width, and halfway down the part
-  // above the hand (boardHome, the shift that puts it there). Worked out from the page's layout,
+  // above the hand (boardHome, the shift that puts it there: flippedY from Player 2's side, turnedY at any other angle). Worked out from the page's layout,
   // again whenever that changes size.
   const [boardOrigin, setBoardOrigin] = useState<{ x: number; y: number } | null>(null);
-  const [boardHome, setBoardHome] = useState({ x: 0, y: 0 });
+  const [boardHome, setBoardHome] = useState({ x: 0, y: 0, flippedY: 0, turnedY: 0 });
+  // How much bigger than its smallest the board is drawn, to fill the room this screen has for it
+  const [boardFit, setBoardFit] = useState(1);
   const battlefieldAreaRef = useRef<HTMLDivElement>(null);
   const boardPerspectiveRef = useRef<HTMLDivElement>(null);
   const boardWrapperRef = useRef<HTMLDivElement>(null);
@@ -670,13 +684,29 @@ export default function App() {
       const field = area.getBoundingClientRect();
       const dock = handDockRef.current?.getBoundingClientRect();
       const bottom = dock && dock.height > 0 ? dock.top : field.bottom;
+      // How big it can be there: any bigger than its smallest, it's placed to fill the room from top to bottom
+      const size = (marker.parentElement?.offsetWidth ?? 0) / BOARD_SUPERSAMPLE / BOARD_FULL_WIDTH;
+      const top = field.top - BOARD_ROOM.above * scale;
+      const room = (Math.min(bottom, field.bottom - HAND_HEIGHT * scale) - top) / scale + BOARD_ROOM.behindHand;
+      const roomAcross = field.width / scale - BOARD_ROOM.side * 2;
+      const fit =
+        size > 0
+          ? Math.min(MAX_BOARD_FIT, room / ((BOARD_REACH.up + BOARD_REACH.down) * size), roomAcross / (BOARD_REACH.side * 2 * size))
+          : 1;
+      const spare = room - (BOARD_REACH.up + BOARD_REACH.down) * size * fit;
+      const halfway = (field.top + bottom) / 2;
+      const homeY = (up: number) =>
+        Math.round((centre.y - (fit > 1 ? top + (up * size * fit + spare / 2) * scale : halfway)) / scale);
       const home = {
         x: Math.round((centre.x - (field.left + field.right) / 2) / scale),
-        y: Math.round((centre.y - (field.top + bottom) / 2) / scale)
+        y: homeY(BOARD_REACH.up),
+        flippedY: homeY(BOARD_REACH.upFlipped),
+        turnedY: Math.round((centre.y - halfway) / scale)
       };
+      setBoardFit(Math.round(Math.max(1, fit) * 100) / 100);
       const origin = onBoard;
       setBoardOrigin((o) => (o && o.x === origin.x && o.y === origin.y ? o : origin));
-      setBoardHome((h) => (h.x === home.x && h.y === home.y ? h : home));
+      setBoardHome((h) => (h.x === home.x && h.y === home.y && h.flippedY === home.flippedY && h.turnedY === home.turnedY ? h : home));
     };
     measure();
     const observer = new ResizeObserver(() => measure());
@@ -738,6 +768,9 @@ export default function App() {
     shownYawRef.current = next;
     return next;
   }, [boardYaw]);
+  // (turned to any other angle the board reaches further up and down, so it goes back to its smallest)
+  const shownFit = boardYaw % 180 === 0 ? boardFit : 1;
+  const homeY = boardYaw === 0 ? boardHome.y : boardYaw === 180 ? boardHome.flippedY : boardHome.turnedY;
   useEffect(() => {
     if (!manualCameraChangeRef.current) return;
     manualCameraChangeRef.current = false;
@@ -1687,6 +1720,20 @@ export default function App() {
   // A campaign match is over once either side has no units left that count
   // (lastWords: a token of the player's left standing says something first, and then the result shows)
   const [resultWaiting, setResultWaiting] = useState(false);
+  // The result waits until the blow that ended the match has been seen (see components/battleFx)
+  const boardChangedAtRef = useRef(0);
+  useEffect(() => {
+    boardChangedAtRef.current = performance.now();
+  }, [unitsOnBoard]);
+  const [lastBlowSeen, setLastBlowSeen] = useState(false);
+  useEffect(() => {
+    if (!isVictoryOpen) {
+      setLastBlowSeen(false);
+      return;
+    }
+    const timer = setTimeout(() => setLastBlowSeen(true), Math.max(0, LAST_BLOW_MS - (performance.now() - boardChangedAtRef.current)));
+    return () => clearTimeout(timer);
+  }, [isVictoryOpen]);
   useEffect(() => {
     if (!resultWaiting) return;
     // (left in the meantime: there's nothing more to show)
@@ -21745,7 +21792,7 @@ export default function App() {
       {/* Victory / Draw Modal (Rule 8) */}
       <div data-input-always>
         <VictoryModal
-          isOpen={isVictoryOpen && !isHarmless}
+          isOpen={isVictoryOpen && lastBlowSeen && !isHarmless}
           winner={winner}
           reason={victoryReason}
           title={
@@ -22309,7 +22356,7 @@ export default function App() {
                     width: `${BOARD_SUPERSAMPLE * 100}%`,
                     transformStyle: 'preserve-3d',
                     transformOrigin: boardOrigin ? `${boardOrigin.x}px ${boardOrigin.y}px` : undefined,
-                    transform: `rotateX(${boardPitch}deg) rotateZ(${shownYaw}deg) scale(${((boardZoom / 100) * 0.6 / BOARD_SUPERSAMPLE).toFixed(3)})`
+                    transform: `translateY(${boardHome.y - homeY}px) rotateX(${boardPitch}deg) rotateZ(${shownYaw}deg) scale(${((boardZoom / 100) * shownFit * 0.6 / BOARD_SUPERSAMPLE).toFixed(3)})`
                   }}
                 >
                   <HexGridArena
@@ -22375,6 +22422,12 @@ export default function App() {
                     airborneTiles={Object.fromEntries(
                       Object.entries(airborneUnits).map(([h, a]) => [h, { unit: a.unit, abilityId: a.abilityId }])
                     )}
+                    attacker={
+                      activeTurnUnit && abilityUseSerialRef.current.ability
+                        ? { id: activeTurnUnit.instanceId, ability: abilityUseSerialRef.current.ability }
+                        : null
+                    }
+                    leftAlive={leftPlayAliveRef}
                     badgeLayer={standeeBadgeLayer}
                     supersample={BOARD_SUPERSAMPLE}
                   />

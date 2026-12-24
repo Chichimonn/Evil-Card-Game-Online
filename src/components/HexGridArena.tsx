@@ -3,6 +3,7 @@ import { describeAttachments } from '../utils/fairyAttachments';
 import { CardItem, CardAbility } from '../types/card';
 import { BattlefieldUnit, PlayerId } from '../types/game';
 import { BattlefieldCardStandee } from './BattlefieldCardStandee';
+import { Attacker, useBattleFx } from './battleFx';
 import { StandeeBadgeOverlay, StandeeBadgesProps } from './StandeeBadges';
 import { getSurroundingHexes, getHexMovementDirection, isTileScorched } from '../utils/hexGridMath';
 import { hasColdFeetEffect, ACTION_TAX, MOVE_TAX_REST_OF_TURN } from '../utils/turnRestrictions';
@@ -50,7 +51,12 @@ interface HexGridArenaProps {
   // Units off the board for a while (e.g. Bounce Up High), by the tile they come back down on: the tile is drawn as a red
   // warning, and hovering it shows the unit's card with the ability that explains it (abilityId) picked out
   airborneTiles?: Record<string, { unit: BattlefieldUnit; abilityId: string }>;
+  // For how attacks look (see battleFx): the unit using an ability now, and the units that just left the board without dying
+  attacker?: Attacker | null;
+  leftAlive?: { current: Set<string> };
 }
+
+const NONE_LEFT = { current: new Set<string>() };
 
 const COLUMNS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']; // 8 columns (A-H)
 const ROWS = [6, 5, 4, 3, 2, 1]; // 6 rows (1-6)
@@ -106,7 +112,9 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
   assistDeployHexes = [],
   scorchedTiles,
   sealedReinforceHexes = [],
-  airborneTiles = {}
+  airborneTiles = {},
+  attacker = null,
+  leftAlive = NONE_LEFT
 }) => {
 
 
@@ -202,8 +210,23 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
 
   // Standees sorted by distance from camera:
   // Farthest standees first, closest standees on top so their damage, armour, and badges are always visible!
+  // (as attacks show them: a unit about to be hit still where it was, one just defeated still there, see battleFx)
+  const fxUnits = useBattleFx({
+    board: unitsOnBoard,
+    attacker,
+    active: gamePhase !== 'setup',
+    leftAlive,
+    layer: badgeLayer,
+    centreOf: (hex) => {
+      const cell = cellsById.get(hex);
+      return cell ? { x: cell.cx, y: cell.cy } : null;
+    }
+  });
   const sortedUnits = useMemo(() => {
-    return Object.entries(unitsOnBoard).sort(([hexA], [hexB]) => {
+    const standing = Object.entries(unitsOnBoard)
+      .filter(([, unit]) => !fxUnits[unit.instanceId])
+      .concat(Object.values(fxUnits).map(({ hex, unit }) => [hex, unit]));
+    return standing.sort(([hexA], [hexB]) => {
       const depthA = getCameraDepth(hexA);
       const depthB = getCameraDepth(hexB);
       const diff = depthA - depthB;
@@ -212,7 +235,7 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
       const cellB = cellsById.get(hexB);
       return (cellA?.cx || 0) - (cellB?.cx || 0);
     });
-  }, [unitsOnBoard, getCameraDepth, cellsById]);
+  }, [unitsOnBoard, fxUnits, getCameraDepth, cellsById]);
 
   // Click resolver: Always routes clicks to the actual hex tile under the cursor.
   // Fixes the persistent bug where clicking on or near standees clicked the wrong hex.
@@ -316,6 +339,15 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
         onMouseLeave={handleBoardLeave}
       >
         <defs>
+          {/* A unit taking damage, red all over (see battleFx) */}
+          <filter id="standee-hit" x="-30%" y="-30%" width="160%" height="160%" colorInterpolationFilters="sRGB">
+            <feFlood floodColor="#ff0a0a" floodOpacity="0.7" />
+            <feComposite in2="SourceAlpha" operator="in" result="red" />
+            <feMerge>
+              <feMergeNode in="SourceGraphic" />
+              <feMergeNode in="red" />
+            </feMerge>
+          </filter>
           <filter id="hex-shadow" x="-20%" y="-20%" width="140%" height="140%">
             <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000" floodOpacity="0.75" />
           </filter>
@@ -771,6 +803,7 @@ export const HexGridArena: React.FC<HexGridArenaProps> = ({
                 style={{ zIndex: Math.round(depth + 1000) }}
               >
                 <div
+                  data-standee={unit.instanceId}
                   className="w-full h-full relative pointer-events-none flex items-end justify-center"
                 >
                   <div className="pointer-events-none">
