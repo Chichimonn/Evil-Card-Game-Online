@@ -54,7 +54,7 @@ export const KnockbackChoiceModal: React.FC<KnockbackChoiceModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm select-none animate-in fade-in">
-      <div className="flex flex-col items-center gap-4 p-6 rounded-2xl bg-stone-900 border-2 border-amber-400/90 shadow-[0_25px_60px_rgba(0,0,0,0.95)] max-w-md w-full text-center">
+      <div className="flex flex-col items-center gap-4 p-6 bite-lg bg-stone-900 border-2 border-amber-400/90 shadow-[0_25px_60px_rgba(0,0,0,0.95)] max-w-md w-full text-center">
         <div className="flex items-center gap-2 text-amber-300 font-mono font-bold text-base uppercase tracking-wider">
           <Shield className="w-5 h-5 text-amber-400" />
           <span>{passive.name}</span>
@@ -69,7 +69,7 @@ export const KnockbackChoiceModal: React.FC<KnockbackChoiceModalProps> = ({
           {drawback && <span className="text-stone-400"> It will be unable to inflict knockback during your next turn.</span>}
         </p>
 
-        <div className="w-full h-2 rounded-full bg-stone-800 overflow-hidden">
+        <div className="w-full h-2 rounded-none bg-stone-800 overflow-hidden">
           <div
             className="h-full bg-amber-400 transition-[width] duration-100 ease-linear"
             style={{ width: `${(remainingMs / timeLimitMs) * 100}%` }}
@@ -79,13 +79,13 @@ export const KnockbackChoiceModal: React.FC<KnockbackChoiceModalProps> = ({
         <div className="flex gap-3 w-full">
           <button
             onClick={() => choose(true)}
-            className="flex-1 py-2 px-4 rounded-lg font-bold text-sm uppercase tracking-wide bg-amber-500 hover:bg-amber-400 text-stone-950 cursor-pointer transition-colors shadow-md"
+            className="flex-1 py-2 px-4 bite font-bold text-sm uppercase tracking-wide bg-amber-500 hover:bg-amber-400 text-stone-950 cursor-pointer transition-colors shadow-md"
           >
             Hold ({Math.ceil(remainingMs / 1000)}s)
           </button>
           <button
             onClick={() => choose(false)}
-            className="flex-1 py-2 px-4 rounded-lg font-bold text-sm uppercase tracking-wide bg-stone-700 hover:bg-stone-600 text-stone-100 cursor-pointer transition-colors"
+            className="flex-1 py-2 px-4 bite font-bold text-sm uppercase tracking-wide bg-stone-700 hover:bg-stone-600 text-stone-100 cursor-pointer transition-colors"
           >
             Allow Knockback
           </button>

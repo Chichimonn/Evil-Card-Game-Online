@@ -34,14 +34,14 @@ export const AssistModal: React.FC<AssistModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in select-none">
-      <div className="w-full max-w-3xl bg-[#272021] border border-amber-500/80 rounded-2xl shadow-2xl p-6 flex flex-col gap-4 animate-in zoom-in-95 duration-200">
+      <div className="w-full max-w-3xl bg-[#272021] border border-amber-500/80 bite-lg shadow-2xl p-6 flex flex-col gap-4 animate-in zoom-in-95 duration-200">
         {/* Header Bar */}
         <div className="flex items-center justify-between pb-3 border-b border-[#433738]">
           <div className="flex items-center gap-2">
             {selectedCardEntry && (
               <button
                 onClick={() => setSelectedCardEntry(null)}
-                className="flex items-center gap-1 text-xs font-mono text-amber-300 hover:text-white px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 transition-colors mr-1 cursor-pointer"
+                className="flex items-center gap-1 text-xs font-mono text-amber-300 hover:text-white px-2 py-1 bite-sm bg-stone-800 hover:bg-stone-700 transition-colors mr-1 cursor-pointer"
                 title="Back to card list"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -58,7 +58,7 @@ export const AssistModal: React.FC<AssistModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="text-stone-400 hover:text-stone-200 p-1.5 rounded-lg hover:bg-stone-800/60 transition-colors cursor-pointer shrink-0"
+            className="text-stone-400 hover:text-stone-200 p-1.5 bite hover:bg-stone-800/60 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -66,7 +66,7 @@ export const AssistModal: React.FC<AssistModalProps> = ({
 
         {/* Modal Explanation */}
         {!selectedCardEntry ? (
-          <div className="bg-stone-900/60 border border-stone-800 rounded-lg p-2.5 text-xs font-mono text-stone-300 space-y-1">
+          <div className="bg-stone-900/60 border border-stone-800 bite p-2.5 text-xs font-mono text-stone-300 space-y-1">
             <p>
               <strong className="text-amber-300">Assist:</strong> Reinforced to back row immediately, uses ability for free, then sent to Graveyard.
             </p>
@@ -114,7 +114,7 @@ export const AssistModal: React.FC<AssistModalProps> = ({
                         onSelectAssist(card, index, primaryAbility);
                       }
                     }}
-                    className="flex items-center justify-between p-3 rounded-xl bg-stone-900/90 border border-stone-700/80 hover:border-amber-400 hover:bg-amber-950/30 transition-all cursor-pointer group shadow-md"
+                    className="flex items-center justify-between p-3 bite-lg bg-stone-900/90 border border-stone-700/80 hover:border-amber-400 hover:bg-amber-950/30 transition-all cursor-pointer group shadow-md"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="flex flex-col min-w-0">
@@ -123,12 +123,12 @@ export const AssistModal: React.FC<AssistModalProps> = ({
                             {card.name}
                           </strong>
                           {hasAssist && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-400/80 text-amber-300 font-bold uppercase">
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 bite-sm bg-amber-950/80 border border-amber-400/80 text-amber-300 font-bold uppercase">
                               Assist
                             </span>
                           )}
                           {hasInspiring && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-400/80 text-purple-300 font-bold uppercase">
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 bite-sm bg-purple-950/80 border border-purple-400/80 text-purple-300 font-bold uppercase">
                               Inspiring
                             </span>
                           )}
@@ -158,7 +158,7 @@ export const AssistModal: React.FC<AssistModalProps> = ({
 
                     <button
                       type="button"
-                      className={`px-3 py-1.5 rounded-lg font-serif font-bold text-xs shrink-0 ml-3 shadow transition-colors flex items-center gap-1 cursor-pointer ${
+                      className={`px-3 py-1.5 bite font-serif font-bold text-xs shrink-0 ml-3 shadow transition-colors flex items-center gap-1 cursor-pointer ${
                         hasMultiple
                           ? 'bg-stone-800 text-amber-300 border border-amber-500/60 group-hover:bg-amber-900/60'
                           : primaryAbility.tags?.includes('inspiring')
@@ -196,7 +196,7 @@ export const AssistModal: React.FC<AssistModalProps> = ({
                   <div
                     key={`ability-choice-${ability.id}`}
                     onClick={() => onSelectAssist(selectedCardEntry.card, selectedCardEntry.index, ability)}
-                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border transition-all cursor-pointer shadow-md group ${
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bite-lg border transition-all cursor-pointer shadow-md group ${
                       isInspiring
                         ? 'bg-stone-900/95 border-purple-500/50 hover:border-purple-400 hover:bg-purple-950/30'
                         : 'bg-stone-900/95 border-amber-500/50 hover:border-amber-400 hover:bg-amber-950/30'
@@ -208,12 +208,12 @@ export const AssistModal: React.FC<AssistModalProps> = ({
                           {ability.name}
                         </strong>
                         {isAssist && (
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-400/80 text-amber-300 font-bold uppercase">
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 bite-sm bg-amber-950/80 border border-amber-400/80 text-amber-300 font-bold uppercase">
                             Assist
                           </span>
                         )}
                         {isInspiring && (
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-400/80 text-purple-300 font-bold uppercase">
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 bite-sm bg-purple-950/80 border border-purple-400/80 text-purple-300 font-bold uppercase">
                             Inspiring
                           </span>
                         )}
@@ -225,7 +225,7 @@ export const AssistModal: React.FC<AssistModalProps> = ({
 
                     <button
                       type="button"
-                      className={`px-3.5 py-1.5 rounded-lg font-serif font-bold text-xs shrink-0 shadow flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                      className={`px-3.5 py-1.5 bite font-serif font-bold text-xs shrink-0 shadow flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                         isInspiring
                           ? 'bg-purple-600 text-white group-hover:bg-purple-500'
                           : 'bg-amber-500 text-stone-950 group-hover:bg-amber-400'
@@ -243,7 +243,7 @@ export const AssistModal: React.FC<AssistModalProps> = ({
 
           {/* Card Preview Column */}
           {previewCard && (
-            <div className="w-56 sm:w-64 shrink-0 hidden sm:flex flex-col items-center justify-center p-3 bg-stone-950/70 rounded-xl border border-[#433738]">
+            <div className="w-56 sm:w-64 shrink-0 hidden sm:flex flex-col items-center justify-center p-3 bg-stone-950/70 bite-lg border border-[#433738]">
               <CardPreview card={previewCard} customArtUrl={customArtMap[previewCard.id]} />
             </div>
           )}
@@ -254,7 +254,7 @@ export const AssistModal: React.FC<AssistModalProps> = ({
           {selectedCardEntry ? (
             <button
               onClick={() => setSelectedCardEntry(null)}
-              className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-mono text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+              className="px-3 py-1.5 bite bg-stone-800 hover:bg-stone-700 text-stone-300 font-mono text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Back to Cards</span>
@@ -265,7 +265,7 @@ export const AssistModal: React.FC<AssistModalProps> = ({
 
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-mono text-xs font-bold transition-colors cursor-pointer"
+            className="px-4 py-2 bite bg-stone-800 hover:bg-stone-700 text-stone-300 font-mono text-xs font-bold transition-colors cursor-pointer"
           >
             Cancel
           </button>

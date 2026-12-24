@@ -30,7 +30,7 @@ export const ResearchModal: React.FC<ResearchModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md select-none animate-in fade-in">
-      <div className="flex flex-col items-center gap-5 p-6 sm:p-8 rounded-2xl bg-stone-900 border-2 border-amber-400/90 shadow-[0_25px_60px_rgba(0,0,0,0.95)] max-w-4xl w-full">
+      <div className="flex flex-col items-center gap-5 p-6 sm:p-8 bite-lg bg-stone-900 border-2 border-amber-400/90 shadow-[0_25px_60px_rgba(0,0,0,0.95)] max-w-4xl w-full">
         {/* Header */}
         <div className="text-center flex flex-col items-center gap-1">
           <div className="flex items-center gap-2 text-amber-300 font-mono font-bold text-base sm:text-lg uppercase tracking-wider">
@@ -78,7 +78,7 @@ export const ResearchModal: React.FC<ResearchModalProps> = ({
 
                 <button
                   onClick={() => onChoose(idx)}
-                  className={`w-full py-2 px-4 rounded-lg font-bold text-xs sm:text-sm uppercase tracking-wide cursor-pointer transition-all shadow-md ${
+                  className={`w-full py-2 px-4 bite font-bold text-xs sm:text-sm uppercase tracking-wide cursor-pointer transition-all shadow-md ${
                     isHovered
                       ? 'bg-amber-400 text-stone-950 scale-105 shadow-amber-500/50'
                       : 'bg-amber-500 hover:bg-amber-400 text-stone-950'
@@ -94,7 +94,7 @@ export const ResearchModal: React.FC<ResearchModalProps> = ({
         {onCancel && (
           <button
             onClick={onCancel}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-red-300 hover:text-red-100 bg-red-950/40 hover:bg-red-900/60 border border-red-700/60 transition-colors cursor-pointer mt-1"
+            className="flex items-center gap-1.5 px-4 py-2 bite text-xs font-bold text-red-300 hover:text-red-100 bg-red-950/40 hover:bg-red-900/60 border border-red-700/60 transition-colors cursor-pointer mt-1"
           >
             Cancel Assist (Send to Graveyard)
           </button>

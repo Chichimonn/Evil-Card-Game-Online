@@ -16,7 +16,9 @@ import { PlayModeModal } from './components/PlayModeModal';
 import { isCreature } from './data/creatures';
 import { LAST_WORDS, REVENGE_CHANCE, REVENGE_LINES, type StoryLevel } from './data/story';
 import { SpeechBubble, speechMs, type Speech } from './components/SpeechBubble';
-import { StoryDeckEntry, completeLevel, OVERKILL_FOR_GOLD, loadCampaign, setInBattle, startNewCampaign } from './data/storyDeck';
+import { finishArena } from './data/storyArena';
+import { finishBrawl } from './data/storyTown';
+import { StoryDeckEntry, completeLevel, OVERKILL_FOR_GOLD, hasCheckpoint, loadCampaign, loseCampaign, setInBattle, startNewCampaign } from './data/storyDeck';
 import { StoryMode } from './components/StoryMode';
 import { getStoryBackgroundPath } from './utils/storyBackground';
 import {
@@ -33,17 +35,19 @@ import {
   unitCost
 } from './game/endless';
 import {
-  attackCouldReach,
-  isAttackAbility as isCpuAttackAbility,
-  isCpuUsableAbility,
-  chooseCpuAction,
-  chooseCpuTarget,
-  chooseCpuUnit,
-  distanceToNearestEnemy,
-  isTokenLimitReached,
-  planCpuCharge,
-  planCpuStepToCharge
-} from './game/cpuPlayer';
+  CpuWorld,
+  cpuDamageOf,
+  firstHitKills,
+  planCpuAction,
+  planCpuAim,
+  planCpuChoice,
+  planCpuClick,
+  planCpuFreeStep,
+  planCpuPromoted,
+  planCpuUnit,
+  shouldCpuPush
+} from './game/cpuBrain';
+import { isTokenLimitReached } from './game/cpuPlayer';
 import { chooseCpuAssist, chooseCpuReinforce, chooseCpuSetup, shouldCpuDraw } from './game/cpuDeck';
 import { GraveyardZone } from './components/GraveyardZone';
 import { CoinFlipModal } from './components/CoinFlipModal';
@@ -334,6 +338,7 @@ import {
   consumeNoxiousBurstStatus,
   NOXIOUS_BURST
 } from './utils/noxiousBurst';
+import { TargetBoard, filterTargetable, getRangeHexes, getRollLandingHexes, getTargetHexes, getTargetTokenId } from './utils/abilityTargets';
 import { getPathSpec, extendPath, validatePath, getSelfStraightLineMove, getChargeLineMove, getChargeLineChoices } from './utils/paths';
 import {
   setBoardContext,
@@ -354,6 +359,7 @@ import {
   getMeleeHitSplash,
   getMeleeAttackAuraDamage,
   getTurnStartAdjacencyDamage,
+  getTurnStartAdjacencyHeal,
   getUnscorchedHexes,
   getPullDestination,
   knockBackUnits,
@@ -452,6 +458,8 @@ type CardChoicePromptData = {
 
 // How long one turn takes to give way to the next
 const TURN_CHANGE_MS = 300;
+// How long everything takes to go black after an arena battle, and to lift again
+const BLACKOUT_MS = 1300;
 
 export default function App() {
   const { cardImages, isReady: cardsReady } = useCardImages();
@@ -835,6 +843,7 @@ export default function App() {
 
   // Scorched Tiles (e.g. from Volatile Hexes or Echoing Incantation)
   const [scorchedTiles, setScorchedTiles] = useState<Record<string, { expiresOnTurnEndFor: PlayerId; casterPlayer: PlayerId; skipTurnEnds?: number }>>({});
+  // Where a unit moving from fromHex onto another unit's tile can land: the empty tiles around it, its own old one included
   // "A unit moving onto or off of a scorched tile takes 4 damage": leaving one and landing on one are two separate
   // instances (4 each, each reduced on its own, e.g. scorched to scorched is 8). path: the tiles in the order the unit
   // went through them, its starting tile first (a one-tile move is [from, to]). Immunity is the caller's to check.
@@ -873,6 +882,13 @@ export default function App() {
   const [storyBattle, setStoryBattle] = useState<StoryLevel | null>(null);
   const storyLevel = endlessMode ? storyBattle : null;
   const storyWaves = storyLevel?.battle?.waves ?? [];
+  // (one in an arena has Endless's own waves, which never stop, and losing it doesn't end the campaign: see data/storyArena)
+  const arenaBattle = storyLevel?.arena ? storyLevel.battle?.endless : undefined;
+  const isArena = Boolean(arenaBattle);
+  // (a tavern brawl: one unit against another, with no cards. As in an arena, losing it doesn't end the campaign: see data/storyTown)
+  const isBrawl = Boolean(storyLevel?.battle?.brawl);
+  const isHarmless = isArena || isBrawl;
+  const storyWaveCount = isArena ? Infinity : storyWaves.length;
   // How a wave is numbered for the player. (Ones that come before rolled waves aren't: more are on the way, but that's a surprise.)
   const storyWaveLabel = (wave: number): string => {
     const firstRolled = storyWaves.findIndex((w) => !Array.isArray(w));
@@ -882,7 +898,7 @@ export default function App() {
   // The computer has a deck and a hand of its own in this match, and plays them (see game/cpuDeck)
   const cpuHasDeck = Boolean(storyLevel?.battle?.deck);
   // The campaign chooses its own battlefield background (the level's own, or the default one): the player can't change it there
-  const boardBackgroundSrc = storyLevel ? getStoryBackgroundPath(storyLevel) : boardBackgroundChoices[boardBackgroundIndex];
+  const boardBackgroundSrc = storyLevel ? storyLevel.battle?.background ?? getStoryBackgroundPath(storyLevel) : boardBackgroundChoices[boardBackgroundIndex];
   useEffect(() => {
     const src = boardBackgroundSrc;
     if (!src) {
@@ -1415,7 +1431,7 @@ export default function App() {
     endlessDeckRef.current = endless ? decks.player1.cardList : [];
     endlessRoundResetRef.current = new Set();
     // (or a turn of the new match with the same number as the last one's would carry on from it)
-    cpuTurnRef.current = { key: '', steps: 0, moves: 0, stageSteps: 0, failed: new Set() };
+    cpuTurnRef.current = { key: '', steps: 0, stageSteps: 0, failed: new Set() };
     if (endless) setLocalPlayer(ENDLESS_PLAYER);
     if (endless && !cpuPlaysDeck) {
       // (the computer never uses cards here: no hand, no deck)
@@ -1467,6 +1483,55 @@ export default function App() {
     turnEndAfterPopupsRef.current = false;
     popupYawChangedRef.current = false;
     setIsAssistModalOpen(false);
+    // Nothing the last match ended in the middle of carries over (e.g. a last unit falling to an ability of several steps):
+    // it would stop cards being placed in this one's starting phase
+    cardChoiceCallbackRef.current = null;
+    cardChoiceQueueRef.current = [];
+    attackKnockbackDecisionRef.current = null;
+    splitHitDecisionRef.current = null;
+    multiStepAttackRef.current = null;
+    activeLootRef.current = null;
+    lootQueueRef.current = [];
+    knockbackDecisionRef.current = null;
+    knockbackChoiceCallbackRef.current = null;
+    readySpellAskedRef.current = null;
+    abilityAfterFreeMoveRef.current = null;
+    armourFreeUseEndTurnRef.current = false;
+    autoFinishPathRef.current = false;
+    freeMoveArmourRef.current = null;
+    freeMoveScorchRef.current = null;
+    moveRunRef.current = null;
+    abilityRunRef.current = null;
+    groupMoveStrikeRef.current = null;
+    providerAfterRef.current = null;
+    leftPlayAliveRef.current.clear();
+    setFacelessKingPendingChoice(null);
+    setReceptionPending(null);
+    setCardChoicePrompt(null);
+    setMultiStageState(null);
+    setProviderChain(null);
+    setPendingChainInstant(null);
+    setPendingAttackReplayHex(null);
+    setPendingFreeMove(null);
+    setPendingRabbleMove(null);
+    setPendingDrawHeals([]);
+    setAbilityReinforcePending(null);
+    setLootPending(null);
+    setResearchPending(null);
+    setDeckArrangePending(null);
+    setSplitHitPrompt(null);
+    setAttackKnockbackPrompt(null);
+    setKnockbackChoicePending(null);
+    setReadySpellChoice(null);
+    setReadySpellPrompt(null);
+    setReadySpellReact(null);
+    setDropCarry(null);
+    setCostChoice(null);
+    setTokenTilesPicked([]);
+    setFusionSelectedHexes([]);
+    setTributeSacrificeHexes([]);
+    setIsMovingMode(false);
+    setIsTurnTransitioning(false);
 
     // Reset setup states
     setGamePhase('setup');
@@ -1637,7 +1702,7 @@ export default function App() {
     if (playerHasUnits && enemyHasUnits) return;
     setWinner(playerHasUnits ? 'player1' : enemyHasUnits ? 'player2' : 'draw');
     setVictoryReason(
-      playerHasUnits ? 'Every enemy has been defeated.' : enemyHasUnits ? 'Your last unit has fallen, and your campaign ends here.' : 'Both sides have no units left.'
+      playerHasUnits ? 'Every enemy has been defeated.' : enemyHasUnits ? (hasCheckpoint() ? 'Your last unit has fallen, and you go back to your last save.' : 'Your last unit has fallen, and your campaign ends here.') : 'Both sides have no units left.'
     );
     if (lastWords && !playerHasUnits && enemyHasUnits) {
       say(lastWords.unitId, lastWords.text);
@@ -1652,11 +1717,13 @@ export default function App() {
       });
       return { id: 'campaign', name, category: 'saved', cardCount: cardList.length, cardList, isValid: true };
     };
-    const chosen = toDeck('Campaign Deck', deck);
+    const chosen = toDeck('Campaign Deck', level.battle?.brawl ? [] : deck);
     endlessDeckPickRef.current = true;
     storyBattlePickRef.current = level;
     setIsStoryOpen(false);
-    setInBattle(true);
+    // (leaving an arena or a brawl, or closing the page there, doesn't end the campaign)
+    setInBattle(!level.arena && !level.battle?.brawl);
+    arenaDeadRef.current = { enemies: [], allies: [] };
     storyKillsRef.current = {};
     storyJoinedRef.current = [];
     overkillWavesRef.current = new Set();
@@ -1665,6 +1732,7 @@ export default function App() {
     clearOverkills();
     ambushDoneRef.current = false;
     greetingDoneRef.current = false;
+    humanSeenRef.current = false;
     killCreditRef.current = new Map();
     // (without a deck of its own, the computer's is never dealt)
     handleDecksSelected({ player1: chosen, player2: level.battle?.deck ? toDeck('Enemy Deck', level.battle.deck) : chosen });
@@ -1675,7 +1743,11 @@ export default function App() {
     askCardChoice(
       {
         title: 'Leave Match',
-        message: 'Are you sure? Leaving counts as a loss, so your campaign progress will be lost.',
+        message: isHarmless
+          ? 'Are you sure? Your run goes on, but you’ll get no prize for this battle.'
+          : hasCheckpoint()
+            ? 'Are you sure? Leaving counts as a loss, so you’ll go back to your last save.'
+            : 'Are you sure? Leaving counts as a loss, so your campaign progress will be lost.',
         options: [
           { label: 'Leave', value: 'yes' },
           { label: 'Keep playing', value: 'no' }
@@ -1684,7 +1756,11 @@ export default function App() {
       },
       (v) => {
         if (v !== 'yes') return;
-        startNewCampaign();
+        if (isHarmless) {
+          returnToStoryMap();
+          return;
+        }
+        loseCampaign();
         setActiveTab('gallery');
       }
     );
@@ -1699,6 +1775,27 @@ export default function App() {
     setActiveTab('gallery');
     setIsStoryOpen(true);
   };
+
+  // An arena battle (or a brawl) is over: a moment to see how it ended, then everything goes black, and lifts again where the player comes to
+  const [blackout, setBlackout] = useState<'falling' | 'lifting' | null>(null);
+  const isArenaOver = isHarmless && Boolean(winner) && activeTab === 'play' && !resultWaiting;
+  useEffect(() => {
+    if (!isArenaOver) return;
+    const timers = [
+      setTimeout(() => setBlackout('falling'), 900),
+      setTimeout(() => {
+        returnToStoryMap();
+        setBlackout('lifting');
+      }, 900 + BLACKOUT_MS + 500)
+    ];
+    return () => timers.forEach(clearTimeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isArenaOver]);
+  useEffect(() => {
+    if (blackout !== 'lifting') return;
+    const timer = setTimeout(() => setBlackout(null), BLACKOUT_MS);
+    return () => clearTimeout(timer);
+  }, [blackout]);
 
   const checkVictory = (currentUnits: Record<string, BattlefieldUnit>) => {
     // (a unit being carried, by a carriesUnitOnTile passive, is still its owner's)
@@ -1729,11 +1826,20 @@ export default function App() {
     }
     if (storyLevel) {
       // (the enemies come in as the game starts, and any waves still to come count as enemies left)
+      // (the last enemy has something to say as it falls: it's won once it has, by the check for the next wave)
+      const isLastCry =
+        p1Units.length > 0 &&
+        p2Units.length === 0 &&
+        endlessWave >= storyWaveCount &&
+        Object.values(unitsOnBoard).some(
+          (u) => u.owner === ENDLESS_CPU && storyLevel.battle?.deathCries?.some((c) => c.cardId === u.card.id && (!c.wave || c.wave === endlessWave))
+        );
+      if (isLastCry) return;
       const talker = Object.values(currentUnits).find((u) => u.owner === ENDLESS_PLAYER && LAST_WORDS[u.card.id]);
       if (endlessWave > 0 || cpuHasDeck) {
         endStoryBattle(
           p1Units.length > 0,
-          p2Units.length > 0 || endlessWave < storyWaves.length, // (no waves when it plays a deck)
+          p2Units.length > 0 || endlessWave < storyWaveCount, // (no waves when it plays a deck)
           talker && { unitId: talker.instanceId, text: LAST_WORDS[talker.card.id] }
         );
       }
@@ -3202,17 +3308,19 @@ export default function App() {
   const overkillWavesRef = useRef<Set<number>>(new Set());
   const unitsLostRef = useRef(0);
   const unlostRef = useRef<Set<string>>(new Set());
+  // In an arena: the cards of the units that died, for its prize
+  const arenaDeadRef = useRef<{ enemies: CardItem[]; allies: CardItem[] }>({ enemies: [], allies: [] });
   // The cards of enemies who gave themselves up in this battle, won along with its reward
   const storyJoinedRef = useRef<StoryDeckEntry[]>([]);
 
   // ---- Campaign: what units say in battle ----
   // One of the player's units on the board (any one; tokens don't talk) says something, in a bubble that goes after a while.
   // Only for show, so its choices aren't the match's seeded randomness.
-  const [speech, setSpeech] = useState<Speech | null>(null);
+  const [speeches, setSpeeches] = useState<Speech[]>([]);
   const speechCountRef = useRef(0);
-  const say = (unitId: string, text: string) => {
-    speechCountRef.current += 1;
-    setSpeech({ id: speechCountRef.current, unitId, text });
+  // (several units: all of them at once)
+  const say = (unitIds: string | string[], text: string) => {
+    setSpeeches([unitIds].flat().map((unitId) => ({ id: ++speechCountRef.current, unitId, text })));
   };
   const sayAsAlly = (texts: string[]) => {
     const allies = Object.values(lastBoardRef.current).filter(({ unit }) => unit.owner === ENDLESS_PLAYER && unit.card.type !== 'token' && !unit.card.isWall);
@@ -3221,10 +3329,25 @@ export default function App() {
     say(any(allies).unit.instanceId, any(texts));
   };
   useEffect(() => {
-    if (!speech) return;
-    const timer = setTimeout(() => setSpeech(null), speechMs(speech.text));
+    if (speeches.length === 0) return;
+    const timer = setTimeout(() => setSpeeches([]), speechMs(speeches[0].text));
     return () => clearTimeout(timer);
-  }, [speech]);
+  }, [speeches]);
+  // One of the enemies says something, and then the others on the board answer together
+  // (by: only the ones with this card id would say it)
+  const sayAsEnemy = (text: string, others?: string, by?: string) => {
+    const enemies = () =>
+      Object.values(lastBoardRef.current)
+        .filter(({ unit }) => unit.owner === ENDLESS_CPU && unit.card.type !== 'token' && !unit.card.isWall)
+        .map(({ unit }) => unit.instanceId);
+    const ids = by
+      ? Object.values(lastBoardRef.current).filter(({ unit }) => unit.owner === ENDLESS_CPU && unit.card.id === by).map(({ unit }) => unit.instanceId)
+      : enemies();
+    if (ids.length === 0) return;
+    const first = ids[Math.floor(Math.random() * ids.length)];
+    say(first, text);
+    if (others) setTimeout(() => say(enemies().filter((id) => id !== first), others), speechMs(text));
+  };
   // An enemy with something to say as it dies: it's still seen where it fell until it has said it (it's out of play all the
   // same), and then one of the player's units answers
   const [dying, setDying] = useState<{ unit: BattlefieldUnit; hex: string; text: string; reply?: string } | null>(null);
@@ -3269,9 +3392,13 @@ export default function App() {
         recordNonTokenDeath(p.unit.owner, turnCount, activePlayer);
         if (p.unit.owner === ENDLESS_PLAYER && !p.unit.card.isWall) {
           lostAlly = true;
-          if (!unlostRef.current.has(id)) unitsLostRef.current += 1;
+          if (!unlostRef.current.has(id)) {
+            unitsLostRef.current += 1;
+            arenaDeadRef.current.allies.push(p.unit.card.realCard || p.unit.card);
+          }
         }
         if (storyLevel && p.unit.owner === ENDLESS_CPU && !p.unit.card.isWall) {
+          arenaDeadRef.current.enemies.push(p.unit.card.realCard || p.unit.card);
           if (getOverkill(id) >= OVERKILL_FOR_GOLD) overkillWavesRef.current.add(endlessWave);
           // (a kill nobody was noted for, on the player's turn, is the unit taking the turn's)
           const killer = killCreditRef.current.get(id) ?? (activePlayer === ENDLESS_PLAYER ? activeTurnUnit : null);
@@ -3336,10 +3463,18 @@ export default function App() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unitsOnBoard]);
-  // Winning one finishes its level in the campaign, there and then; losing one ends the campaign (a draw does neither).
+  // Winning one finishes its level in the campaign, there and then; losing one ends the campaign, or goes back to the last checkpoint (a draw does neither).
   // (After the effect above, so that the kill that won it is counted.)
   useEffect(() => {
     if (!winner || !storyLevel) return;
+    if (isArena) {
+      finishArena(loadCampaign(), storyLevel, allCardList, { ...arenaDeadRef.current, kills: storyKillsRef.current });
+      return;
+    }
+    if (isBrawl) {
+      finishBrawl(loadCampaign(), storyLevel, winner === 'player1', storyKillsRef.current);
+      return;
+    }
     if (winner === 'player1') {
       completeLevel(loadCampaign(), storyLevel, allCardList, storyKillsRef.current, storyJoinedRef.current, {
         deck: cpuHasDeck,
@@ -3349,7 +3484,7 @@ export default function App() {
       });
     }
     else if (winner === 'draw') setInBattle(false);
-    else startNewCampaign();
+    else loseCampaign();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [winner]);
 
@@ -3964,115 +4099,9 @@ export default function App() {
   }, [multiStageState, unitsOnBoard, activePlayer]);
 
   // Tiles an ability reaches from a hex (the range indicator), outside of any multi-stage step
-  const getAbilityRangeHexesFrom = (ability: CardAbility, sourceHex: string, attackerUnit: BattlefieldUnit | null): string[] => {
-    // No range, but tiles around chosen units (e.g. Light-Speed Relocation: "an empty tile surrounding a friendly unit, or
-    // an empty tile surrounding an enemy unit that this unit has damaged this turn"): { targetTiles: { surrounding:
-    // ['friendlyUnits' (other than this one), 'enemyUnitsDamagedBySelfThisTurn'] } }
-    const around: string[] | undefined = (ability as any).targetTiles?.surrounding;
-    if (Array.isArray(around) && attackerUnit) {
-      const damaged = new Set(attackerUnit.damagedEnemyIdsThisTurn || []);
-      const tiles = new Set<string>();
-      Object.entries(unitsOnBoard).forEach(([h, u]) => {
-        if (u.instanceId === attackerUnit.instanceId) return;
-        const friendly = u.owner === attackerUnit.owner;
-        const qualifies =
-          (around.includes('friendlyUnits') && friendly) ||
-          (around.includes('enemyUnitsDamagedBySelfThisTurn') && u.owner !== attackerUnit.owner && damaged.has(u.instanceId));
-        if (qualifies) getSurroundingHexes(h).forEach((t) => tiles.add(t));
-      });
-      tiles.delete(sourceHex);
-      return [...tiles];
-    }
-    // Reckless Leap: the tile exactly N away in each straight line direction ("Move this unit 2 tiles")
-    const leapRangeTiles = getStraightLeapDistance(ability);
-    if (leapRangeTiles !== null) {
-      return getAllStraightLinesFromHex(sourceHex)
-        .filter((line) => line.length >= leapRangeTiles)
-        .map((line) => line[leapRangeTiles - 1]);
-    }
-
-    // Straight-line abilities show range indicators in the 6 straight lines of hexes in each direction
-    if (isStraightLineAbility(ability)) {
-      const lineMax = Array.isArray(ability.range) && ability.range.length > 1 ? ability.range[1] : undefined;
-      return getAllStraightLinesFromHex(sourceHex).map((line) => (lineMax ? line.slice(0, lineMax) : line)).flat();
-    }
-
-    if (isChargeFlightAbility(ability)) {
-      const spec = getChargeFlightSpec(ability);
-      const maxL = Math.max(...spec.possiblePathLengths);
-      return getHexesInRange(sourceHex, 1, maxL);
-    }
-
-    const pathSpec = getPathSpec(ability);
-    if (pathSpec) {
-      // (a path that must come back round, e.g. Complete Circuit: how far out it can go and still deal damage)
-      return getHexesInRange(sourceHex, 1, pathSpec.loop ? 5 : pathSpec.maxLength);
-    }
-
-    const bonusRange = getUnitBonusRange(attackerUnit);
-
-    if (
-      (!ability.effects?.some((e) => e.type === 'damage') &&
-        // (not one that targets a unit in range, then places it around this unit, e.g. Drag and Drop)
-        ability.target !== 'friendlyUnit' &&
-        ability.target !== 'anyUnit' &&
-        ability.effects?.some((e) => e.tile === 'chosenEmptySurrounding' || e.tile === 'chosenEmptySurroundingSelf'))
-    ) {
-      if (bonusRange > 0) {
-        return getHexesInRange(sourceHex, 1, 1 + bonusRange);
-      }
-      return getSurroundingHexes(sourceHex);
-    }
-
-    const { minRange, maxRange } = getEffectiveAbilityRange(ability, attackerUnit);
-    const inRange = getHexesInRange(sourceHex, minRange, maxRange);
-    // "If this unit has moved this turn, its melee attacks have an additional 1 range against targets in the direction
-    // moved and the 2 other directions on either side of it" (e.g. Nine Eyes): { type: 'modifyRange', appliesTo:
-    // 'meleeAttacks', amount, if: 'self.movedThisTurn', directions: 'lastMovedAndEitherSide' }. Read as the straight
-    // lines in those 3 directions.
-    // (the way it entered the tile it's on, by any move this turn: see getLastMoveDirection)
-    const lastMoved = getLastMoveDirection(attackerUnit, sourceHex, turnCount);
-    if (attackerUnit?.movedThisTurn && lastMoved !== null && isStatedMeleeAbility(ability)) {
-      const lastDir = lastMoved;
-      getUnitPassives(attackerUnit).forEach((p) =>
-        (p.effects || []).forEach((e: any) => {
-          if (e.type !== 'modifyRange' || e.appliesTo !== 'meleeAttacks' || e.directions !== 'lastMovedAndEitherSide') return;
-          const extra = typeof e.amount === 'number' ? e.amount : 1;
-          const src = parseHexId(sourceHex);
-          if (!src) return;
-          const c = offsetToCube(src.col, src.rowIdx);
-          [lastDir - 1, lastDir, lastDir + 1].forEach((d) => {
-            const v = CUBE_DIRECTIONS[(d + 6) % 6];
-            for (let k = maxRange + 1; k <= maxRange + extra; k++) {
-              const o = cubeToOffset(c.q + v.dq * k, c.r + v.dr * k);
-              if (o.col < 0 || o.col > 7 || o.rowNum < 1 || o.rowNum > 6) break;
-              const h = toHexId(o.col, o.rowNum);
-              if (!inRange.includes(h)) inRange.push(h);
-            }
-          });
-        })
-      );
-    }
-    // "This unit's ranged attacks can always target a unit it has damaged this turn, regardless of range" (e.g. Mark of
-    // Predation): { type: 'ignoreRange', for: 'rangedAttacks', target: 'unitsDamagedBySelfThisTurn' }. A ranged attack is
-    // a damaging ability with a range that isn't melee (so "Range 1" counts, e.g. Nemesis Whirlwind).
-    if (
-      attackerUnit &&
-      !isStatedMeleeAbility(ability) &&
-      Array.isArray(ability.range) &&
-      ability.range.length > 0 &&
-      ability.effects?.some((e: any) => e.type === 'damage' && e.target !== 'self') &&
-      getUnitPassives(attackerUnit).some((p) =>
-        (p.effects || []).some((e: any) => e.type === 'ignoreRange' && e.for === 'rangedAttacks' && e.target === 'unitsDamagedBySelfThisTurn')
-      )
-    ) {
-      const damaged = new Set(attackerUnit.damagedIdsThisTurn || []);
-      Object.entries(unitsOnBoard).forEach(([h, u]) => {
-        if (damaged.has(u.instanceId) && h !== sourceHex && !inRange.includes(h)) inRange.push(h);
-      });
-    }
-    return inRange;
-  };
+  const targetBoard: TargetBoard = { units: unitsOnBoard, player: activePlayer, scorchedTiles, turnNumber: turnCount, tilesPicked: tokenTilesPicked };
+  const getAbilityRangeHexesFrom = (ability: CardAbility, sourceHex: string, attackerUnit: BattlefieldUnit | null): string[] =>
+    getRangeHexes(ability, sourceHex, attackerUnit, targetBoard);
 
   // Ability Range Hexes (Range indicator showing reachable tiles for the ability)
   // "Then, use a ... from among the promoted cards against the target" (e.g. Gemstone Hammer): while the borrowed ability
@@ -4168,162 +4197,9 @@ export default function App() {
   // of the unit's options to pulse, see pulsingActionKeys), so both follow the same rules.
   // The token an ability with target 'obstructingWall' is for: an Obstructing Wall unless it names another (targetToken,
   // e.g. Shoddy Reinforcement's Wooden Wall)
-  const getTargetTokenId = (ability: CardAbility): string => String((ability as any).targetToken || 'obstructing_wall');
   const getTokenName = (id: string): string => (cardsData.tokens || []).find((t) => t.id === id)?.name || id;
-  const getAbilityTargetHexes = (
-    activeAbility: CardAbility,
-    sourceHex: string,
-    attackerUnit: BattlefieldUnit | null,
-    abilityRangeHexes: string[]
-  ): string[] => {
-    const canTargetFriendly = hasFeedingFrenzy(attackerUnit);
-
-    const allowEmpty =
-      Boolean((activeAbility as any).allowEmptyTileTarget);
-
-    const isReactEffect =
-      activeAbility.tags?.includes('react') ||
-      Boolean((activeAbility as any).isReactEffect);
-
-    // Reckless Leap: the tile exactly N away in each straight line direction, when it's empty (it leaps over what's
-    // between)
-    const leapTiles = getStraightLeapDistance(activeAbility);
-    if (leapTiles !== null) {
-      return getAllStraightLinesFromHex(sourceHex)
-        .filter((line) => line.length >= leapTiles)
-        .map((line) => line[leapTiles - 1])
-        .filter((hexId) => !unitsOnBoard[hexId]);
-    }
-
-    // 1. Straight-line abilities: First unit on each of the 6 lines (or empty hexes if allowEmpty)
-    if (isStraightLineAbility(activeAbility)) {
-      // A range on a straight-line ability caps how far each line reaches (e.g. Belch Flames: first unit within 3)
-      // (plus range from passives, e.g. Root Conduction). A minimum range (e.g. Barbed Tether: 2-3) means a first unit
-      // closer than that blocks the line.
-      const lineMax =
-        Array.isArray(activeAbility.range) && activeAbility.range.length > 1
-          ? activeAbility.range[1] + getAbilityRangePassiveBonus(attackerUnit)
-          : undefined;
-      const lineMin = Array.isArray(activeAbility.range) && activeAbility.range.length > 1 ? activeAbility.range[0] : 1;
-      const lines = getAllStraightLinesFromHex(sourceHex).map((line) => (lineMax ? line.slice(0, lineMax) : line));
-      const enemyTargets: string[] = [];
-      // One that hits every unit in the line (e.g. Quartz Ray) isn't stopped by an ally: any line with an enemy in it
-      // can be fired along, by clicking any unit in it (the allies in the way are hit too)
-      if (activeAbility.effects?.some((e) => e.type === 'damage' && (e as any).area === 'allUnitsInLine')) {
-        lines.forEach((line) => {
-          const reach: string[] = [];
-          for (const [lineIdx, hexId] of line.entries()) {
-            const u = unitsOnBoard[hexId];
-            if (!u || lineIdx + 1 < lineMin) continue;
-            if (isReactEffect && isImmuneToReactEffects(u)) break;
-            reach.push(hexId);
-          }
-          if (reach.some((h) => unitsOnBoard[h].owner !== activePlayer)) enemyTargets.push(...reach);
-        });
-        return enemyTargets;
-      }
-      lines.forEach((line) => {
-        for (const [lineIdx, hexId] of line.entries()) {
-          const u = unitsOnBoard[hexId];
-          if (u) {
-            if (isReactEffect && isImmuneToReactEffects(u)) {
-              break;
-            }
-            if (lineIdx + 1 < lineMin) break;
-            if (u.owner !== activePlayer || (canTargetFriendly && hexId !== sourceHex)) {
-              enemyTargets.push(hexId);
-            }
-            break;
-          } else if (allowEmpty) {
-            enemyTargets.push(hexId);
-          }
-        }
-      });
-      return enemyTargets;
-    }
-
-    // 2. Abilities targeting an empty tile (e.g. Stone Wall, Build Structure, Pitch Camp, Shade Step, Vanish)
-    if (isAbilityTargetingEmptyTile(activeAbility)) {
-      // (not one already chosen for a token, e.g. Trickery of Light's first tile)
-      return abilityRangeHexes.filter(
-        (hexId) =>
-          !unitsOnBoard[hexId] &&
-          !tokenTilesPicked.includes(hexId) &&
-          // "empty scorched tile target" (e.g. Fiery Emergence)
-          (!(activeAbility as any).tileMustBeScorched || isTileScorched(hexId, unitsOnBoard, scorchedTiles))
-      );
-    }
-
-    // 3. Abilities targeting one kind of token (e.g. Reinforce Structure: Obstructing Wall; see getTargetTokenId)
-    if (activeAbility.target === 'obstructingWall') {
-      return abilityRangeHexes.filter((hexId) => {
-        const u = unitsOnBoard[hexId];
-        // (an Obstructing Wall token only, not any wall: e.g. not an Illusory Wall)
-        return u && u.card.id === getTargetTokenId(activeAbility);
-      });
-    }
-
-    // "Place this unit on the tile behind the target" (e.g. Shadow Emergence): any other unit with an empty tile behind
-    // it (from its opponent's perspective)
-    if (isPlaceBehindTargetAbility(activeAbility)) {
-      return abilityRangeHexes.filter((hexId) => {
-        const u = unitsOnBoard[hexId];
-        if (!u || hexId === sourceHex) return false;
-        // "Targets empty tile behind an enemy unit", behind as the player using it sees it
-        if (u.owner === activePlayer) return false;
-        const behind = getTileBehindFor(hexId, activePlayer);
-        return Boolean(behind && !unitsOnBoard[behind]);
-      });
-    }
-
-    // Friendly Unit targeting (e.g. Broaden Search, Soothing Sap)
-    if (activeAbility.target === 'friendlyUnit') {
-      return abilityRangeHexes.filter((hexId) => {
-        const u = unitsOnBoard[hexId];
-        return u && u.owner === activePlayer && hexId !== sourceHex;
-      });
-    }
-    // Friendly or enemy unit targeting (e.g. Tree's Bounty: damages an enemy, heals a friendly)
-    if (activeAbility.target === 'anyUnit' && !activeAbility.isMultiStage) {
-      return abilityRangeHexes.filter((hexId) => Boolean(unitsOnBoard[hexId]) && hexId !== sourceHex);
-    }
-
-    // 4. Abilities targeting ANY tile (e.g. Exploding Fireball, Powder Charge, Rain of Arrows, Acidic Bile, Starburst, Human Cannonball)
-    if (isAbilityTargetingAnyTile(activeAbility)) {
-      return abilityRangeHexes;
-    }
-
-    // 5. Standard unit attack abilities: Enemy units within ability range (plus friendly units if Feeding Frenzy)
-    // If ability only targets self (e.g. self-damage like Profane Insight), valid target is self
-    if (
-      getAbilitySelfDamage(activeAbility) > 0 &&
-      // (not one that also damages its target, e.g. Glue Gun, Firecracker)
-      !activeAbility.effects?.some((e: any) => e.type === 'damage' && e.target !== 'self' && e.target !== 'caster') &&
-      !activeAbility.tags?.includes('melee') &&
-      !activeAbility.tags?.includes('ranged') &&
-      !isAreaAttack(activeAbility)
-    ) {
-      return [sourceHex];
-    }
-
-    const hexesWithTargets: string[] = [];
-    abilityRangeHexes.forEach((hexId) => {
-      const unit = unitsOnBoard[hexId];
-      if (unit) {
-        if (isReactEffect && isImmuneToReactEffects(unit)) {
-          return;
-        }
-        if (unit.owner !== activePlayer) {
-          hexesWithTargets.push(hexId);
-        } else if (canTargetFriendly && hexId !== sourceHex) {
-          hexesWithTargets.push(hexId);
-        }
-      } else if (allowEmpty) {
-        hexesWithTargets.push(hexId);
-      }
-    });
-    return hexesWithTargets;
-  };
+  const getAbilityTargetHexes = (ability: CardAbility, sourceHex: string, attackerUnit: BattlefieldUnit | null, rangeHexes: string[]): string[] =>
+    getTargetHexes(ability, sourceHex, attackerUnit, rangeHexes, targetBoard);
 
   // Legal Hex Targets for Active Ability (Units or Tiles)
   const rawValidAttackHexes = useMemo(() => {
@@ -4349,36 +4225,7 @@ export default function App() {
     attacker: BattlefieldUnit | null,
     attackerHex: string | null,
     inMultiStage: boolean
-  ): string[] =>
-    hexes.filter((h) => {
-      if (isUntargetableBy(unitsOnBoard[h], activePlayer)) return false;
-      // "Basic unit target" (e.g. Engulf in Winds)
-      if (!inMultiStage && (ability as any)?.targetMustBeBasic) {
-        const card = unitsOnBoard[h]?.card;
-        if (!card || !(card.basic === true || card.reinforce?.mode === 'basic')) return false;
-      }
-      // "Use only against targets that this unit has already attacked this turn" (e.g. Chew Up)
-      if (!inMultiStage && ability?.requires === 'target.attackedBySelfThisTurn') {
-        return Boolean(unitsOnBoard[h] && hasAttackedUnitThisTurn(attacker, unitsOnBoard[h].instanceId));
-      }
-      // "Use this ability only against a target that this unit has dealt damage to this turn" (e.g. Deep Freeze)
-      if (!inMultiStage && ability?.requires === 'target.damagedBySelfThisTurn') {
-        return Boolean(unitsOnBoard[h] && (attacker?.damagedIdsThisTurn || []).includes(unitsOnBoard[h].instanceId));
-      }
-      // "Use only if this attack is (not) made from the tile behind the target" (e.g. Gleeful Execution, Carve a Smile)
-      if (!inMultiStage && attacker && attackerHex && unitsOnBoard[h] && (ability?.requires === 'selfOnTileBehindTarget' || ability?.requires === '!selfOnTileBehindTarget')) {
-        const behind = isAttackFromBehind(attackerHex, h, unitsOnBoard[h].owner, ability);
-        return ability.requires === 'selfOnTileBehindTarget' ? behind : !behind;
-      }
-      // "A unit surrounding a Toadstool" (e.g. Spray of Spores): next to one of your tokens of that kind
-      const tokenReq = !inMultiStage && ability?.requires?.match(/^target\.surroundingFriendlyToken:(.+)$/);
-      if (tokenReq) {
-        return getSurroundingHexes(h).some(
-          (s) => unitsOnBoard[s] && unitsOnBoard[s].owner === activePlayer && unitsOnBoard[s].card.id === tokenReq[1]
-        );
-      }
-      return true;
-    });
+  ): string[] => filterTargetable(ability, hexes, attacker, attackerHex, inMultiStage, targetBoard);
 
   const validAttackHexes = useMemo(() => {
     // (the tile to place a chosen unit on, e.g. Drag and Drop: the empty tiles around the unit using it)
@@ -7501,6 +7348,7 @@ export default function App() {
         e.type === 'damage' &&
         (e.target === 'enemyInDirectionMoved' ||
           e.target === 'unitInDirectionMoved' ||
+          e.target === 'enemyUnitsMovedOnto' ||
           e.target === 'chosenEnemyInMeleeRange' ||
           e.target === 'chosenUnitInMeleeRange' ||
           e.if === 'targetMoved')
@@ -7605,7 +7453,13 @@ export default function App() {
     const pushOnly = Boolean(pushEff) && !ability.effects?.some((e: any) => e.type === 'damage');
     if (m.strikeCandidates.length === 0) {
       finishMultiStageAbility(multiStageState.casterHex);
-      showNotification(`${ability.name}: ${pushOnly ? 'no unit to knock back' : 'no enemy to strike'}.`);
+      // (a move that only strikes what it moves onto, e.g. Woolen Roll: just a move when nothing was there)
+      const movedOnto = ability.effects?.some((e: any) => e.type === 'damage' && e.target === 'enemyUnitsMovedOnto');
+      showNotification(
+        movedOnto
+          ? `${ability.name}: moved to ${multiStageState.casterHex}.`
+          : `${ability.name}: ${pushOnly ? 'no unit to knock back' : 'no enemy to strike'}.`
+      );
       return;
     }
     if (m.autoStrike && pushOnly) {
@@ -7640,6 +7494,7 @@ export default function App() {
           : null;
       if (perTile === 0 || perTileAmount === 0) showNotification(`${ability.name}: it didn't move, so no damage is dealt.`);
       else
+        // (a knockback of the ability's own, e.g. Battering Ram, is applied with the hit)
         applyAttackDamageToHex(
           m.strikeCandidates[0],
           perTileAmount ?? getStrikeDamage(ability),
@@ -9869,6 +9724,36 @@ export default function App() {
         return;
       }
 
+      // Subcase 3.019: "Move this unit 1 tile in the same row. It may move over other units this way. Then, if it is not
+      // alone on its tile, deal 8 damage to enemy units there, then move it to an empty surrounding tile" (e.g. Woolen
+      // Roll): { type: 'move', tile: 'target', sameRow, ifOccupiedLandAround } with damage to 'enemyUnitsMovedOnto'
+      if (activeAbility.effects?.some((e: any) => e.type === 'move' && e.target === 'self' && e.ifOccupiedLandAround)) {
+        const roll = activeAbility;
+        if (isUnitMovementDisabled(activeTurnUnit)) {
+          showNotification(getMoveBlockedMessage(activeTurnUnit));
+          return;
+        }
+        if (!clickedUnit) {
+          startMoveThenStrike(roll, [hexId], 'direction', { strikeHex: hexId });
+          return;
+        }
+        const landing = getRollLandingHexes(hexId, activeTurnUnitHex, unitsOnBoard);
+        const land = (h: string) => startMoveThenStrike(roll, [hexId, h], 'direction', { strikeHex: hexId });
+        if (landing.length === 1) land(landing[0]);
+        else
+          askCardChoice(
+            {
+              title: roll.name,
+              message: `${activeTurnUnit.card.name} moves onto ${clickedUnit.card.name}'s tile: choose the empty tile around it to land on.`,
+              player: activePlayer,
+              board: 'tile',
+              options: landing.map((h) => ({ label: h, value: h, hex: h }))
+            },
+            land
+          );
+        return;
+      }
+
       // Subcase 3.02: "Move 1 tile. Then, if there is an enemy unit in the direction moved, deal N to it" (e.g. Leap Strike)
       if (
         !clickedUnit &&
@@ -12037,6 +11922,17 @@ export default function App() {
 
         // (run at once, not on the next render: the code after this reads what it works out, e.g. the loots its
         // passives trigger (Short Fuse, Iron Clout...), the attacker's AP left and whether the attacker died)
+        const targetHealEff: any = activeAbility.effects?.find((e: any) => e.type === 'heal' && e.target === 'target');
+        const targetHealPerUse = targetHealEff?.amount?.perPreviousUseThisTurn;
+        const targetHealAfterHit =
+          !targetHealEff || isImmuneToNonDamageEffects(targetUnit, damage > 0)
+            ? 0
+            : typeof targetHealEff.amount === 'number'
+              ? targetHealEff.amount
+              : typeof targetHealPerUse === 'number'
+                ? targetHealPerUse * (activeTurnUnit.usedTurnCounts?.[String(activeAbility.baseAbilityId || activeAbility.id)] || 0)
+                : 0;
+        let targetHealed = 0;
         flushSync(() => setUnitsOnBoard((prev) => {
           let next = { ...prev };
           const currentCounts = activeTurnUnit.usedTurnCounts || {};
@@ -12299,8 +12195,12 @@ export default function App() {
             }
           } else {
             // Apply any extra damage if blocked on knockback
-            const finalCounters = newDamageCounters + extraBlockedDamage;
-            const defeatedFromBlocked = isLethal(targetUnit, finalCounters);
+            // "Then, for each time this ability has already been used this turn, heal 2 damage from the target" (e.g.
+            // Brutish Bash): { type: 'heal', target: 'target', amount: { perPreviousUseThisTurn: N } }, if it survived
+            const countersAfterHit = newDamageCounters + extraBlockedDamage;
+            const defeatedFromBlocked = isLethal(targetUnit, countersAfterHit);
+            targetHealed = defeatedFromBlocked ? 0 : Math.min(countersAfterHit, targetHealAfterHit);
+            const finalCounters = countersAfterHit - targetHealed;
 
             if (defeatedFromBlocked) {
               delete next[hexId];
@@ -12818,6 +12718,7 @@ export default function App() {
             : `${activeTurnUnit.card.name} used ${activeAbility.name}! ${armNote}${targetUnit.card.name} took ${damage} damage${bonusNote} (💥${newDamageCounters}/${targetUnit.card.hp} counters placed). ${isFree ? 'Free promoted ability' : `${cost} AP spent`}.`;
         }
 
+        if (targetHealed > 0) notif += ` Then ${targetUnit.card.name} healed ${targetHealed} damage.`;
         if (knockbackDestination && knockbackDestination.tilesMoved > 0 && !isDefeated) {
           notif += ` Knocked back ${knockbackDestination.tilesMoved} tile(s) to ${knockbackDestination.finalHex}!`;
         }
@@ -17989,7 +17890,7 @@ export default function App() {
   // player's loot, scry, research, deck order, popup order, or a card choice such as Reassemble) is sent to them. This
   // screen hides it and waits; their screen shows the same choice from the request, and its answer comes back and
   // runs here exactly as a click would. Their screen never resolves the choice itself.
-  // (in Endless, the computer's choices are its own: answered at random, with no window shown)
+  // (in Endless, the computer's choices are its own: answered for it, with no window shown)
   const isMyDecision = (decider: PlayerId | undefined) =>
     !(endlessMode && decider === ENDLESS_CPU) && (!decider || !localPlayer || !isOnline() || decider === localPlayer);
   // The request this screen sent and is waiting on, and the one it is showing for the other screen
@@ -19092,7 +18993,10 @@ export default function App() {
     const amount = (unit.damageOnTakingTurn || 0) + adjacency.reduce((sum, d) => sum + d.amount, 0);
     if (amount <= 0) return false;
     const absorbed = Math.min(unit.armour, amount);
-    const counters = unit.damageCounters + amount - absorbed;
+    // (healed first for starting its turn next to a friendly unit, e.g. Soothing Aura: see triggerTurnTakenPassives)
+    const startHex = board ? Object.keys(board).find((h) => board[h].instanceId === unit.instanceId) : undefined;
+    const healedFirst = board && startHex ? getTurnStartAdjacencyHeal(unit, startHex, board).amount : 0;
+    const counters = Math.max(0, unit.damageCounters - healedFirst) + amount - absorbed;
     const defeated = isLethal(unit, counters);
     setUnitsOnBoard((prev) => {
       const cur = prev[hexId];
@@ -19146,6 +19050,18 @@ export default function App() {
       }
     }
     const unitHexNow = Object.keys(unitsOnBoard).find((h) => unitsOnBoard[h].instanceId === unitId);
+    // "If another friendly unit starts its turn surrounding this one, heal up to 2 damage from that unit" (e.g. Soothing
+    // Aura). Being healed locks the turn in to this unit.
+    const auraHeal = unitHexNow ? getTurnStartAdjacencyHeal(unit, unitHexNow, unitsOnBoard) : null;
+    const auraHealed = auraHeal ? Math.min(auraHeal.amount, unit.damageCounters) : 0;
+    if (auraHeal && auraHealed > 0) {
+      setUnitsOnBoard((prev) => {
+        const h = Object.keys(prev).find((k) => prev[k].instanceId === unitId);
+        if (!h) return prev;
+        return { ...prev, [h]: { ...prev[h], damageCounters: Math.max(0, prev[h].damageCounters - auraHeal.amount), lockedIn: true } };
+      });
+      showNotification(`💚 ${auraHeal.sources.join(', ')}: ${unit.card.name} healed ${auraHealed} damage.`);
+    }
     // "When a unit an opponent controls starts its turn on a scorched tile, it must move if able before it can do any
     // other actions that turn" (e.g. Unbearable Heat): { type: 'mustMoveFirst', target:
     // 'enemyUnitsStartingTurnOnScorchedTile' } on any enemy unit. (A unit dragged a tile to choose it has moved already.)
@@ -20082,6 +19998,10 @@ export default function App() {
     Boolean(activeAbility || multiStageState || pendingFreeMove || pendingRabbleMove || pendingMomentumCharge || readySpellReact) ||
     isTurnTransitioning ||
     isCoinFlipOpen;
+  const isResolving =
+    Boolean(openDecision()) ||
+    popupQueue.length > 0 ||
+    Boolean(multiStageState || pendingFreeMove || pendingRabbleMove || pendingMomentumCharge || pendingAttackReplayHex || readySpellReact);
   useEffect(() => {
     if (!endlessMode || activeTab !== 'play' || winner || gamePhase !== 'playing') return;
     if (!isEndlessWaveCleared(unitsOnBoard)) {
@@ -20090,11 +20010,16 @@ export default function App() {
     }
     // (the turn the computer's side was first seen empty on)
     if (endlessClearedOnTurnRef.current === null) endlessClearedOnTurnRef.current = turnCount;
-    if (endlessBusy) return;
-    // (a campaign match's last wave: it's won, if the check as the last enemy fell hasn't already said so)
-    if (storyLevel && endlessWave >= storyWaves.length) {
-      endStoryBattle(Object.values(unitsOnBoard).some((u) => u.owner === ENDLESS_PLAYER && u.card.type !== 'token' && !u.card.isWall), false);
-      return;
+    // (a campaign match's last wave: it's won, if the check as the last enemy fell hasn't already said so. An ability the
+    // player still has chosen doesn't hold that up.)
+    const isWon = Boolean(storyLevel) && endlessWave >= storyWaveCount;
+    if (isWon ? isResolving || dying || isTurnTransitioning : endlessBusy) return;
+    if (isWon) {
+      // (a moment later, as an enemy with something to say as it dies only starts on it once it's gone)
+      const wonTimer = setTimeout(() => {
+        endStoryBattle(Object.values(unitsOnBoard).some((u) => u.owner === ENDLESS_PLAYER && u.card.type !== 'token' && !u.card.isWall), false);
+      }, 100);
+      return () => clearTimeout(wonTimer);
     }
     // A wave cleared on the player's turn: they finish their turn first (their unit may still have AP). The next wave
     // (or the new starting phase) comes once the turn has passed to the computer, placed for free at the start of its
@@ -20112,7 +20037,7 @@ export default function App() {
     }
     const wave = endlessWave + 1;
     const timer = setTimeout(() => {
-      if (!storyLevel && startsNewRound(wave) && endlessWave % WAVES_PER_ROUND === 0 && gamePhase === 'playing' && !endlessRoundResetRef.current.has(wave)) {
+      if ((!storyLevel || isArena) && startsNewRound(wave) && endlessWave % WAVES_PER_ROUND === 0 && gamePhase === 'playing' && !endlessRoundResetRef.current.has(wave)) {
         // A new round: everything back into the deck, a new opening hand and starting phase
         endlessRoundResetRef.current.add(wave);
         const cards = shuffleWith(endlessDeckRef.current, matchRandom);
@@ -20152,7 +20077,34 @@ export default function App() {
     }, 700);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [endlessMode, activeTab, winner, gamePhase, endlessBusy, unitsOnBoard, endlessWave, activePlayer, turnCount]);
+  }, [endlessMode, activeTab, winner, gamePhase, endlessBusy, isResolving, dying, unitsOnBoard, endlessWave, activePlayer, turnCount]);
+  // A side whose last unit is gone has lost, however it went: the checks made as units die can miss the last one when it's
+  // also the first of the match to die (e.g. crushed by Bounce Up High's landing), so it's checked again once all is settled.
+  const lastPlayerIdsRef = useRef<string[]>([]);
+  useEffect(() => {
+    if (!endlessMode || activeTab !== 'play' || winner || gamePhase !== 'playing') {
+      lastPlayerIdsRef.current = [];
+      return;
+    }
+    const mine = [...Object.values(unitsOnBoard).flatMap((u) => (u.carriedUnit ? [u, u.carriedUnit.unit] : [u])), ...Object.values(airborneUnits).map((a) => a.unit)].filter(
+      (u) => u.owner === ENDLESS_PLAYER && u.card.type !== 'token' && !u.card.isWall
+    );
+    if (mine.length > 0) {
+      lastPlayerIdsRef.current = mine.map((u) => u.instanceId);
+      return;
+    }
+    const ids = lastPlayerIdsRef.current;
+    if (ids.length === 0 || isResolving || dying || isTurnTransitioning) return;
+    // (one that left play alive isn't a kill: see checkVictory)
+    if (!unitKilledRef.current && ids.every((id) => leftPlayAliveRef.current.has(id))) return;
+    const timer = setTimeout(() => {
+      unitKilledRef.current = true;
+      setUnitKilled(true);
+      checkVictory(unitsOnBoard);
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endlessMode, activeTab, winner, gamePhase, unitsOnBoard, airborneUnits, isResolving, dying, isTurnTransitioning]);
   // Campaign: an enemy that gives itself up once it's badly hurt, the first time one is (see StoryLevel's battle.surrender). The
   // attack that hurt it is let finish first, as it may yet kill it. If it was the last enemy, the battle is won once it has said
   // its line (by the check above).
@@ -20162,12 +20114,13 @@ export default function App() {
   const greetingDoneRef = useRef(false);
   // (an ambusher with a greeting is there from the start, and says it once the player can see it)
   useEffect(() => {
-    if (!ambush?.greeting || greetingDoneRef.current || winner || activeTab !== 'play' || gamePhase !== 'setup') return;
+    if (!(ambush?.greeting || ambush?.waits) || greetingDoneRef.current || winner || activeTab !== 'play' || gamePhase !== 'setup') return;
     if (endlessWave === 0) {
       spawnEndlessWave(1);
       return;
     }
     const greeting = ambush.greeting;
+    if (!greeting) return;
     const timer = setTimeout(() => {
       greetingDoneRef.current = true;
       const enemy = Object.values(lastBoardRef.current).find(({ unit }) => unit.owner === ENDLESS_CPU);
@@ -20176,6 +20129,36 @@ export default function App() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ambush, winner, activeTab, gamePhase, endlessWave]);
+  // An enemy has something to say about the player's first human (see StoryLevel's battle.says)
+  const humanSeenRef = useRef(false);
+  const aboutHuman = storyLevel?.battle?.says?.find((s) => s.seesHuman && s.wave === endlessWave);
+  const seesHuman = Boolean(
+    aboutHuman &&
+      !winner &&
+      activeTab === 'play' &&
+      gamePhase === 'playing' &&
+      Object.values(unitsOnBoard).some((u) => u.owner === ENDLESS_PLAYER && u.card.type !== 'token' && !u.card.isWall && !isCreature(u.card))
+  );
+  useEffect(() => {
+    if (!seesHuman || !aboutHuman || humanSeenRef.current) return;
+    const timer = setTimeout(() => {
+      humanSeenRef.current = true;
+      sayAsEnemy(aboutHuman.text, aboutHuman.others, aboutHuman.by);
+    }, 900);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seesHuman, aboutHuman]);
+  // (a brawl has nothing to set up: they're face to face, and it begins)
+  useEffect(() => {
+    if (!isBrawl || winner || activeTab !== 'play' || gamePhase !== 'setup') return;
+    if (endlessWave === 0) {
+      spawnEndlessWave(1);
+      return;
+    }
+    const timer = setTimeout(() => beginPlay('Gameplay begins!'), 1200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isBrawl, winner, activeTab, gamePhase, endlessWave]);
   const [isAmbushing, setIsAmbushing] = useState(false);
   useEffect(() => {
     if (!ambush || ambushDoneRef.current || winner || activeTab !== 'play' || endlessBusy) return;
@@ -20224,10 +20207,6 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAmbushing]);
   const surrender = storyLevel?.battle?.surrender;
-  const isResolving =
-    Boolean(openDecision()) ||
-    popupQueue.length > 0 ||
-    Boolean(multiStageState || pendingFreeMove || pendingRabbleMove || pendingMomentumCharge || pendingAttackReplayHex || readySpellReact);
   useEffect(() => {
     if (!surrender || winner || gamePhase !== 'playing' || isResolving || dying || storyJoinedRef.current.length > 0) return;
     const hex = Object.keys(unitsOnBoard).find((h) => {
@@ -20262,25 +20241,26 @@ export default function App() {
   // Puts a wave's units on the computer's home row. The player's units on its half go back to the closest empty tile
   // of their own half first (no choices).
   const spawnEndlessWave = (wave: number) => {
-    const pool = cpuUnitPool(playableCardList);
+    const pool = cpuUnitPool(playableCardList).filter((c) => !arenaBattle?.leaveOut?.includes(c.id));
     const basics = pool.filter((c) => c.basic !== false && (c.basic === true || c.reinforce?.mode === 'basic'));
     const allBasics = playableCardList.filter((c) => c.type !== 'token' && c.basic === true);
     const storyWave = storyWaves[wave - 1] ?? [];
     const creaturesOnly = !Array.isArray(storyWave) && Boolean(storyWave.creatures);
-    const picks = storyLevel
+    const rolled = (units: CardItem[]): { card: CardItem; damage?: number }[] => units.map((card) => ({ card }));
+    const picks = storyLevel && !isArena
       ? Array.isArray(storyWave)
         ? storyWave.flatMap((e) => {
-            if ('randomBasics' in e) return shuffleWith(basics.filter((c) => hasClass(c, e.randomBasics)), matchRandom).slice(0, e.count);
+            if ('randomBasics' in e) return rolled(shuffleWith(basics.filter((c) => hasClass(c, e.randomBasics)), matchRandom).slice(0, e.count));
             const card = allCardList.find((c) => c.id === e.cardId);
-            return card ? Array.from({ length: e.count }, () => card) : [];
+            return card ? Array.from({ length: e.count }, () => ({ card, damage: e.damage })) : [];
           })
-        : chooseWaveUnits(storyWave.threat, (storyWave.basic ? basics : pool).filter((c) => !creaturesOnly || isCreature(c)), matchRandom)
-      : chooseWaveUnits(waveBudget(wave), pool, matchRandom);
+        : rolled(chooseWaveUnits(storyWave.threat, (storyWave.basic ? basics : pool).filter((c) => !creaturesOnly || isCreature(c)), matchRandom))
+      : rolled(chooseWaveUnits(waveBudget(wave), pool, matchRandom));
     const pulled = pullBackToOwnHalf(unitsOnBoard, ENDLESS_PLAYER);
     let board = pulled.board;
     const tiles = freeHomeRowHexes(ENDLESS_CPU, board, matchRandom);
     const placed: string[] = [];
-    picks.forEach((card) => {
+    picks.forEach(({ card, damage }) => {
       const hex = tiles.shift();
       if (!hex) return;
       // (from the basic units the computer would field itself, e.g. no fairies, when one fits)
@@ -20296,7 +20276,7 @@ export default function App() {
           card,
           owner: ENDLESS_CPU,
           hexId: hex,
-          damageCounters: 0,
+          damageCounters: damage ?? 0,
           armour: 0,
           currentAp: card.ap,
           promotedCards,
@@ -20310,12 +20290,15 @@ export default function App() {
     const pulledNote = pulled.moved.length
       ? ` Your units were placed back on your side: ${pulled.moved.map((m) => `${m.name} ${m.from}→${m.to}`).join(', ')}.`
       : '';
-    if (storyLevel) {
+    if (storyLevel && !isArena) {
       const arrival = `${storyWaveLabel(wave) ? `${storyWaveLabel(wave)} arrives` : 'The enemy arrives'}: ${placed.join(', ')}`;
       appendLog('note', arrival);
       // (once they're standing there)
-      const lines = (storyLevel.battle?.says ?? []).filter((s) => s.wave === wave).map((s) => s.text);
+      const said = (storyLevel.battle?.says ?? []).filter((s) => s.wave === wave && !s.seesHuman);
+      const lines = said.filter((s) => !s.byEnemy).map((s) => s.text);
       if (lines.length > 0) setTimeout(() => sayAsAlly(lines), 900);
+      const cry = said.find((s) => s.byEnemy);
+      if (cry) setTimeout(() => sayAsEnemy(cry.text, cry.others, cry.by), 900);
       if (wave > 1) showNotification(`${arrival}.${pulledNote}`);
       return;
     }
@@ -20325,9 +20308,27 @@ export default function App() {
     );
   };
 
+  // What the computer knows of the match besides the units (see game/cpuBrain)
+  const getCpuWorld = (): CpuWorld => {
+    // (an ability a campaign level's enemies hold back until their last stand: see data/story)
+    const held = storyLevel?.battle?.heldBack;
+    const enemiesLeft = Object.values(unitsOnBoard).filter((u) => u.owner === ENDLESS_CPU && u.card.type !== 'token' && !u.card.isWall).length;
+    const isLastStand = held && endlessWave >= storyWaves.length && enemiesLeft <= held.untilEnemiesLeft;
+    return {
+      me: ENDLESS_CPU,
+      scorchedTiles,
+      turnNumber: turnCount,
+      lastTurnUnitIds,
+      tokens: (initialCardsData as any).tokens || [],
+      hasDeck: cpuHasDeck,
+      heldBack: held && !isLastStand ? held.abilityId : undefined,
+      random: matchRandom
+    };
+  };
+
   // ---- Endless: the computer's choices ----
-  // Any choice the computer has to make (its loot, scry, a discard prompt, a knockback immunity, ...) is answered at
-  // random, through the same handlers an online answer uses.
+  // Any choice the computer has to make (its loot, scry, a discard prompt, a knockback immunity, ...) is answered through
+  // the same handlers an online answer uses.
   useEffect(() => {
     if (!endlessMode || winner) return;
     const d = openDecision();
@@ -20335,8 +20336,8 @@ export default function App() {
     const timer = setTimeout(() => {
       const r = matchRandom();
       if (d.kind === 'knockback') handleKnockbackChoice(r < 0.5);
-      // (a readied ability, e.g. Ready Spell: it interrupts 80% of the times it can)
-      else if (d.kind === 'readySpell') handleReadySpellAnswer(r < 0.8);
+      // (a readied ability, e.g. Ready Spell: it interrupts whenever it can)
+      else if (d.kind === 'readySpell') handleReadySpellAnswer(true);
       else if (d.kind === 'popupOrder') handlePopupOrderChoice(String(popupOrderChoice?.options[0]?.key ?? ''));
       else if (d.kind === 'loot') {
         const hand = player2Hand;
@@ -20350,7 +20351,21 @@ export default function App() {
         else handleDeckArrangeOrder(0);
       } else if (d.kind === 'cardChoice') {
         const options = cardChoicePrompt?.options || [];
-        if (options.length) answerCardChoice(options[Math.floor(r * options.length)].value);
+        if (options.length === 0) return;
+        // A tile or unit: the one its plan was for, else the best of them
+        const spots = options.map((o) => o.hex).filter((h): h is string => Boolean(h));
+        if (spots.length > 0) {
+          const aim = cpuTurnRef.current.aim;
+          const planned = aim?.clicks.findIndex((h, i) => i >= aim.at && spots.includes(h)) ?? -1;
+          const hex = aim && planned >= 0 ? aim.clicks[planned] : planCpuChoice(spots, unitsOnBoard, activeTurnUnitHex, getCpuWorld());
+          if (aim && planned >= 0) aim.at = planned + 1;
+          answerCardChoice(options.find((o) => o.hex === hex)?.value ?? options[0].value);
+          return;
+        }
+        // Anything else: at random, but not to do nothing when it could do something
+        const doing = options.filter((o) => !['', 'no', 'none', '__none__', 'cancel', 'skip'].includes(o.value));
+        const pool = doing.length > 0 ? doing : options;
+        answerCardChoice(pool[Math.floor(r * pool.length)].value);
       }
     }, 450);
     return () => clearTimeout(timer);
@@ -20358,7 +20373,7 @@ export default function App() {
   }, [endlessMode, winner, cardChoicePrompt, lootPending, scryPending, researchPending, deckArrangePending, knockbackChoicePending, readySpellPrompt, popupOrderChoice]);
 
   // The other choices that come up while the computer is acting (asked of the unit taking the turn, not listed in
-  // openDecision): answered at random too, so its turn always goes on. A split hit's second target, an optional
+  // openDecision). A split hit's second target, an optional
   // knockback (none against a ranged target: pushing it needs a direction drawn), a Momentum Charge, a Rabble Rouse step,
   // and an ability's "you may Reinforce now" (skipped). The universal Reinforce isn't one of these: see runCpuStep.
   const isCpuActingPrompt = Boolean(
@@ -20369,23 +20384,31 @@ export default function App() {
     const pick = <T,>(items: T[]): T => items[Math.floor(matchRandom() * items.length)];
     const timer = setTimeout(() => {
       if (splitHitPrompt) {
-        handleSplitHitChoice(matchRandom() < 0.5 ? 'same' : 'split');
+        // (another target for the second hit only when the first is enough for this one)
+        const enough = activeAbility && activeTurnUnitHex && firstHitKills(activeAbility, unitsOnBoard, activeTurnUnitHex, splitHitPrompt.hexId, scorchedTiles);
+        handleSplitHitChoice(enough ? 'split' : 'same');
       } else if (attackKnockbackPrompt) {
         const ranged = activeTurnUnitHex ? getHexDistance(activeTurnUnitHex, attackKnockbackPrompt.hexId) > 1 : true;
-        const options = ranged ? attackKnockbackPrompt.options.filter((o) => o.tiles === 0) : attackKnockbackPrompt.options;
-        handleAttackKnockbackChoice(String((options.length ? pick(options) : attackKnockbackPrompt.options[0]).tiles));
+        const none = attackKnockbackPrompt.options.find((o) => o.tiles === 0);
+        const push = ranged
+          ? undefined
+          : [...attackKnockbackPrompt.options]
+              .sort((a, b) => b.tiles - a.tiles)
+              .find((o) => o.tiles > 0 && (!none || shouldCpuPush(unitsOnBoard, activeTurnUnitHex!, attackKnockbackPrompt.hexId, o.tiles, getCpuWorld())));
+        handleAttackKnockbackChoice(String((push ?? none ?? attackKnockbackPrompt.options[0]).tiles));
       } else if (pendingMomentumCharge) {
-        if (matchRandom() < 0.5) handleExecuteMomentumCharge(pendingMomentumCharge.nextHex);
-        else handleDeclineMomentumCharge();
+        handleExecuteMomentumCharge(pendingMomentumCharge.nextHex);
       } else if (pendingRabbleMove) {
-        const { choices, mustMove } = pendingRabbleMove;
-        if (choices.length > 0 && (mustMove || matchRandom() < 0.5)) handleExecuteRabbleMove(pick(choices));
+        const { choices, mustMove, unitHex } = pendingRabbleMove;
+        const to = unitsOnBoard[unitHex] ? planCpuFreeStep(unitsOnBoard, unitHex, choices, getCpuWorld(), mustMove) : null;
+        if (to) handleExecuteRabbleMove(to);
+        else if (mustMove && choices.length > 0) handleExecuteRabbleMove(pick(choices));
         else handleDeclineRabbleMove('skip');
       } else if (abilityReinforcePending) {
         finishAbilityReinforce([], false);
       } else if (readySpellChoice) {
-        // Ready Spell: which of its abilities to ready, at random
-        handleReadySpellChoice(pick(readySpellChoice.options).id);
+        // Ready Spell: which of its abilities to ready, the one that hits hardest
+        handleReadySpellChoice([...readySpellChoice.options].sort((a, b) => cpuDamageOf(b) - cpuDamageOf(a))[0].id);
       }
     }, 450);
     return () => clearTimeout(timer);
@@ -20394,21 +20417,24 @@ export default function App() {
 
   // ---- Endless: the computer's turns ----
   // One step at a time (choose a unit, an action, a target, ...), through the same handlers the player's clicks use.
-  // It acts at random but favours attacking (see game/cpuPlayer.ts). A step that changes nothing still moves the tick on.
+  // It looks a few actions ahead for the best it can do (see game/cpuBrain.ts), and thinks again after each one. A step that
+  // changes nothing still moves the tick on.
   const [cpuTick, setCpuTick] = useState(0);
   const cpuTurnRef = useRef<{
     key: string;
     steps: number;
-    moves: number;
     stageSteps: number;
-    failed: Set<string>;
-    charge?: string[]; // the path of the charge it's drawing
+    failed: Set<string>; // what it won't try (again) this turn: see planCpuAction's refused, and its cards' actions
+    tried?: { key: string; before: string }; // the last action it chose, and how its unit was then
+    promotedId?: string; // the promoted ability to use for the provider it chose
+    aim?: { clicks: string[]; at: number; finish?: number; finished?: boolean }; // the tiles to click for its ability, and how far it is
+    aimKey?: string; // the ability it's aiming, and for how many steps it has been
+    aimSteps?: number;
     reinforce?: string[]; // the tiles still to click for the card it's reinforcing
     assist?: string; // the tile for the Assist it's playing
   }>({
     key: '',
     steps: 0,
-    moves: 0,
     stageSteps: 0,
     failed: new Set()
   });
@@ -20479,7 +20505,7 @@ export default function App() {
     if (readySpellReact && !activeAbility && !multiStageState && !pendingFreeMove) return;
     const key = readySpellReact ? `react-${turnCount}` : `${turnCount}`;
     const t = cpuTurnRef.current;
-    if (t.key !== key) cpuTurnRef.current = { key, steps: 0, moves: 0, stageSteps: 0, failed: new Set() };
+    if (t.key !== key) cpuTurnRef.current = { key, steps: 0, stageSteps: 0, failed: new Set() };
     const turn = cpuTurnRef.current;
     turn.steps += 1;
     const random = matchRandom;
@@ -20516,46 +20542,66 @@ export default function App() {
     }
     if (lockedAssist && !activeAbility && !multiStageState && !pendingFreeMove) return;
 
-    // A free move offered after an attack: take a step toward the nearest enemy, or skip it
+    const world = getCpuWorld();
+
+    // A free move offered after an attack: to a better tile, or skip it
     if (pendingFreeMove && activeTurnUnitHex) {
-      const steps = getSurroundingHexes(activeTurnUnitHex).filter((h) => !unitsOnBoard[h]);
-      const here = distanceToNearestEnemy(activeTurnUnitHex, unitsOnBoard, ENDLESS_CPU);
-      const closer = steps.filter((h) => distanceToNearestEnemy(h, unitsOnBoard, ENDLESS_CPU) < here);
-      const dest =
-        closer.length && here > 1
-          ? closer[Math.floor(random() * closer.length)]
-          : pendingFreeMove.mustMove && steps.length
-            ? steps[Math.floor(random() * steps.length)]
-            : null;
-      if (dest) handleUnitMove(activeTurnUnitHex, dest);
-      else {
+      const dest = planCpuFreeStep(unitsOnBoard, activeTurnUnitHex, getSurroundingHexes(activeTurnUnitHex), world, Boolean(pendingFreeMove.mustMove));
+      // (one that's refused isn't tried again)
+      if (dest && !turn.failed.has(`free:${dest}`)) {
+        turn.failed.add(`free:${dest}`);
+        handleUnitMove(activeTurnUnitHex, dest);
+      } else {
         setPendingFreeMove(null);
         setIsMovingMode(false);
       }
       return;
     }
 
-    // An ability with several steps: pick targets until it is done, finish it when it can be, or give up
+    // The next tile to click for the ability it's using: its plan's, while that's still allowed, else the best one there is
+    const usedFrom = lockedAssist?.unitHex ?? activeTurnUnitHex;
+    const nextClick = (ability: CardAbility, legal: string[], isDrawn: boolean): string | null => {
+      if (!turn.aim && usedFrom && unitsOnBoard[usedFrom]) {
+        const aim = planCpuAim(ability, unitsOnBoard, usedFrom, world);
+        if (aim) turn.aim = { ...aim, at: 0 };
+      }
+      const planned = turn.aim?.clicks[turn.aim.at];
+      if (turn.aim && planned && (isDrawn || legal.includes(planned))) {
+        turn.aim.at += 1;
+        return planned;
+      }
+      return isDrawn || !usedFrom || !unitsOnBoard[usedFrom] ? null : planCpuClick(ability, legal, unitsOnBoard, usedFrom, world);
+    };
+
+    // An ability with several steps: its plan's clicks, finishing it when they're done, or giving up
     if (multiStageState) {
       turn.stageSteps += 1;
-      // A charge: along the path it planned, a tile at a time as a player clicks it, then carried out
-      if (turn.charge && isChargeFlightAbility(multiStageState.ability)) {
-        const next = turn.charge[multiStageState.targets.length];
-        if (turn.stageSteps > turn.charge.length + 2) {
-          turn.charge = undefined;
-          handleCancelMultiStage();
-        } else if (next) handleHexClick(next);
-        else handleFinishMultiStage();
+      const { ability, targets } = multiStageState;
+      const giveUp = () => {
+        if (turn.tried) turn.failed.add(turn.tried.key);
+        turn.failed.add(String(ability.baseAbilityId || ability.id));
+        turn.aim = undefined;
+        handleCancelMultiStage();
+      };
+      if (turn.stageSteps > (turn.aim?.clicks.length ?? 0) + 8) {
+        giveUp();
         return;
       }
-      const legal = Array.from(new Set([...validAttackHexes, ...(isAbilityTargetingAnyTile(multiStageState.ability) ? abilityRangeHexes : [])]));
-      const target = turn.stageSteps <= 6 ? chooseCpuTarget(multiStageState.ability, legal, unitsOnBoard, ENDLESS_CPU, random) : null;
-      if (target) handleHexClick(target);
-      else if (multiStageState.targets.length > 0) handleFinishMultiStage();
-      else {
-        turn.failed.add(multiStageState.ability.id);
-        handleCancelMultiStage();
+      if (turn.aim && turn.aim.finish === turn.aim.at && !turn.aim.finished) {
+        turn.aim.finished = true;
+        handleFinishMultiStage();
+        return;
       }
+      const isDrawn = isChargeFlightAbility(ability) || Boolean(getPathSpec(ability));
+      const legal = Array.from(new Set([...validAttackHexes, ...(isAbilityTargetingAnyTile(ability) ? abilityRangeHexes : [])]));
+      // (a step it may skip, e.g. Jab and Backstep's: only onto a better tile)
+      const mayStay = multiStageTargetInfo?.isOptional && targets.length > 0 && !turn.aim?.clicks[turn.aim.at] && legal.length > 0 && legal.every((h) => !unitsOnBoard[h]);
+      const target = mayStay
+        ? planCpuFreeStep(unitsOnBoard, multiStageState.casterHex, legal, world, false)
+        : nextClick(ability, legal, isDrawn && !turn.aim?.finished);
+      if (target) handleHexClick(target);
+      else if (targets.length > 0 && turn.stageSteps <= (turn.aim?.clicks.length ?? 0) + 5) handleFinishMultiStage();
+      else giveUp();
       return;
     }
     turn.stageSteps = 0;
@@ -20568,7 +20614,6 @@ export default function App() {
         const choosing = providerChain && providerChain.phase === 'choosing' && providerChain.parent.id === activeAbility.id ? providerChain : null;
         const choices = getQualifyingPromotedAbilities(activeAbility, providerCards(activeAbility, activeTurnUnit), activeTurnUnit).filter(
           (q) =>
-            isCpuUsableAbility(q.ability) &&
             !turn.failed.has(`${activeAbility.id}:${q.ability.id}`) &&
             (!choosing || canAddToChain(choosing, q.ability).allowed)
         );
@@ -20582,7 +20627,14 @@ export default function App() {
           setActiveAbility(null);
           return;
         }
-        const pickQ = choices[Math.floor(random() * choices.length)];
+        // (the one its plan was for, then the best of the rest)
+        const plannedQ = choices.find((q) => q.ability.id === turn.promotedId);
+        turn.promotedId = undefined;
+        const bestQ = plannedQ || !activeTurnUnitHex ? null : planCpuPromoted(activeAbility, choices, unitsOnBoard, activeTurnUnitHex, world);
+        const pickQ = plannedQ ?? choices.find((q) => q.ability.id === bestQ?.id) ?? choices[Math.floor(random() * choices.length)];
+        // (one chosen to be used later is aimed then)
+        if (choosing) turn.aim = undefined;
+        else if (!plannedQ) turn.aim = bestQ ? { clicks: bestQ.clicks, finish: bestQ.finish, at: 0 } : undefined;
         turn.failed.add(`${activeAbility.id}:${pickQ.ability.id}`);
         handlePromotedAbilitySelect(pickQ.ability, activeAbility);
         return;
@@ -20593,18 +20645,24 @@ export default function App() {
           setActiveAbility(null);
           return;
         }
-        handleHexClick(dropSpots[Math.floor(random() * dropSpots.length)]);
+        handleHexClick(planCpuChoice(dropSpots, unitsOnBoard, null, world) ?? dropSpots[0]);
         return;
       }
       const legal = isStraightLineAbility(activeAbility)
         ? validAttackHexes
         : Array.from(new Set([...validAttackHexes, ...(isAbilityTargetingAnyTile(activeAbility) ? abilityRangeHexes : [])]));
-      const target = chooseCpuTarget(activeAbility, legal, unitsOnBoard, ENDLESS_CPU, random);
+      const aimKey = `aim:${activeAbility.id}`;
+      turn.aimSteps = turn.aimKey === aimKey ? (turn.aimSteps ?? 0) + 1 : 1;
+      turn.aimKey = aimKey;
+      const target = turn.aimSteps <= 4 ? nextClick(activeAbility, legal, false) : null;
       if (target) {
         handleHexClick(target);
         return;
       }
+      if (turn.tried) turn.failed.add(turn.tried.key);
       turn.failed.add(String(activeAbility.baseAbilityId || activeAbility.id));
+      turn.aim = undefined;
+      turn.aimKey = undefined;
       setActiveAbility(null);
       // (a free ability already paid for by its provider can't be taken back: the AP is spent)
       if (activeAbility.prepaidByParent && activeTurnUnit && activeTurnUnit.currentAp <= 0) switchTurn(false);
@@ -20617,7 +20675,7 @@ export default function App() {
         const u = unitsOnBoard[h];
         return u.owner === ENDLESS_CPU && !u.card.isWall && u.card.ap > 0 && canChooseUnitForTurn(u, unitsOnBoard, ENDLESS_CPU).allowed;
       });
-      const hex = chooseCpuUnit(candidates, unitsOnBoard, ENDLESS_CPU, random);
+      const hex = planCpuUnit(candidates, unitsOnBoard, world);
       if (!hex) switchTurn(true);
       else handleHexClick(hex);
       return;
@@ -20625,57 +20683,20 @@ export default function App() {
 
     // An action for the unit taking the turn
     const unit = activeTurnUnit;
-    const usable = expandVariableCostAbilities([...(unit.card.abilities || []), ...(unit.grantedAbilities || [])]).filter(
-      (a) =>
-        isCpuUsableAbility(a) &&
-        !turn.failed.has(String(a.baseAbilityId || a.id)) &&
-        unit.currentAp >= getAbilityApCost(withCurrentCost(a, unit)) &&
-        canUseAbilityThisTurn(unit, a).allowed &&
-        !getAuraAbilityBlock(unit, a, unitsOnBoard) &&
-        // (a token ability whose limit is reached would be refused, e.g. Stone Wall with its wall already out)
-        !isTokenLimitReached(a, unitsOnBoard, ENDLESS_CPU)
-    );
-    const canMove =
-      turn.moves < 6 &&
-      !isUnitMovementDisabled(unit) &&
-      canOmnipresenceUnitMove(unit) &&
-      !getUniversalMoveBar(unit) &&
-      unit.currentAp >= getUniversalMoveCost(unit, unitsOnBoard);
-    // A campaign level's enemies that have started to charge (see data/story): the best charge it has, after a step that
-    // sets up a better one if it has the AP for both. With no enemy to charge over, it acts as usual.
-    const charge = storyLevel?.battle?.charge;
-    const enemiesLeft = Object.values(unitsOnBoard).filter((u) => u.owner === ENDLESS_CPU && u.card.type !== 'token' && !u.card.isWall).length;
-    const chargeAbility = charge && endlessWave >= storyWaves.length && enemiesLeft <= charge.whenEnemiesLeft ? unit.card.abilities?.find((a) => a.id === charge.abilityId) : undefined;
-    if (
-      chargeAbility &&
-      !turn.failed.has(chargeAbility.id) &&
-      !isUnitMovementDisabled(unit) &&
-      canUseAbilityThisTurn(unit, chargeAbility).allowed &&
-      !getAuraAbilityBlock(unit, chargeAbility, unitsOnBoard)
-    ) {
-      const chargeCost = getAbilityApCost(withCurrentCost(chargeAbility, unit));
-      const plan = planCpuCharge(chargeAbility, unit, activeTurnUnitHex, unitsOnBoard, random);
-      const stepTo =
-        canMove && unit.currentAp >= chargeCost + getUniversalMoveCost(unit, unitsOnBoard)
-          ? planCpuStepToCharge(chargeAbility, unit, activeTurnUnitHex, unitsOnBoard, plan, random)
-          : null;
-      if (stepTo) {
-        turn.moves += 1;
-        handleUnitMove(activeTurnUnitHex, stepTo);
-        return;
-      }
-      if (plan && unit.currentAp >= chargeCost) {
-        turn.charge = plan.path;
-        // (tried once a turn: a refused charge isn't tried again)
-        turn.failed.add(chargeAbility.id);
-        handleAbilityClick(chargeAbility);
-        return;
-      }
-    }
+    turn.aim = undefined;
+    turn.aimKey = undefined;
+    turn.promotedId = undefined;
+    // (what it tried last changed nothing, so the game refused it: not again this turn)
+    const state = `${activeTurnUnitHex}|${unit.currentAp}|${JSON.stringify(unit.usedTurnCounts || {})}`;
+    if (turn.tried?.before === state) turn.failed.add(turn.tried.key);
+    turn.tried = undefined;
+    const hasActed = unit.currentAp < (unit.turnStartingAp ?? unit.card.ap) || Object.keys(unit.usedTurnCounts || {}).length > 0;
+    const mustMoveFirst = Boolean(getMustMoveFirstBlock(unit, unitsOnBoard));
+    const { plan: action, gain } = planCpuAction(unitsOnBoard, activeTurnUnitHex, { ...world, mustMoveFirst }, turn.failed, 10, !hasActed);
     // Its cards: an Assist (free), reinforcing, or drawing, when that's better than what its unit could do
     if (cpuHasDeck && !tagTeam && !providerChain && !readySpellReact && !getMustMoveFirstBlock(unit, unitsOnBoard)) {
       const hand = player2Hand;
-      const canAttack = usable.some((a) => isCpuAttackAbility(a) && attackCouldReach(a, activeTurnUnitHex, unitsOnBoard, ENDLESS_CPU) && distanceToNearestEnemy(activeTurnUnitHex, unitsOnBoard, ENDLESS_CPU) <= 2);
+      const canAttack = action.kind === 'ability' && cpuDamageOf(action.ability) + (isPromotedAbilityProvider(action.ability) ? 1 : 0) > 0 && gain > 3;
       // (one a turn, decided once)
       if (!turn.failed.has('assist') && !getUniversalActionsBar(unit)) {
         turn.failed.add('assist');
@@ -20709,16 +20730,19 @@ export default function App() {
         return;
       }
     }
-    const action = chooseCpuAction(unit, activeTurnUnitHex, unitsOnBoard, usable, canMove, random);
     if (action.kind === 'end') {
       cpuEndTurn();
       return;
     }
     if (action.kind === 'move') {
-      turn.moves += 1;
+      turn.tried = { key: `move:${action.to}`, before: state };
       handleUnitMove(activeTurnUnitHex, action.to);
       return;
     }
+    const abilityKey = String(action.ability.baseAbilityId || action.ability.id);
+    turn.tried = { key: action.promotedId ? `${abilityKey}:${action.promotedId}` : abilityKey, before: state };
+    turn.promotedId = action.promotedId;
+    turn.aim = { clicks: action.clicks, finish: action.finish, at: 0 };
     handleAbilityClick(action.ability);
   };
 
@@ -21083,24 +21107,24 @@ export default function App() {
       <button
         onClick={() => setIsCameraOpen((open) => !open)}
         title={isCameraOpen ? 'Hide the camera controls' : 'Show the camera controls'}
-        className="self-center -mr-px px-0.5 py-3 rounded-l-md bg-stone-950/95 border border-r-0 border-stone-800 text-stone-400 hover:text-stone-100 transition-colors cursor-pointer"
+        className="self-center -mr-px px-0.5 py-3 bite-sm bite-tab-left bg-stone-950/95 border border-r-0 border-stone-800 text-stone-400 hover:text-stone-100 transition-colors cursor-pointer"
       >
         {isCameraOpen ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
       </button>
       {isCameraOpen && (
-        <div className="mr-2 flex items-center px-3 py-2 rounded-xl bg-stone-900/90 border border-stone-800 backdrop-blur-md whitespace-nowrap">
+        <div className="mr-2 flex items-center px-3 py-2 bite bg-stone-900/90 border border-stone-800 backdrop-blur-md whitespace-nowrap">
           <div ref={cameraContentRef} className="flex items-center gap-3">
           {/* Pan: hold an arrow */}
           <CameraPanPad onPan={panCamera} />
           <div className="flex flex-col justify-center gap-1.5">
             {/* Rotate */}
-            <div className="flex items-center bg-stone-950/80 border border-stone-800 rounded-lg p-0.5">
+            <div className="flex items-center bg-stone-950/80 border border-stone-800 bite button-bar p-0.5">
               <button
                 onClick={() => {
                   markCameraChange();
                   setBoardYawState((prev) => rotateYawToNextEdge(prev, -1));
                 }}
-                className="p-1.5 hover:bg-stone-800 rounded-md text-stone-300 hover:text-amber-400 transition-colors cursor-pointer"
+                className="p-1.5 hover:bg-stone-800 bite-sm text-stone-300 hover:text-amber-400 transition-colors cursor-pointer"
                 title="Rotate Board Left (to the next stop: a hex edge flat to the screen, or side-on)"
               >
                 <RotateCcw className="w-4 h-4" />
@@ -21111,20 +21135,20 @@ export default function App() {
                   markCameraChange();
                   setBoardYawState((prev) => rotateYawToNextEdge(prev, 1));
                 }}
-                className="p-1.5 hover:bg-stone-800 rounded-md text-stone-300 hover:text-amber-400 transition-colors cursor-pointer"
+                className="p-1.5 hover:bg-stone-800 bite-sm text-stone-300 hover:text-amber-400 transition-colors cursor-pointer"
                 title="Rotate Board Right (to the next stop: a hex edge flat to the screen, or side-on)"
               >
                 <RotateCw className="w-4 h-4" />
               </button>
             </div>
             {/* Zoom */}
-            <div className="flex items-center bg-stone-950/80 border border-stone-800 rounded-lg p-0.5">
+            <div className="flex items-center bg-stone-950/80 border border-stone-800 bite button-bar p-0.5">
               <button
                 onClick={() => {
                   markCameraChange();
                   setBoardZoom((prev) => Math.max(20, Math.round(prev - 10)));
                 }}
-                className="p-1.5 hover:bg-stone-800 rounded-md text-stone-300 hover:text-red-400 transition-colors cursor-pointer"
+                className="p-1.5 hover:bg-stone-800 bite-sm text-stone-300 hover:text-red-400 transition-colors cursor-pointer"
                 title="Zoom Out Board"
               >
                 <ZoomOut className="w-4 h-4" />
@@ -21135,7 +21159,7 @@ export default function App() {
                   markCameraChange();
                   setBoardZoom((prev) => Math.min(200, Math.round(prev + 10)));
                 }}
-                className="p-1.5 hover:bg-stone-800 rounded-md text-stone-300 hover:text-red-400 transition-colors cursor-pointer"
+                className="p-1.5 hover:bg-stone-800 bite-sm text-stone-300 hover:text-red-400 transition-colors cursor-pointer"
                 title="Zoom In Board"
               >
                 <ZoomIn className="w-4 h-4" />
@@ -21149,14 +21173,14 @@ export default function App() {
                   <button
                     onClick={() => cycleBoardBackground(-1)}
                     title={`Previous background (now: ${boardBackgroundName})`}
-                    className="p-1.5 rounded-lg bg-stone-950/80 border border-stone-800 text-emerald-400 hover:text-emerald-200 transition-colors cursor-pointer"
+                    className="p-1.5 bite bg-stone-950/80 border border-stone-800 text-emerald-400 hover:text-emerald-200 transition-colors cursor-pointer"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={() => cycleBoardBackground(1)}
                     title={`Next background (now: ${boardBackgroundName})`}
-                    className="p-1.5 rounded-lg bg-stone-950/80 border border-stone-800 text-emerald-400 hover:text-emerald-200 transition-colors cursor-pointer"
+                    className="p-1.5 bite bg-stone-950/80 border border-stone-800 text-emerald-400 hover:text-emerald-200 transition-colors cursor-pointer"
                   >
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
@@ -21166,7 +21190,7 @@ export default function App() {
                 onClick={resetToOriginalPerspective}
                 disabled={!isRotated}
                 aria-hidden={!isRotated}
-                className={`ml-auto flex items-center gap-1 px-2 py-1 bg-red-950 border border-red-700/80 hover:bg-red-900 text-red-400 text-xs font-mono font-bold rounded-lg cursor-pointer ${
+                className={`ml-auto flex items-center gap-1 px-2 py-1 bg-red-950 border border-red-700/80 hover:bg-red-900 text-red-400 text-xs font-mono font-bold bite cursor-pointer ${
                   isRotated ? '' : 'invisible'
                 }`}
                 title="Reset board to default perspective and zoom"
@@ -21341,7 +21365,7 @@ export default function App() {
           <button
             onClick={() => setIsVersionOpen((open) => !open)}
             title={isVersionOpen ? 'Hide the version' : 'Show the version'}
-            className="self-center px-0.5 py-1.5 rounded-md bg-[#231e1f] border border-[#433738] text-stone-400 hover:text-stone-100 transition-colors cursor-pointer"
+            className="self-center px-0.5 py-1.5 bite-sm bg-[#231e1f] border border-[#433738] text-stone-400 hover:text-stone-100 transition-colors cursor-pointer"
           >
             {isVersionOpen ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           </button>
@@ -21363,13 +21387,13 @@ export default function App() {
         </div>
 
         {/* Centred on the page bar whatever the width of the title or the right side (it lines up with the gallery bar's tab) */}
-        <nav className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-1.5 bg-[#231e1f] p-1 rounded-xl border border-[#433738] shadow-inner">
+        <nav className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-1.5 bg-[#231e1f] p-1 bite-lg button-bar border border-[#433738] shadow-inner">
           <button
             onClick={() => {
               if (activeTab !== 'play') setActiveTab('gallery');
             }}
             disabled={activeTab === 'play'}
-            className={`px-4 py-2 text-sm font-bold rounded-lg transition-colors ${
+            className={`px-4 py-2 text-sm font-bold bite transition-colors ${
               activeTab === 'play'
                 ? 'opacity-30 cursor-not-allowed text-stone-600'
                 : activeTab === 'gallery'
@@ -21385,7 +21409,7 @@ export default function App() {
               if (activeTab !== 'play') setActiveTab('deckbuilder');
             }}
             disabled={activeTab === 'play'}
-            className={`px-4 py-2 text-sm font-bold rounded-lg transition-colors ${
+            className={`px-4 py-2 text-sm font-bold bite transition-colors ${
               activeTab === 'play'
                 ? 'opacity-30 cursor-not-allowed text-stone-600'
                 : activeTab === 'deckbuilder'
@@ -21402,7 +21426,7 @@ export default function App() {
           <div className="relative" ref={volumeDropdownRef}>
             <button
               onClick={handleVolumeButtonClick}
-              className={`p-2.5 rounded-xl border transition-all flex items-center justify-center cursor-pointer ${
+              className={`p-2.5 bite-lg border transition-all flex items-center justify-center cursor-pointer ${
                 !isMuted
                   ? 'text-amber-400 bg-[#231e1f] border-[#433738] shadow-sm hover:text-amber-300 hover:border-amber-500/60'
                   : 'text-stone-400 hover:text-stone-200 bg-[#1c1819] border-[#382d2e] hover:border-[#433738]'
@@ -21420,7 +21444,7 @@ export default function App() {
             </button>
 
             {showVolumeDropdown && (
-              <div className="absolute right-0 top-full mt-2 w-60 p-3.5 bg-[#272021]/95 border border-[#433738] rounded-xl shadow-2xl backdrop-blur-md z-50 animate-in fade-in slide-in-from-top-2">
+              <div className="absolute right-0 top-full mt-2 w-60 p-3.5 bg-[#272021]/95 border border-[#433738] bite-lg shadow-2xl backdrop-blur-md z-50 animate-in fade-in slide-in-from-top-2">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-mono font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
                     <Volume2 className="w-3.5 h-3.5" />
@@ -21438,7 +21462,7 @@ export default function App() {
                   step="0.05"
                   value={isMuted ? 0 : volume}
                   onChange={(e) => handleSliderChange(parseFloat(e.target.value))}
-                  className="w-full accent-amber-400 cursor-pointer h-1.5 bg-stone-800 rounded-lg appearance-none"
+                  className="w-full accent-amber-400 cursor-pointer h-1.5 bg-stone-800 rounded-none appearance-none"
                 />
 
                 <div className="mt-3 pt-2.5 border-t border-[#433738]/80 text-[11px]">
@@ -21454,7 +21478,7 @@ export default function App() {
           <div className="relative" ref={gameMenuRef}>
             <button
               onClick={() => setIsGameMenuOpen((open) => !open)}
-              className={`p-2.5 rounded-xl border transition-all flex items-center justify-center cursor-pointer ${
+              className={`p-2.5 bite-lg border transition-all flex items-center justify-center cursor-pointer ${
                 isGameMenuOpen
                   ? 'text-amber-400 bg-[#231e1f] border-amber-500/60'
                   : 'text-stone-400 hover:text-stone-200 bg-[#1c1819] border-[#382d2e] hover:border-[#433738]'
@@ -21470,7 +21494,7 @@ export default function App() {
             {isGameMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full mt-2 w-72 p-1.5 bg-[#272021]/95 border border-[#433738] rounded-xl shadow-2xl backdrop-blur-md z-50 animate-in fade-in slide-in-from-top-2 flex flex-col"
+                className="absolute right-0 top-full mt-2 w-72 p-1.5 bg-[#272021]/95 border border-[#433738] bite-lg shadow-2xl backdrop-blur-md z-50 animate-in fade-in slide-in-from-top-2 flex flex-col"
               >
                 <a
                   role="menuitem"
@@ -21478,7 +21502,7 @@ export default function App() {
                   target="_blank"
                   rel="noopener"
                   onClick={() => setIsGameMenuOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-stone-200 hover:bg-[#3d3334] hover:text-stone-50 transition-colors"
+                  className="flex items-center gap-2.5 px-3 py-2.5 bite text-sm text-stone-200 hover:bg-[#3d3334] hover:text-stone-50 transition-colors"
                 >
                   <BookOpen className="w-4 h-4 text-amber-400 shrink-0" />
                   <span>Official Rules</span>
@@ -21489,7 +21513,7 @@ export default function App() {
                     setIsGameMenuOpen(false);
                     setIsNewsOpen(true);
                   }}
-                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-left text-stone-200 hover:bg-[#3d3334] hover:text-stone-50 transition-colors cursor-pointer"
+                  className="flex items-center gap-2.5 px-3 py-2.5 bite text-sm text-left text-stone-200 hover:bg-[#3d3334] hover:text-stone-50 transition-colors cursor-pointer"
                 >
                   <Newspaper className="w-4 h-4 text-amber-400 shrink-0" />
                   <span>News</span>
@@ -21500,7 +21524,7 @@ export default function App() {
                     setIsGameMenuOpen(false);
                     setIsFaqOpen(true);
                   }}
-                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-left text-stone-200 hover:bg-[#3d3334] hover:text-stone-50 transition-colors cursor-pointer"
+                  className="flex items-center gap-2.5 px-3 py-2.5 bite text-sm text-left text-stone-200 hover:bg-[#3d3334] hover:text-stone-50 transition-colors cursor-pointer"
                 >
                   <HelpCircle className="w-4 h-4 text-amber-400 shrink-0" />
                   <span>Frequently Asked Questions (FAQ)</span>
@@ -21509,11 +21533,11 @@ export default function App() {
                 <div
                   role="menuitem"
                   aria-disabled="true"
-                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-stone-500 cursor-default"
+                  className="flex items-center gap-2.5 px-3 py-2.5 bite text-sm text-stone-500 cursor-default"
                 >
                   <Globe className="w-4 h-4 shrink-0" />
                   <span>Visit EVIL Website</span>
-                  <span className="ml-auto text-[10px] font-mono uppercase tracking-wider text-stone-500 border border-stone-700 rounded px-1.5 py-0.5">
+                  <span className="ml-auto text-[10px] font-mono uppercase tracking-wider text-stone-500 border border-stone-700 bite-sm px-1.5 py-0.5">
                     Coming 2027
                   </span>
                 </div>
@@ -21524,7 +21548,7 @@ export default function App() {
                     role="menuitemcheckbox"
                     aria-checked={reloadEachTurn}
                     onClick={() => setReloadEachTurn((on) => !on)}
-                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-left text-stone-200 hover:bg-[#3d3334] hover:text-stone-50 transition-colors cursor-pointer border-t border-[#433738]/70 mt-1"
+                    className="flex items-center gap-2.5 px-3 py-2.5 bite text-sm text-left text-stone-200 hover:bg-[#3d3334] hover:text-stone-50 transition-colors cursor-pointer border-t border-[#433738]/70 mt-1"
                     title="At every turn end, reload the handed-over state and check that it re-captures to the same fingerprint"
                   >
                     <RefreshCw className={`w-4 h-4 shrink-0 ${reloadEachTurn ? 'text-emerald-400' : 'text-stone-500'}`} />
@@ -21543,12 +21567,12 @@ export default function App() {
             }}
             // (not until every card face is drawn: see the loading panel in CardImageContext)
             disabled={!cardsReady}
-            className={`flex items-center gap-2 px-6 py-2.5 text-base font-black transition-all rounded-xl shadow-md uppercase tracking-wider ${
+            className={`flex items-center gap-2 px-6 py-2.5 text-base font-black transition-all bite shadow-md uppercase tracking-wider ${
               !cardsReady
-                ? 'text-red-50/50 bg-red-950 ring-1 ring-red-900/60 cursor-not-allowed'
+                ? 'text-red-50/50 bg-red-950 cursor-not-allowed'
                 : activeTab === 'play'
-                ? 'bg-red-700 text-red-50 ring-2 ring-red-600 shadow-red-900/20'
-                : 'text-red-50 bg-red-800 hover:bg-red-700 ring-1 ring-red-600/60 cursor-pointer active:scale-95'
+                ? 'bg-red-700 text-red-50 shadow-red-900/20'
+                : 'text-red-50 bg-red-800 hover:bg-red-700 cursor-pointer active:scale-95'
             }`}
             title={cardsReady ? 'Choose how to play, then select decks and enter the match arena' : 'Loading the cards: Play opens once they are ready'}
           >
@@ -21563,7 +21587,7 @@ export default function App() {
           data-input-always
           onClick={() => setIsTopBarHidden((hidden) => !hidden)}
           title={isTopBarHidden ? 'Show the top bar' : 'Hide the top bar'}
-          className="absolute top-full left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-b-md bg-[#2f2829] border border-t-0 border-[#433738] text-stone-400 hover:text-stone-100 transition-colors cursor-pointer"
+          className="absolute top-full left-1/2 -translate-x-1/2 px-3 py-0.5 bite-sm bite-tab-down bg-[#2f2829] border border-t-0 border-[#433738] text-stone-400 hover:text-stone-100 transition-colors cursor-pointer"
         >
           {isTopBarHidden ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
         </button>
@@ -21578,7 +21602,7 @@ export default function App() {
       {reconnect && (
         <div
           data-input-always
-          className="fixed top-20 left-1/2 -translate-x-1/2 z-[75] max-w-[calc(100vw-32px)] px-5 py-3 rounded-xl bg-stone-900/95 border border-amber-700/80 text-amber-100 shadow-xl flex flex-col items-center gap-2 text-sm"
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-[75] max-w-[calc(100vw-32px)] px-5 py-3 bite-lg bg-stone-900/95 border border-amber-700/80 text-amber-100 shadow-xl flex flex-col items-center gap-2 text-sm"
         >
           <span className="font-bold">
             {reconnect.gaveUp
@@ -21593,15 +21617,15 @@ export default function App() {
                   setReconnect({ attempt: 1, gaveUp: false });
                   openSessionRoom();
                 }}
-                className="px-3 py-1 rounded-lg bg-amber-800 hover:bg-amber-700 text-amber-50 text-xs font-bold cursor-pointer"
+                className="px-3 py-1 bite bg-amber-800 hover:bg-amber-700 text-amber-50 text-xs font-bold cursor-pointer"
               >
                 Try again
               </button>
             )}
-            <button onClick={() => stopReconnecting(false)} className="px-3 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs cursor-pointer">
+            <button onClick={() => stopReconnecting(false)} className="px-3 py-1 bite bg-stone-800 hover:bg-stone-700 text-xs cursor-pointer">
               Continue here in hot seat
             </button>
-            <button onClick={() => stopReconnecting(true)} className="px-3 py-1 rounded-lg bg-stone-800 hover:bg-red-900 text-xs cursor-pointer">
+            <button onClick={() => stopReconnecting(true)} className="px-3 py-1 bite bg-stone-800 hover:bg-red-900 text-xs cursor-pointer">
               Leave match
             </button>
           </div>
@@ -21699,10 +21723,21 @@ export default function App() {
         />
       </div>
 
+      {/* An arena battle is over: everything goes black, and the player comes to on the campaign's own screen */}
+      {blackout && (
+        <div
+          data-story-blackout={blackout}
+          aria-hidden="true"
+          className="story-blackout fixed inset-0 z-[100] bg-black"
+          style={{ animationDuration: `${BLACKOUT_MS}ms`, animationDirection: blackout === 'falling' ? 'normal' : 'reverse' }}
+          key={blackout}
+        />
+      )}
+
       {/* Victory / Draw Modal (Rule 8) */}
       <div data-input-always>
         <VictoryModal
-          isOpen={isVictoryOpen}
+          isOpen={isVictoryOpen && !isHarmless}
           winner={winner}
           reason={victoryReason}
           title={
@@ -21710,13 +21745,21 @@ export default function App() {
               ? winner === 'player1' ? 'Victory!' : winner === 'draw' ? 'Draw' : 'Defeat'
               : endlessMode ? `Endless run over: wave ${endlessWave}` : undefined
           }
-          // (a campaign match: on to the map with its rewards, or a new campaign once it's lost; a draw can be tried again)
-          playAgainLabel={storyLevel ? (winner === 'player1' ? 'Continue' : winner === 'draw' ? 'Try Again' : 'New Campaign') : undefined}
+          // (a campaign match: on to the map with its rewards, or once it's lost, to a new campaign, or a choice of that and the last checkpoint; a draw can be tried again)
+          playAgainLabel={storyLevel ? (winner === 'player1' ? 'Continue' : winner === 'draw' ? 'Try Again' : hasCheckpoint() ? 'Continue' : 'New Campaign') : undefined}
           other={
             !storyLevel || winner === 'player1'
               ? undefined
               : winner === 'draw'
                 ? { label: 'Back to the Map', onClick: returnToStoryMap }
+                : hasCheckpoint()
+                ? {
+                    label: 'New Campaign',
+                    onClick: () => {
+                      startNewCampaign();
+                      returnToStoryMap();
+                    }
+                  }
                 : {
                     label: 'Main Menu',
                     onClick: () => {
@@ -21972,7 +22015,7 @@ export default function App() {
               {/* The card's flavour text (gallery only; written in src/data/flavourText.ts) */}
               {/* (one width and type size for every card: a longer passage just makes the box taller, downward) */}
               {SHOW_FLAVOUR_TEXT && (
-                <p className="mt-2 w-[300px] px-3 py-2 rounded-xl bg-stone-950/85 border border-stone-800 text-center font-serif italic text-sm leading-snug text-stone-300 whitespace-pre-line shadow-xl">
+                <p className="mt-2 w-[300px] px-3 py-2 bite bg-stone-950/85 border border-stone-800 text-center font-serif italic text-sm leading-snug text-stone-300 whitespace-pre-line shadow-xl">
                   {FLAVOUR_TEXT[previewStandee.card.id] || (
                     <span className="text-stone-500">Flavour text for {previewStandee.card.name} goes here.</span>
                   )}
@@ -21998,16 +22041,16 @@ export default function App() {
                         placeholder="Filter cards..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full pl-8 pr-3 py-1.5 bg-stone-900 border border-stone-700 rounded text-xs text-stone-200 placeholder:text-stone-500 focus:outline-hidden focus:border-sky-400"
+                        className="w-full pl-8 pr-3 py-1.5 bg-stone-900 border border-stone-700 bite-sm text-xs text-stone-200 placeholder:text-stone-500 focus:outline-hidden focus:border-sky-400"
                       />
                     </div>
 
-                    <div className="flex items-center gap-1 bg-stone-900 p-1 rounded border border-stone-800 text-xs">
+                    <div className="flex items-center gap-1 bg-stone-900 p-1 bite-sm button-bar border border-stone-800 text-xs">
                       {['all', 'basic', 'promote', 'tribute', 'fusion'].map((cat) => (
                         <button
                           key={cat}
                           onClick={() => setCategoryFilter(cat as typeof categoryFilter)}
-                          className={`px-2.5 py-1 rounded capitalize transition-colors cursor-pointer ${
+                          className={`px-2.5 py-1 bite-sm capitalize transition-colors cursor-pointer ${
                             categoryFilter === cat ? 'bg-red-800 text-red-50 font-bold' : 'text-stone-400 hover:text-stone-200'
                           }`}
                         >
@@ -22022,7 +22065,7 @@ export default function App() {
             <button
               onClick={() => setIsGalleryBarOpen((open) => !open)}
               title={isGalleryBarOpen ? 'Hide the search and filter bar' : 'Show the search and filter bar'}
-              className="absolute top-full left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-b-md bg-stone-950/95 border border-t-0 border-stone-800 text-stone-400 hover:text-stone-100 transition-colors cursor-pointer"
+              className="absolute top-full left-1/2 -translate-x-1/2 px-3 py-0.5 bite-sm bite-tab-down bg-stone-950/95 border border-t-0 border-stone-800 text-stone-400 hover:text-stone-100 transition-colors cursor-pointer"
             >
               {isGalleryBarOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </button>
@@ -22042,7 +22085,7 @@ export default function App() {
             </div>
 {/* ================= STANDARD BOTTOM NOTICE ================= */}
         {/* (the notice's text is in src/data/copyrightNotice.ts, shared with the deck editor) */}
-        <footer className="w-full mt-10 rounded-2xl border border-stone-800/80 bg-stone-900/90 py-3 px-6 text-center text-stone-400 leading-relaxed">
+        <footer className="w-full mt-10 bite-lg border border-stone-800/80 bg-stone-900/90 py-3 px-6 text-center text-stone-400 leading-relaxed">
           <div className="max-w-4xl mx-auto">
             <p className="font-serif text-stone-400" style={{ fontSize: '8pt', lineHeight: '1.45' }}>
               {COPYRIGHT_NOTICE}
@@ -22091,14 +22134,14 @@ export default function App() {
             {/* Online: whose input the game is waiting on (clicks are blocked meanwhile on the other screen). Not in
                 Endless, where the banner below gives the wave throughout. */}
             {isWaitingForOpponent && !endlessMode && (
-              <div className="w-full text-center px-4 py-3 rounded-xl bg-stone-900/95 border-2 border-red-800/80 text-red-100 text-2xl font-title shadow-xl slow-pulse" style={pulseInStep()}>
+              <div className="w-full text-center px-4 py-3 bite bg-stone-900/95 border-2 border-red-800/80 text-red-100 text-2xl font-title shadow-xl slow-pulse" style={pulseInStep()}>
                 Waiting for opponent…
               </div>
             )}
             {/* Endless (single player): the banner gives the wave instead, for the whole match */}
             {endlessMode && (gamePhase === 'setup' || gamePhase === 'playing') && !winner ? (
-              <div className="w-full text-center px-4 py-3 rounded-xl bg-stone-900/95 border-2 border-amber-500/80 text-amber-200 text-xl font-title shadow-xl slow-pulse" style={pulseInStep()}>
-                {storyLevel
+              <div className="w-full text-center px-4 py-3 bite bg-stone-900/95 border-2 border-amber-500/80 text-amber-200 text-xl font-title shadow-xl slow-pulse" style={pulseInStep()}>
+                {storyLevel && !isArena
                   ? cpuHasDeck && gamePhase === 'setup'
                     ? activePlayer === ENDLESS_PLAYER ? 'Set up your units' : 'The enemy is setting up'
                     : endlessWave === 0 && !cpuHasDeck
@@ -22111,12 +22154,12 @@ export default function App() {
               !isWaitingForOpponent &&
               (gamePhase === 'setup' || gamePhase === 'playing') &&
               !winner && (
-                <div className="w-full text-center px-4 py-3 rounded-xl bg-stone-900/95 border-2 border-emerald-600/80 text-emerald-200 text-2xl font-title shadow-xl slow-pulse" style={pulseInStep()}>
+                <div className="w-full text-center px-4 py-3 bite bg-stone-900/95 border-2 border-emerald-600/80 text-emerald-200 text-2xl font-title shadow-xl slow-pulse" style={pulseInStep()}>
                   Your turn!
                 </div>
               )
             )}
-            <div className="w-full pointer-events-auto flex rounded-xl overflow-hidden border border-stone-700 shadow-xl backdrop-blur-md bg-stone-950/95">
+            <div className="w-full pointer-events-auto flex bite-lg overflow-hidden border border-stone-700 shadow-xl backdrop-blur-md bg-stone-950/95">
               {(['player1', 'player2'] as PlayerId[]).map((p) => {
                 const isP1 = p === 'player1';
                 const name = endlessMode && p === ENDLESS_CPU ? 'Computer' : isP1 ? 'Player 1' : 'Player 2';
@@ -22170,7 +22213,7 @@ export default function App() {
             {/* Feedback Message */}
             <div className="flex items-center gap-3">
               {feedbackMessage && (
-                <div className="px-5 py-2 bg-stone-900/95 border border-amber-400/90 text-amber-200 text-sm font-mono font-bold rounded-xl shadow-2xl backdrop-blur-md flex items-center gap-2.5 animate-in fade-in slide-in-from-top-2 pointer-events-none">
+                <div className="px-5 py-2 bg-stone-900/95 border border-amber-400/90 text-amber-200 text-sm font-mono font-bold bite-lg shadow-2xl backdrop-blur-md flex items-center gap-2.5 animate-in fade-in slide-in-from-top-2 pointer-events-none">
                   <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
                   <span>{feedbackMessage}</span>
                 </div>
@@ -22194,7 +22237,7 @@ export default function App() {
                 }
                 setActiveTab('gallery');
               }}
-              className="pointer-events-auto flex items-center gap-2 px-4.5 py-2 bg-stone-900/80 hover:bg-stone-900 text-stone-400 hover:text-rose-400 border border-stone-800 hover:border-rose-900/80 rounded-xl text-sm font-mono transition-all shadow-md cursor-pointer"
+              className="pointer-events-auto flex items-center gap-2 px-4.5 py-2 bg-stone-900/80 hover:bg-stone-900 text-stone-400 hover:text-rose-400 border border-stone-800 hover:border-rose-900/80 bite text-sm font-mono transition-all shadow-md cursor-pointer"
               title="Leave active match and unlock tabs"
             >
               <Lock className="w-4 h-4 text-amber-500" />
@@ -22205,7 +22248,7 @@ export default function App() {
               <button
                 data-input-always
                 onClick={askConcede}
-                className="pointer-events-auto ml-2 flex items-center gap-2 px-4 py-2 bg-stone-900/80 hover:bg-stone-900 text-stone-400 hover:text-amber-300 border border-stone-800 hover:border-amber-900/80 rounded-xl text-sm font-mono transition-all shadow-md cursor-pointer"
+                className="pointer-events-auto ml-2 flex items-center gap-2 px-4 py-2 bg-stone-900/80 hover:bg-stone-900 text-stone-400 hover:text-amber-300 border border-stone-800 hover:border-amber-900/80 bite text-sm font-mono transition-all shadow-md cursor-pointer"
                 title="Give up the match: your opponent wins"
               >
                 <span>Concede</span>
@@ -22332,7 +22375,7 @@ export default function App() {
                 {/* The units' HP, armour and status badges, drawn flat over the board so they stay sharp (the board's
                     floating banners sit above them) */}
                 <div ref={setStandeeBadgeLayer} className="absolute inset-0 pointer-events-none z-30" />
-                {storyLevel && <SpeechBubble layer={standeeBadgeLayer} speech={speech} />}
+                {storyLevel && speeches.map((s) => <SpeechBubble key={s.id} layer={standeeBadgeLayer} speech={s} />)}
               </div>
 
               {/* The battlefield's top right, under Leave Match: one big card. It's the card in focus: the hand card last
@@ -22401,10 +22444,10 @@ export default function App() {
                   <div className="relative flex flex-col" style={{ minHeight: cameraHeight }}>
                   {renderCameraFlyout()}
 
-                  <div className="w-full flex-1 bg-stone-900/95 border border-stone-700/80 rounded-xl shadow-xl p-3 backdrop-blur-md flex flex-col gap-2 select-none animate-in fade-in">
+                  <div className="w-full flex-1 bg-stone-900/95 border border-stone-700/80 bite-lg shadow-xl p-3 backdrop-blur-md flex flex-col gap-2 select-none animate-in fade-in">
                     <div className="flex items-center justify-between gap-1">
                       <div
-                        className={`self-start px-3 py-1 rounded-full text-[11px] font-mono font-black uppercase tracking-wider border shadow-md ${
+                        className={`self-start px-3 py-1 bite-sm text-[11px] font-mono font-black uppercase tracking-wider border shadow-md ${
                           activePlayer === 'player1'
                             ? 'bg-sky-950 border-sky-400 text-sky-200'
                             : 'bg-rose-950 border-rose-500 text-rose-200'
@@ -22413,7 +22456,7 @@ export default function App() {
                         {activePlayer === 'player1' ? "Player 1's Setup Turn" : "Player 2's Setup Turn"}
                       </div>
                       {/* Indicator throughout reinforcement phase */}
-                      <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 text-[10px] font-mono font-bold shadow-xs">
+                      <div className="flex items-center gap-1.5 px-2 py-0.5 bite-sm bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 text-[10px] font-mono font-bold shadow-xs">
                         <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
                         <span className="font-title text-xs tracking-wider">Reinforce Phase</span>
                       </div>
@@ -22425,7 +22468,7 @@ export default function App() {
                     <button
                       onClick={() => setIsCycleModalOpen(true)}
                       disabled={activePlayer === 'player1' ? p1HasCycled : p2HasCycled}
-                      className={`w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-all cursor-pointer ${
+                      className={`w-full flex items-center justify-center gap-1.5 px-3 py-1.5 bite text-xs font-mono font-bold border transition-all cursor-pointer ${
                         !(activePlayer === 'player1' ? p1HasCycled : p2HasCycled)
                           ? 'bg-stone-800 hover:bg-sky-950 text-sky-300 border-sky-600/60 hover:border-sky-400 shadow-sm'
                           : 'opacity-40 cursor-not-allowed bg-stone-900 border-stone-800 text-stone-500'
@@ -22437,10 +22480,10 @@ export default function App() {
                     </button>
                     <button
                       onClick={handleSetupStartClick}
-                      className={`w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg font-serif font-black text-xs uppercase tracking-wider transition-all cursor-pointer shadow-md ${
+                      className={`w-full flex items-center justify-center gap-2 px-3 py-1.5 bite font-serif font-black text-xs uppercase tracking-wider transition-all cursor-pointer shadow-md ${
                         setupConsecutiveStarts === 1
-                          ? 'bg-emerald-500 hover:bg-emerald-400 text-stone-950 ring-2 ring-emerald-300 animate-pulse'
-                          : 'bg-amber-500 hover:bg-amber-400 text-stone-950 ring-1 ring-amber-300'
+                          ? 'bg-emerald-500 hover:bg-emerald-400 text-stone-950 animate-pulse'
+                          : 'bg-amber-500 hover:bg-amber-400 text-stone-950'
                       }`}
                       title={
                         setupConsecutiveStarts === 1

@@ -9,7 +9,7 @@ type OnwardLine = string | { text: string; cutOffBy: string };
  */
 export const ONWARD_LINES: Record<string, OnwardLine[]> = {
   coward_knight: ['Do we have to?', 'If you insist…'],
-  braggart_knight: ['Let’s go team!', 'This should be no problem!'],
+  braggart_knight: ['Let’s go, team!', 'This should be no problem!'],
   foolish_mage: ['What were we doing again?', 'Hey! Something shiny this way!'],
   show_off_mage: ['I’ll burn us a trail!', 'Anyone need some potion before we go on?'],
   training_fighter: ['I think we’re really starting to get the hang of this!', 'Our hard work is paying off!'],

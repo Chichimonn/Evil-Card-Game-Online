@@ -149,7 +149,7 @@ export default function GameLogPanel({ entries, handoffStatus, viewer, open, onT
       {!inline && (
       <button
         onClick={onToggle}
-        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-900/90 border border-stone-800 text-xs font-mono font-bold backdrop-blur-md drop-shadow-xl cursor-pointer transition-colors ${
+        className={`flex items-center gap-1.5 px-2.5 py-1.5 bite bg-stone-900/90 border border-stone-800 text-xs font-mono font-bold backdrop-blur-md drop-shadow-xl cursor-pointer transition-colors ${
           open ? 'text-amber-300' : 'text-stone-300 hover:text-amber-300'
         }`}
         title={open ? 'Hide the match log' : 'Show the match log'}
@@ -162,7 +162,7 @@ export default function GameLogPanel({ entries, handoffStatus, viewer, open, onT
       {inline && !open && (
         <button
           onClick={onToggle}
-          className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-stone-900/95 border border-stone-700/80 shadow-2xl backdrop-blur-md text-xs font-mono text-stone-300 hover:text-amber-300 cursor-pointer"
+          className="w-full flex items-center justify-between px-3 py-1.5 bite-lg bg-stone-900/95 border border-stone-700/80 shadow-2xl backdrop-blur-md text-xs font-mono text-stone-300 hover:text-amber-300 cursor-pointer"
           title="Show the match log"
         >
           <span className="flex items-center gap-2 font-title text-sm">
@@ -175,7 +175,7 @@ export default function GameLogPanel({ entries, handoffStatus, viewer, open, onT
         <div
           className={`${
             inline ? 'w-full' : 'absolute bottom-full right-0 mb-2 z-[60] w-[min(420px,calc(100vw-32px))]'
-          } flex flex-col rounded-xl bg-stone-950/95 border border-stone-700 shadow-2xl text-xs font-mono`}
+          } flex flex-col bite-lg bg-stone-950/95 border border-stone-700 shadow-2xl text-xs font-mono`}
           style={expanded ? { height: maxHeight } : undefined}
         >
           <div className="flex items-center justify-between px-3 py-1.5 border-b border-stone-800">
@@ -218,7 +218,7 @@ export default function GameLogPanel({ entries, handoffStatus, viewer, open, onT
                   )}
                   <div
                     data-log-row="entry"
-                    className={`${KIND_STYLE[e.kind]} rounded px-1 -mx-1 ${flashing ? 'log-flash' : ''}`}
+                    className={`${KIND_STYLE[e.kind]} bite-chip px-1 -mx-1 ${flashing ? 'log-flash' : ''}`}
                     // (a re-render mid-flash carries on where it was)
                     style={flashing ? { animationDelay: `-${age}ms` } : undefined}
                   >

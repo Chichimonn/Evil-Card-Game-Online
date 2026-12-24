@@ -53,17 +53,17 @@ export const CycleModal: React.FC<CycleModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in select-none">
-      <div className="w-full max-w-4xl bg-stone-900 border-2 border-sky-500/80 rounded-2xl shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col">
+      <div className="w-full max-w-4xl bg-stone-900 border-2 border-sky-500/80 bite-lg shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="px-6 py-4 bg-stone-950 border-b border-stone-800 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-sky-950 border border-sky-400 text-sky-300">
+            <div className="p-2 bite-lg bg-sky-950 border border-sky-400 text-sky-300">
               <RefreshCw className="w-5 h-5 animate-spin" style={{ animationDuration: '8s' }} />
             </div>
             <div>
               <h3 className="font-serif font-black text-lg text-stone-100 flex items-center gap-2">
                 <span>Cycle Cards</span>
-                <span className={`text-xs px-2 py-0.5 rounded font-mono ${isPlayer1 ? 'bg-sky-950 text-sky-300 border border-sky-700' : 'bg-rose-950 text-rose-300 border border-rose-700'}`}>
+                <span className={`text-xs px-2 py-0.5 bite-sm font-mono ${isPlayer1 ? 'bg-sky-950 text-sky-300 border border-sky-700' : 'bg-rose-950 text-rose-300 border border-rose-700'}`}>
                   {isPlayer1 ? 'Player 1' : 'Player 2'}
                 </span>
               </h3>
@@ -74,7 +74,7 @@ export const CycleModal: React.FC<CycleModalProps> = ({
           </div>
           <button
             onClick={onCancel}
-            className="p-1.5 text-stone-400 hover:text-stone-200 rounded-lg hover:bg-stone-800 transition-colors cursor-pointer"
+            className="p-1.5 text-stone-400 hover:text-stone-200 bite hover:bg-stone-800 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -127,7 +127,7 @@ export const CycleModal: React.FC<CycleModalProps> = ({
 
           {/* Preview Column */}
           {previewCard && (
-            <div className="w-60 sm:w-64 shrink-0 hidden md:flex flex-col items-center justify-center p-3 bg-stone-950/70 rounded-xl border border-stone-800">
+            <div className="w-60 sm:w-64 shrink-0 hidden md:flex flex-col items-center justify-center p-3 bg-stone-950/70 bite-lg border border-stone-800">
               <CardPreview card={previewCard} customArtUrl={customArtMap[previewCard.id]} />
             </div>
           )}
@@ -142,16 +142,16 @@ export const CycleModal: React.FC<CycleModalProps> = ({
           <div className="flex items-center gap-3">
             <button
               onClick={onCancel}
-              className="px-4 py-2 text-xs font-semibold text-stone-400 hover:text-stone-200 rounded-lg hover:bg-stone-800 cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-stone-400 hover:text-stone-200 bite hover:bg-stone-800 cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={() => onConfirmCycle(selectedIndices)}
               disabled={selectedIndices.length === 0}
-              className={`flex items-center gap-2 px-6 py-2.5 rounded-xl font-serif font-black text-xs uppercase tracking-wider transition-all cursor-pointer ${
+              className={`flex items-center gap-2 px-6 py-2.5 bite font-serif font-black text-xs uppercase tracking-wider transition-all cursor-pointer ${
                 selectedIndices.length > 0
-                  ? 'bg-red-800 hover:bg-red-700 text-red-50 shadow-lg ring-2 ring-red-600'
+                  ? 'bg-red-800 hover:bg-red-700 text-red-50 shadow-lg'
                   : 'bg-stone-800 text-stone-500 cursor-not-allowed'
               }`}
             >

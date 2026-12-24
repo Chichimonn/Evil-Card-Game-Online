@@ -87,18 +87,18 @@ export const LootModal: React.FC<LootModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in select-none">
-      <div className="w-full max-w-4xl bg-stone-900 border-2 border-amber-500/80 rounded-2xl shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col">
+      <div className="w-full max-w-4xl bg-stone-900 border-2 border-amber-500/80 bite-lg shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="px-6 py-4 bg-stone-950 border-b border-stone-800 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-amber-950 border border-amber-400 text-amber-300 shadow-lg shadow-amber-500/10">
+            <div className="p-2.5 bite-lg bg-amber-950 border border-amber-400 text-amber-300 shadow-lg shadow-amber-500/10">
               <Coins className="w-6 h-6 animate-pulse" />
             </div>
             <div>
               <h3 className="font-serif font-black text-lg text-amber-200 flex items-center gap-2">
                 <span>{sourceTitle}: Loot {count}</span>
                 <span
-                  className={`text-xs px-2 py-0.5 rounded font-mono ${
+                  className={`text-xs px-2 py-0.5 bite-sm font-mono ${
                     isPlayer1
                       ? 'bg-sky-950 text-sky-300 border border-sky-700'
                       : 'bg-rose-950 text-rose-300 border border-rose-700'
@@ -167,7 +167,7 @@ export const LootModal: React.FC<LootModalProps> = ({
 
                     {/* Freshly drawn tag indicator */}
                     {isJustDrawn && !isSelected && (
-                      <div className="absolute top-1.5 left-1.5 z-20 flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/90 text-stone-950 font-mono font-bold text-[9px] shadow-md pointer-events-none">
+                      <div className="absolute top-1.5 left-1.5 z-20 flex items-center gap-0.5 px-1.5 py-0.5 bite-chip bg-amber-500/90 text-stone-950 font-mono font-bold text-[9px] shadow-md pointer-events-none">
                         <Sparkles className="w-2.5 h-2.5" />
                         <span>Drawn</span>
                       </div>
@@ -179,7 +179,7 @@ export const LootModal: React.FC<LootModalProps> = ({
                         <div className="w-7 h-7 rounded-full bg-amber-400 text-stone-950 flex items-center justify-center font-black shadow-lg">
                           <Check className="w-4 h-4 stroke-[3]" />
                         </div>
-                        <span className="px-2 py-0.5 rounded bg-black/80 border border-amber-400 text-amber-300 font-mono font-bold text-[10px] shadow-lg text-center">
+                        <span className="px-2 py-0.5 bite-sm bg-black/80 border border-amber-400 text-amber-300 font-mono font-bold text-[10px] shadow-lg text-center">
                           {orderLabel}
                         </span>
                       </div>
@@ -192,7 +192,7 @@ export const LootModal: React.FC<LootModalProps> = ({
 
           {/* Preview Column */}
           {previewCard && (
-            <div className="w-60 sm:w-64 shrink-0 hidden md:flex flex-col items-center justify-center p-3 bg-stone-950/70 rounded-xl border border-stone-800">
+            <div className="w-60 sm:w-64 shrink-0 hidden md:flex flex-col items-center justify-center p-3 bg-stone-950/70 bite-lg border border-stone-800">
               <CardPreview card={previewCard} customArtUrl={customArtMap[previewCard.id]} />
             </div>
           )}
@@ -227,9 +227,9 @@ export const LootModal: React.FC<LootModalProps> = ({
             <button
               onClick={() => onConfirmLoot(selectedIndices)}
               disabled={selectedIndices.length !== targetCount}
-              className={`flex items-center gap-2 px-6 py-2.5 rounded-xl font-serif font-black text-xs uppercase tracking-wider transition-all cursor-pointer ${
+              className={`flex items-center gap-2 px-6 py-2.5 bite font-serif font-black text-xs uppercase tracking-wider transition-all cursor-pointer ${
                 selectedIndices.length === targetCount
-                  ? 'bg-amber-400 hover:bg-amber-300 text-stone-950 shadow-lg ring-2 ring-amber-300'
+                  ? 'bg-amber-400 hover:bg-amber-300 text-stone-950 shadow-lg'
                   : 'bg-stone-800 text-stone-500 cursor-not-allowed'
               }`}
             >

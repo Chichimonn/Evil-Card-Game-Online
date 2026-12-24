@@ -26307,6 +26307,139 @@ export const initialCardsData: CardsDataSchema = {
           ]
         }
       ]
+    },
+    {
+      "id": "avatar_of_rolling_plains",
+      "set": "Deepest Woods",
+      "name": "Avatar of Rolling Plains",
+      "type": "unit",
+      "basic": false,
+      "reinforce": {
+        "mode": "tribute",
+        "count": 3,
+        "requirement": [
+          [
+            "Plant"
+          ],
+          [
+            "Warden"
+          ]
+        ]
+      },
+      "hp": 33,
+      "ap": 4,
+      "art": "art/avatar_of_rolling_plains.png",
+      "passives": [
+        {
+          "id": "soothing_aura",
+          "name": "Soothing Aura",
+          "trigger": "friendlyUnitStartsTurnSurroundingSelf",
+          "text": "If another friendly unit starts its turn surrounding this one, heal up to 2 damage from that unit.",
+          "effects": [
+            {
+              "type": "heal",
+              "target": "unitStartingTurn",
+              "amount": 2
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "brutish_bash",
+          "name": "Brutish Bash",
+          "cost": 1,
+          "tags": [
+            "melee"
+          ],
+          "text": "Deals 8 damage. Then, for each time this ability has already been used this turn, heal 2 damage from the target.",
+          "effects": [
+            {
+              "type": "damage",
+              "amount": 8,
+              "hits": 1
+            },
+            {
+              "type": "heal",
+              "target": "target",
+              "amount": {
+                "perPreviousUseThisTurn": 2
+              },
+              "timing": "afterDamage"
+            }
+          ]
+        },
+        {
+          "id": "woolen_roll",
+          "name": "Woolen Roll",
+          "cost": 1,
+          "range": [
+            1,
+            1
+          ],
+          "rangeText": "1",
+          "rangeIsMoveDistance": true,
+          "target": "tile",
+          "targetText": "move 1 tile in the same row",
+          "limits": {
+            "maxPerTurn": 2
+          },
+          "text": "Move this unit 1 tile in the same row for free. This unit may move over other units this way. Then, if this unit is not alone on its tile, it deals all enemy units on the tile 8 damage, then move it to an empty surrounding tile for free. Use up to twice per turn.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "tile": "target",
+              "free": true,
+              "sameRow": true,
+              "ignoreUnitsInWay": true,
+              "ifOccupiedLandAround": true
+            },
+            {
+              "type": "damage",
+              "amount": 8,
+              "hits": 1,
+              "target": "enemyUnitsMovedOnto"
+            }
+          ]
+        },
+        {
+          "id": "battering_ram",
+          "name": "Battering Ram",
+          "cost": 2,
+          "range": [
+            1,
+            1
+          ],
+          "rangeText": "1",
+          "rangeIsMoveDistance": true,
+          "target": "emptyTile",
+          "targetText": "move 1 tile",
+          "limits": {
+            "oncePerTurn": true
+          },
+          "text": "Move this unit 1 tile for free. Then, if there is an enemy unit on the next tile in the direction moved, deal 12 damage to that unit and apply knockback 1. Use only once per turn.",
+          "effects": [
+            {
+              "type": "move",
+              "target": "self",
+              "tile": "target",
+              "free": true
+            },
+            {
+              "type": "damage",
+              "amount": 12,
+              "hits": 1,
+              "target": "enemyInDirectionMoved"
+            },
+            {
+              "type": "knockback",
+              "target": "enemyInDirectionMoved",
+              "distance": 1
+            }
+          ]
+        }
+      ]
     }
   ]
 };

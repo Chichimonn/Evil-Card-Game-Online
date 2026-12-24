@@ -328,4 +328,7 @@ export const FLAVOUR_TEXT: Record<string, string> = {
   "heavy_machine_operator": "", // Heavy Machine Operator
   "solid_bunker": "", // Solid Bunker
   "demolition_crane": "", // Demolition Crane
+
+  // ---- Deepest Woods ----
+  "avatar_of_rolling_plains": "", // Avatar of Rolling Plains
 };

@@ -1,9 +1,12 @@
 import { unitCost } from '../game/endless';
 import type { CardItem } from '../types/card';
-import type { StoryLevel } from './story';
+import type { StoryLevel, StoryReward } from './story';
+import type { ArenaResult } from './storyArena';
 import type { ShopStock } from './storyShop';
+import type { BrawlResult, TownVisit } from './storyTown';
 import { MAX_COPIES } from '../utils/deckText';
 import { isCreature } from './creatures';
+import { pack } from './storyPacks';
 import { getCardClasses, hasClass, nameHasWord } from '../utils/unitClasses';
 
 /**
@@ -79,6 +82,9 @@ export interface BattleResult {
   overkills: number; // the waves in which an enemy was overkilled by OVERKILL_FOR_GOLD damage or more
   lost: number; // the player's units that died
   returned?: number; // gold stolen from the player before the battle, theirs again on top of what it's worth
+  found?: number; // it's only this much, just found (see storyTown)
+  quest?: boolean; // it was a quest: twice the gold
+  arena?: { beaten: number; lost: number }; // in an arena: only the Threat Levels of the units beaten and lost count (see storyArena)
 }
 
 export const OVERKILL_FOR_GOLD = 3;
@@ -91,11 +97,12 @@ export const LEAST_GOLD_FOR_DECK = 5;
  * The gold for a battle won: 1 a wave, 1 more for each with an overkill, less 1 for each unit lost, and 3 on top (never less than
  * none). Against an enemy deck it's 15, less 1 for each unit lost, and never less than 5.
  */
-export const getBattleGold = ({ deck, waves, overkills, lost }: BattleResult): number =>
-  deck ? Math.max(LEAST_GOLD_FOR_DECK, GOLD_FOR_DECK - lost) : Math.max(0, waves + overkills - lost + GOLD_FOR_WINNING);
+export const getBattleGold = ({ deck, waves, overkills, lost, arena, found, quest }: BattleResult): number =>
+  found ?? (quest ? 2 : 1) * (arena ? Math.max(0, arena.beaten - arena.lost) : deck ? Math.max(LEAST_GOLD_FOR_DECK, GOLD_FOR_DECK - lost) : Math.max(0, waves + overkills - lost + GOLD_FOR_WINNING));
 
 /** A campaign in progress: the cards the player has, the deck they made of them, and the levels they've finished. */
 export interface CampaignRun {
+  id?: string; // which campaign this is, so it isn't taken back to one saved in another (none: started before they had one)
   owned: StoryDeckEntry[];
   deck: StoryDeckEntry[];
   completed: string[]; // level ids
@@ -103,6 +110,7 @@ export interface CampaignRun {
   forks?: Record<string, string>; // the level taken at each fork the player has set off from
   given?: string[]; // ids of the levels whose conversation has given its cards
   seenIntros?: string[]; // ids of the maps whose intro has played
+  checkpoints?: string[]; // ids of the levels whose checkpoint they've been asked at since finishing them (see StoryMap's checkpoint)
   gold?: number; // to spend (see getBattleGold)
   stolenGold?: number; // taken from them in a level's conversation, until they finish that level (see StoryLine's takesGold)
   newGold?: BattleResult; // the battle just won, whose gold (already in theirs) hasn't been shown to them yet
@@ -116,6 +124,16 @@ export interface CampaignRun {
   onwardSaid?: string[]; // what's been said on Onward! tiles (see storyOnward)
   items?: string[]; // bought in a shop, or found (see storyShop's SHOP_ITEMS)
   shops?: Record<string, ShopStock>; // what each shop visited has for sale, by its level's id
+  declined?: string[]; // ids of the levels the player passed by, on their own answer (they count as finished too)
+  arenas?: Record<string, number>; // how many levels the player had finished when they were last at each arena, by its level's id (see storyArena)
+  arenaResult?: ArenaResult; // the arena battle just fought, whose prize the player hasn't been given yet
+  towns?: Record<string, TownVisit>; // the player's time in each town, by its level's id (see storyTown)
+  brawlResult?: BrawlResult; // the tavern brawl just fought, until the player has come to
+  fortune?: string[]; // the fortune they paid for: the cards the next shop they come to will have
+  quest?: string; // the level (its id) a quest from the guild hall is waiting at
+  questsDone?: number; // how many quests they've finished
+  replayed?: number; // how many of those were at a level they had finished before (each counts as another level finished: see storyShop's countLevels)
+  epilogue?: string; // the level just won, whose epilogue hasn't been heard yet (its id)
   inBattle?: boolean; // a level's battle is being played (still set when the campaign is opened: it was left unfinished)
 }
 
@@ -139,6 +157,43 @@ export function saveCampaign(run: CampaignRun): CampaignRun {
   return run;
 }
 
+// The campaign as it was at the checkpoint the player last saved at: a lost campaign goes back to it, and the next chapter starts from it
+const CHECKPOINT_KEY = 'evil_cg_campaign_checkpoint';
+// And as it was at the start of the chapter it's in, saved by itself (apart from the one above, which is the player's to replace)
+const CHAPTER_START_KEY = 'evil_cg_campaign_chapter_start';
+
+export interface CampaignCheckpoint {
+  map: string; // the chapter's map (its id)
+  level?: string; // the checkpoint (its level's id), which is also which way out of the chapter they take (none: a chapter's start)
+  savedAt: string;
+  run: CampaignRun;
+  decks: string | null; // the decks saved in its deck editor, as they're stored
+}
+
+/**
+ * Saves the campaign at a checkpoint, in place of the one saved before. It's a copy, apart from the campaign in progress: what
+ * happens in that afterwards (playing on, losing it, starting another) leaves it alone, and losing goes back to it. False if it couldn't be saved.
+ */
+export function saveCheckpoint(run: CampaignRun, map: string, level: string): boolean {
+  try {
+    const checkpoint: CampaignCheckpoint = { map, level, savedAt: new Date().toISOString(), run, decks: localStorage.getItem(CAMPAIGN_DECKS_KEY) };
+    localStorage.setItem(CHECKPOINT_KEY, JSON.stringify(checkpoint));
+    return true;
+  } catch {
+    return false; // (no storage, or no room in it)
+  }
+}
+
+/** Saves the campaign as it is at the start of a chapter after the first: a player who loses in it starts that chapter over. */
+export function saveChapterStart(run: CampaignRun, map: string): void {
+  try {
+    const start: CampaignCheckpoint = { map, savedAt: new Date().toISOString(), run, decks: localStorage.getItem(CAMPAIGN_DECKS_KEY) };
+    localStorage.setItem(CHAPTER_START_KEY, JSON.stringify(start));
+  } catch {
+    // (no storage, or no room in it: losing goes back to the last checkpoint, or to a new campaign)
+  }
+}
+
 /** Starts a new campaign with a newly rolled deck. */
 export function startNewCampaign(): CampaignRun {
   try {
@@ -147,7 +202,7 @@ export function startNewCampaign(): CampaignRun {
     // (no storage)
   }
   const deck = rollStartingDeck();
-  return saveCampaign({ owned: deck, deck, completed: [] });
+  return saveCampaign({ id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, owned: deck, deck, completed: [] });
 }
 
 // The cards won in a campaign saved before it kept track of which are new, newest first: they come after the starting
@@ -160,19 +215,21 @@ const getWonCardIds = (owned: StoryDeckEntry[]): string[] => {
     .reverse();
 };
 
-/** The campaign in progress, else (the first time in) a new one. */
-export function loadCampaign(): CampaignRun {
-  try {
-    const saved = JSON.parse(localStorage.getItem(CAMPAIGN_KEY) || 'null');
-    if (isCardList(saved?.deck)) {
-      return {
+// A campaign out of storage, with only what's sound in it (null: there isn't one)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const readRun = (saved: any): CampaignRun | null =>
+  !isCardList(saved?.deck)
+    ? null
+    : {
         deck: saved.deck,
         owned: isCardList(saved.owned) ? saved.owned : saved.deck,
         completed: Array.isArray(saved.completed) ? saved.completed : [],
+        ...(typeof saved.id === 'string' ? { id: saved.id } : {}),
         ...(typeof saved.map === 'string' ? { map: saved.map } : {}),
         ...(saved.forks && typeof saved.forks === 'object' ? { forks: saved.forks } : {}),
         ...(Array.isArray(saved.given) ? { given: saved.given } : {}),
         seenIntros: Array.isArray(saved.seenIntros) ? saved.seenIntros : [],
+        ...(Array.isArray(saved.checkpoints) ? { checkpoints: saved.checkpoints } : {}),
         ...(typeof saved.gold === 'number' ? { gold: saved.gold } : {}),
         ...(typeof saved.stolenGold === 'number' ? { stolenGold: saved.stolenGold } : {}),
         ...(saved.newGold && typeof saved.newGold === 'object' ? { newGold: saved.newGold } : {}),
@@ -186,22 +243,75 @@ export function loadCampaign(): CampaignRun {
         ...(Array.isArray(saved.onwardSaid) ? { onwardSaid: saved.onwardSaid } : {}),
         ...(Array.isArray(saved.items) ? { items: saved.items } : {}),
         ...(saved.shops && typeof saved.shops === 'object' ? { shops: saved.shops } : {}),
+        ...(Array.isArray(saved.declined) ? { declined: saved.declined } : {}),
+        ...(saved.arenas && typeof saved.arenas === 'object' ? { arenas: saved.arenas } : {}),
+        ...(saved.arenaResult && typeof saved.arenaResult === 'object' ? { arenaResult: saved.arenaResult } : {}),
+        ...(saved.towns && typeof saved.towns === 'object' ? { towns: saved.towns } : {}),
+        ...(saved.brawlResult && typeof saved.brawlResult === 'object' ? { brawlResult: saved.brawlResult } : {}),
+        ...(Array.isArray(saved.fortune) ? { fortune: saved.fortune } : {}),
+        ...(typeof saved.quest === 'string' ? { quest: saved.quest } : {}),
+        ...(typeof saved.questsDone === 'number' ? { questsDone: saved.questsDone } : {}),
+        ...(typeof saved.replayed === 'number' ? { replayed: saved.replayed } : {}),
+        ...(typeof saved.epilogue === 'string' ? { epilogue: saved.epilogue } : {}),
         ...(saved.inBattle === true ? { inBattle: true } : {})
       };
-    }
+
+/** The campaign in progress, else (the first time in) a new one. */
+export function loadCampaign(): CampaignRun {
+  try {
+    const run = readRun(JSON.parse(localStorage.getItem(CAMPAIGN_KEY) || 'null'));
+    if (run) return run;
   } catch {
     // (unreadable: a new one)
   }
   return currentRun ?? startNewCampaign();
 }
 
+const readSave = (key: string): CampaignCheckpoint | null => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || 'null');
+    const run = readRun(saved?.run);
+    return run && { ...saved, run: { ...run, inBattle: undefined } };
+  } catch {
+    return null;
+  }
+};
+
+// What the campaign in progress goes back to if it's lost: its own last save, at a checkpoint or the start of a chapter. If it
+// has none, the last checkpoint saved, though that's from another campaign.
+const loadCheckpoint = (): CampaignCheckpoint | null => {
+  const { id } = loadCampaign();
+  const checkpoint = readSave(CHECKPOINT_KEY);
+  const own = [checkpoint, readSave(CHAPTER_START_KEY)].filter((s): s is CampaignCheckpoint => s !== null && s.run.id === id);
+  return own.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)))[0] ?? checkpoint;
+};
+
+/** Whether there's a save for the campaign in progress to go back to if it's lost. */
+export const hasCheckpoint = (): boolean => loadCheckpoint() !== null;
+
+/**
+ * A battle is lost: the player goes back to the campaign as it was last saved, at a checkpoint or the start of the chapter, without
+ * anything they've done since. (With none saved, a new campaign starts.)
+ */
+export function loseCampaign(): CampaignRun {
+  const checkpoint = loadCheckpoint();
+  if (!checkpoint) return startNewCampaign();
+  try {
+    if (typeof checkpoint.decks === 'string') localStorage.setItem(CAMPAIGN_DECKS_KEY, checkpoint.decks);
+    else localStorage.removeItem(CAMPAIGN_DECKS_KEY);
+  } catch {
+    // (no storage)
+  }
+  return saveCampaign(checkpoint.run);
+}
+
 /**
  * The campaign as the player comes to its map. It's a roguelike: losing a battle or leaving one ends the campaign, and a
- * new one starts. That includes closing or reloading the page partway through one, which is only found out here.
+ * new one starts, or the player goes back to their last save (see loseCampaign). That includes closing or reloading the page partway through one, which is only found out here.
  */
 export function openCampaign(): CampaignRun {
   const run = loadCampaign();
-  return run.inBattle ? startNewCampaign() : run;
+  return run.inBattle ? loseCampaign() : run;
 }
 
 /** Marks that a level's battle has started, or has ended without a loss (e.g. a draw). */
@@ -219,6 +329,9 @@ const POINTS_FOR_BONUS = 10;
 const BONUS_CARD = 'simian_sovereign';
 const BONUS_CARD_CHANCE = 0.2;
 
+// Every this many quests, the reward has a 4 AP unit too
+const QUESTS_FOR_STRONG = 2;
+
 /** The chance that a defeated enemy leaves its card, where they can (see StoryReward's drops): 6%, less 1% for each Threat Level it has. */
 export const getDropChance = (card: CardItem): number => Math.max(0, 6 - unitCost(card)) / 100;
 
@@ -228,6 +341,18 @@ const asksFor = (upgrade: CardItem, cls: string): boolean => ((upgrade.reinforce
 // in particular, so it matches none)
 const isUpgradeFor = (upgrade: CardItem, basic: CardItem): boolean =>
   ((upgrade.reinforce?.requirement ?? []) as string[][]).some((slot) => slot.some((word) => word === '*' || nameHasWord(basic, word)));
+
+// Whether a fusion or tribute can be made out of basic units the player has: a different copy for each thing it asks for (a
+// fusion that asks for one thing asks it of all of them), and any others for the rest
+const canMakeFrom = (upgrade: CardItem, basics: CardItem[]): boolean => {
+  const { mode, count = 0, requirement } = upgrade.reinforce ?? {};
+  const asked = (requirement ?? []) as string[][];
+  const slots = mode === 'fusion' && asked.length === 1 ? Array<string[]>(count).fill(asked[0]) : asked;
+  const fill = (slot: number, left: CardItem[]): boolean =>
+    slot === slots.length ||
+    left.some((c, i) => slots[slot].some((word) => word === '*' || nameHasWord(c, word)) && fill(slot + 1, left.filter((_, k) => k !== i)));
+  return basics.length >= count && fill(0, basics);
+};
 
 /**
  * Picks a level's reward cards. The random ones are all different, and never a card the reward always gives, a 4 AP unit,
@@ -339,26 +464,62 @@ export function rollReward(
       return false;
     });
     // And one more for certain, from any of the others the player has room for
-    const left = kept.filter((cardId) => !isFull(cardId));
+    const left = reward.drops === 'chance' ? [] : kept.filter((cardId) => !isFull(cardId));
     if (left.length > 0) give(left[Math.floor(random() * left.length)]);
-    else if (kept.length > 0) deny(kept[Math.floor(random() * kept.length)]);
+    else if (kept.length > 0 && reward.drops !== 'chance') deny(kept[Math.floor(random() * kept.length)]);
   }
-  (reward.random ?? []).forEach(({ count, set, cls, not, creatures, basic, fought, newFirst, reroll }) => {
+  // (only sets with enough of both kinds of card to fill a pack)
+  const inPacks = allCards.filter((c) => c.set && c.ap < TOO_MUCH_AP_FOR_RANDOM && c.type !== 'token' && !c.isWall && !c.sittingOut && !c.storyOnly);
+  const packSets = [...new Set(inPacks.map((c) => c.set!))].filter((set) =>
+    pack(set).every(({ count, basic }) => inPacks.filter((c) => c.set === set && Boolean(c.basic) === basic).length >= count)
+  );
+  const packs: NonNullable<StoryReward['random']> = [];
+  for (let i = reward.packs ?? 0; i > 0 && packSets.length > 0; i--) packs.push(...pack(packSets.splice(Math.floor(random() * packSets.length), 1)[0]));
+  [...(reward.random ?? []), ...packs].forEach(({ count, set, cls, not, creatures, basic, fought, newFirst, reroll }) => {
     const isOf = (c: CardItem, name: string) => (basic ? hasClass(c, name) : asksFor(c, name));
     addRandom(
       count,
-      (c) => (!fought || foughtIds.includes(c.id)) && (!set || c.set === set) && (!cls || isOf(c, cls)) && !not?.some((name) => isOf(c, name)) && (!creatures || isCreature(c)) && Boolean(c.basic) === basic,
+      (c) => (!fought || foughtIds.includes(c.id)) && (!set || c.set === set) && (!cls || isOf(c, cls)) && !not?.some((name) => isOf(c, name)) && (!creatures || isCreature(c)) && (basic === undefined || Boolean(c.basic) === basic),
       newFirst,
       reroll?.times,
       reroll && ((c) => reroll.classes.some((name) => isOf(c, name)))
     );
   });
+  if (reward.unowned) {
+    allCards
+      .filter((c) => c.basic && hasClass(c, reward.unowned!) && c.type !== 'token' && !c.isWall && !c.sittingOut && !c.storyOnly && copies(c.id) === 0)
+      .forEach((c) => !out.some((e) => e.cardId === c.id) && give(c.id));
+  }
+  if (reward.topUp) {
+    const { cls, to } = reward.topUp;
+    const fits = (c?: CardItem) => Boolean(c?.basic && hasClass(c, cls));
+    const have = [...owned, ...out].reduce((sum, e) => sum + (fits(allCards.find((c) => c.id === e.cardId)) ? e.count : 0), 0);
+    if (have < to) addRandom(to - have, fits);
+  }
   if (reward.upgrades) {
     const basics = allCards.filter((c) => c.basic && deck.some((e) => e.cardId === c.id));
     addRandom(reward.upgrades, (c) => !c.basic && basics.some((b) => isUpgradeFor(c, b)));
   }
-  if (hasBonus) {
+  if (reward.tributes) {
+    const { count, of } = reward.tributes;
+    const basics = allCards.filter((c) => c.basic && copies(c.id) > 0);
+    const canMake = (c: CardItem) => !c.reinforce?.requirement?.length || basics.some((b) => isUpgradeFor(c, b));
+    addRandom(count, (c) => c.reinforce?.mode === 'tribute' && c.reinforce.count === of && canMake(c));
+  }
+  if (reward.usable4Ap) {
+    const { copiesOfFirst, not } = reward.usable4Ap;
     const strong = allCards.filter((c) => c.ap >= TOO_MUCH_AP_FOR_RANDOM && c.type !== 'token' && !c.isWall && !c.sittingOut && !c.storyOnly);
+    const basics = allCards.filter((c) => c.basic).flatMap((c) => Array<CardItem>(copies(c.id)).fill(c));
+    const free = strong.filter((c) => !not.includes(c.id) && !isFull(c.id));
+    const usable = free.filter((c) => canMakeFrom(c, basics));
+    const unowned = usable.filter((c) => copies(c.id) === 0);
+    const card = pickFrom([...(unowned.length > 0 ? unowned : usable.length > 0 ? usable : free)]);
+    const isFirst = !strong.some((c) => copies(c.id) > 0);
+    for (let i = isFirst ? copiesOfFirst : 1; card && i > 0; i--) give(card.id);
+  }
+  const bonuses: string[] = [];
+  for (let i = (hasBonus ? 1 : 0) + (reward.strong ? 1 : 0); i > 0; i--) {
+    const strong = allCards.filter((c) => !bonuses.includes(c.id) && c.ap >= TOO_MUCH_AP_FOR_RANDOM && c.type !== 'token' && !c.isWall && !c.sittingOut && !c.storyOnly);
     const sets = new Set(out.map((e) => allCards.find((c) => c.id === e.cardId)?.set));
     const matching = strong.filter((c) => c.set && sets.has(c.set));
     const others = strong.filter((c) => c.id !== BONUS_CARD);
@@ -367,8 +528,10 @@ export function rollReward(
     const first = isBonusCard ? strong.find((c) => c.id === BONUS_CARD) : pickFrom(pool);
     // (one they have enough of: another one, once, and if they have enough of that too it's worth points again)
     const card = first && isFull(first.id) ? pickFrom(pool) : first;
-    if (card && !isFull(card.id)) give(card.id);
-    else if (first) deny(first.id);
+    if (card && !isFull(card.id)) {
+      give(card.id);
+      bonuses.push(card.id);
+    } else if (first) deny(first.id);
   }
   return { cards: out, points };
 }
@@ -425,11 +588,17 @@ export function chooseUpgrade(run: CampaignRun, to: string): CampaignRun {
   });
 }
 
+/** Whether there's nothing more to do at a level (one the player passed by, but may return to, isn't finished). */
+export const isFinished = (run: CampaignRun, level: StoryLevel): boolean =>
+  run.completed.includes(level.id) && !(level.mayReturn && run.declined?.includes(level.id));
+
+const without = (ids: string[] = [], id: string) => ids.filter((i) => i !== id);
+
 /** Passes a level by, on the player's own answer: it's behind them, with nothing won. */
 export const declineLevel = (run: CampaignRun, level: StoryLevel): CampaignRun =>
-  run.completed.includes(level.id)
+  isFinished(run, level)
     ? run
-    : saveCampaign({ ...run, completed: [...run.completed, level.id] });
+    : saveCampaign({ ...run, completed: [...without(run.completed, level.id), level.id], declined: [...without(run.declined, level.id), level.id] });
 
 export const addCards = (owned: StoryDeckEntry[], cards: StoryDeckEntry[]): StoryDeckEntry[] => {
   const next = owned.map((e) => ({ ...e }));
@@ -460,6 +629,15 @@ export const takesGold = (level: StoryLevel): boolean => Boolean(level.dialogue?
 export const stealGold = (run: CampaignRun): CampaignRun =>
   run.gold ? saveCampaign({ ...run, gold: 0, stolenGold: (run.stolenGold ?? 0) + run.gold }) : run;
 
+/** Each starter card's kills with a battle's added (battleKills: by the killer's card). */
+export function addKills(before: Record<string, number> = {}, battleKills: Record<string, number>): Record<string, number> {
+  const kills = { ...before };
+  FIXED_CARDS.forEach(({ cardId }) => {
+    if (battleKills[cardId]) kills[cardId] = (kills[cardId] ?? 0) + battleKills[cardId];
+  });
+  return kills;
+}
+
 /**
  * Finishes a level: the first time, its reward cards join the player's (and wait in newCards to be shown), and starter
  * cards with enough kills come up to be replaced (see upgrades). battleKills: the kills in its battle, by the killer's card.
@@ -472,13 +650,13 @@ export function completeLevel(
   joined: StoryDeckEntry[] = [], // enemies who came over to the player's side in its battle
   result?: BattleResult // how its battle went, for its gold (none: it had no battle)
 ): CampaignRun {
-  const kills = { ...(before.kills ?? {}) };
-  FIXED_CARDS.forEach(({ cardId }) => {
-    if (battleKills[cardId]) kills[cardId] = (kills[cardId] ?? 0) + battleKills[cardId];
-  });
+  const kills = addKills(before.kills, battleKills);
   const run: CampaignRun = { ...before, inBattle: undefined, kills };
-  if (run.completed.includes(level.id)) return saveCampaign(run);
-  const { cards: won, points } = level.reward ? rollReward(level, run, allCards, joined) : { cards: [], points: run.points };
+  const isQuest = Boolean(level.quest) && run.quest === level.id;
+  if (isFinished(run, level) && !isQuest) return saveCampaign(run);
+  const questsDone = (run.questsDone ?? 0) + (isQuest ? 1 : 0);
+  const reward = isQuest && questsDone % QUESTS_FOR_STRONG === 0 ? { ...level.reward, strong: true } : level.reward;
+  const { cards: won, points } = reward ? rollReward({ ...level, reward }, run, allCards, joined) : { cards: [], points: run.points };
   const owned = addCards(run.owned, won);
   const wonIds = won.map((e) => e.cardId);
   const upgrades = [...(run.upgrades ?? [])];
@@ -494,16 +672,20 @@ export function completeLevel(
   }
   const returned = (takesGold(level) && run.stolenGold) || 0;
   const isPaid = Boolean(result && level.reward);
+  const paid = { ...result!, ...(isQuest ? { quest: true } : {}) };
   return saveCampaign({
     ...run,
     owned,
     ...(upgrades.length > 0 ? { upgrades } : {}),
     untouched: markNew(run, wonIds),
-    completed: [...run.completed, level.id],
+    completed: [...without(run.completed, level.id), level.id],
+    ...(run.declined?.includes(level.id) ? { declined: without(run.declined, level.id) } : {}),
+    ...(level.epilogue ? { epilogue: level.id } : {}),
     ...(points === undefined ? {} : { points }),
-    ...(isPaid || returned ? { gold: (run.gold ?? 0) + returned + (isPaid ? getBattleGold(result!) : 0) } : {}),
+    ...(isPaid || returned ? { gold: (run.gold ?? 0) + returned + (isPaid ? getBattleGold(paid) : 0) } : {}),
     ...(returned ? { stolenGold: undefined } : {}),
-    ...(isPaid ? { newGold: { ...result!, ...(returned ? { returned } : {}) } } : {}),
+    ...(isPaid ? { newGold: { ...paid, ...(returned ? { returned } : {}) } } : {}),
+    ...(isQuest ? { quest: undefined, questsDone, ...(isFinished(run, level) ? { replayed: (run.replayed ?? 0) + 1 } : {}) } : {}),
     ...(level.onward && level.battle?.waves ? { onwardWaves: level.battle.waves.length } : {}),
     ...(joined.length > 0 ? { joined: [...(run.joined ?? []), ...joined.map((e) => e.cardId)] } : {}),
     ...(won.length > 0 ? { newCards: won } : {})

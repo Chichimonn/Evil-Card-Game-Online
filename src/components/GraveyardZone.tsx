@@ -98,12 +98,12 @@ export const GraveyardZone: React.FC<GraveyardZoneProps> = ({
                 <CardThumbnail card={topCard} customArtUrl={customArtMap[topCard.id]} />
               </div>
               <div className="absolute inset-0 bg-black/40 group-hover:bg-black/10 transition-colors z-10 flex items-center justify-center">
-                <div className="p-1.5 rounded-full bg-stone-950/80 border border-stone-700 text-sky-400 opacity-0 group-hover:opacity-100 transition-opacity shadow-lg">
+                <div className="p-1.5 bite-sm bg-stone-950/80 border border-stone-700 text-sky-400 opacity-0 group-hover:opacity-100 transition-opacity shadow-lg">
                   <Eye className="w-4 h-4" />
                 </div>
               </div>
               {cards.length > 1 && (
-                <div className="absolute bottom-1 right-1 z-20 px-1 py-0.2 rounded bg-stone-950/90 border border-stone-700 text-[10px] font-mono font-bold text-stone-300 shadow-md">
+                <div className="absolute bottom-1 right-1 z-20 px-1 py-0.2 bite-sm bg-stone-950/90 border border-stone-700 text-[10px] font-mono font-bold text-stone-300 shadow-md">
                   +{cards.length - 1}
                 </div>
               )}
@@ -126,13 +126,13 @@ export const GraveyardZone: React.FC<GraveyardZoneProps> = ({
           onClick={closeGraveyard}
         >
           <div 
-            className="w-full max-w-4xl max-h-[85vh] bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
+            className="w-full max-w-4xl max-h-[90%] bg-stone-900 border border-stone-800 bite-lg shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-stone-800 flex items-center justify-between bg-stone-950">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-stone-800 text-stone-300">
+                <div className="p-2 bite bg-stone-800 text-stone-300">
                   <Skull className="w-5 h-5" />
                 </div>
                 <div>
@@ -144,7 +144,7 @@ export const GraveyardZone: React.FC<GraveyardZoneProps> = ({
               </div>
               <button
                 onClick={closeGraveyard}
-                className="p-1.5 text-stone-400 hover:text-stone-200 rounded-lg hover:bg-stone-800 transition-colors cursor-pointer"
+                className="p-1.5 text-stone-400 hover:text-stone-200 bite hover:bg-stone-800 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -165,12 +165,12 @@ export const GraveyardZone: React.FC<GraveyardZoneProps> = ({
                         onClick={() => setOpenCard(card)}
                         onMouseEnter={() => onHoverCard?.(card)}
                         onMouseLeave={() => onHoverCard?.(null)}
-                        className="flex flex-col gap-1.5 bg-stone-950 p-2 rounded-xl border border-stone-800 hover:border-sky-500/50 transition-colors group relative cursor-pointer"
+                        className="flex flex-col gap-1.5 bg-stone-950 p-2 bite-lg border border-stone-800 hover:border-sky-500/50 transition-colors group relative cursor-pointer"
                       >
                         <div className="w-full aspect-[5/7] rounded-lg overflow-hidden relative shadow-md">
                           <CardThumbnail card={card} customArtUrl={customArtMap[card.id]} />
                           {count > 1 && (
-                            <div className="absolute top-1.5 right-1.5 z-20 px-2 py-0.5 rounded-full bg-sky-500 text-stone-950 text-xs font-mono font-black shadow-lg">
+                            <div className="absolute top-1.5 right-1.5 z-20 px-2 py-0.5 bite-chip bg-sky-500 text-stone-950 text-xs font-mono font-black shadow-lg">
                               ×{count}
                             </div>
                           )}
@@ -194,7 +194,7 @@ export const GraveyardZone: React.FC<GraveyardZoneProps> = ({
             <div className="px-6 py-3 border-t border-stone-800 bg-stone-950 text-right">
               <button
                 onClick={closeGraveyard}
-                className="px-4 py-1.5 text-xs font-mono font-bold bg-stone-800 hover:bg-stone-700 text-stone-200 rounded-lg transition-colors cursor-pointer"
+                className="px-4 py-1.5 text-xs font-mono font-bold bg-stone-800 hover:bg-stone-700 text-stone-200 bite transition-colors cursor-pointer"
               >
                 Close
               </button>
@@ -212,7 +212,7 @@ export const GraveyardZone: React.FC<GraveyardZoneProps> = ({
         >
           <button
             onClick={() => setOpenCard(null)}
-            className="absolute top-4 right-4 p-2 text-stone-300 hover:text-white rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700 transition-colors cursor-pointer"
+            className="absolute top-4 right-4 p-2 text-stone-300 hover:text-white bite bg-stone-900/80 hover:bg-stone-800 border border-stone-700 transition-colors cursor-pointer"
             aria-label="Back to the graveyard"
           >
             <X className="w-5 h-5" />

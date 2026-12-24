@@ -12,10 +12,13 @@ import { CardThumbnail } from './CardThumbnail';
 import { SPEECH_BOX, SPEECH_TAIL, speechMs } from './SpeechBubble';
 
 // Title text with a dark outline, as a level's name has on the map
-const TITLE_OUTLINE: React.CSSProperties = { WebkitTextStroke: '6px #0c0a09', paintOrder: 'stroke' };
+export const TITLE_OUTLINE: React.CSSProperties = { WebkitTextStroke: '6px #0c0a09', paintOrder: 'stroke' };
 
-/** The shopkeeper, at the top right over the counter's edge. They shake and say thanks when something's bought (bought: how many things so far). */
-const Shopkeeper: React.FC<{ card: CardItem; thanks: string; bought: number }> = ({ card, thanks, bought }) => {
+/**
+ * The shopkeeper, at the top right over the counter's edge. They shake and say thanks when something's bought (bought: how many
+ * things so far). asking: what they're saying meanwhile, for as long as it's given.
+ */
+export const Shopkeeper: React.FC<{ card: CardItem; thanks?: string; bought: number; asking?: string; height?: string }> = ({ card, thanks = '', bought, asking, height = '46%' }) => {
   const art = useProcessedArt(getCardArtPaths(card), true);
   const ref = useRef<HTMLDivElement>(null);
   const [saying, setSaying] = useState(false);
@@ -32,15 +35,15 @@ const Shopkeeper: React.FC<{ card: CardItem; thanks: string; bought: number }> =
     return () => clearTimeout(timer);
   }, [bought, thanks]);
   return (
-    <div className="absolute right-[1%] top-[1%] z-10 h-[46%] pointer-events-none select-none">
+    <div className="absolute right-[1%] top-[1%] z-10 pointer-events-none select-none" style={{ height }}>
       <div ref={ref} data-shop-keeper className="h-full">
         {art.status === 'ready' ? (
           <img src={art.src} alt={card.name} draggable={false} className="h-full w-auto max-w-none drop-shadow-[0_12px_24px_rgba(0,0,0,0.7)]" />
         ) : null}
       </div>
-      {saying && (
+      {(asking || (saying && thanks)) && (
         <div key={bought} role="status" data-shop-speech className={`${SPEECH_BOX} !absolute right-[calc(100%+0.75rem)] top-[22%] origin-right`}>
-          {thanks}
+          {asking ?? thanks}
           <span className={SPEECH_TAIL} style={{ left: 'calc(100% + 1.5px)', top: '50%', transform: 'translate(-50%, -50%) rotate(-45deg)' }} />
         </div>
       )}
@@ -69,7 +72,8 @@ export const StoryShopScreen: React.FC<{
   cardOf: (id: string) => CardItem | undefined; // (characters too)
   onRun: (run: CampaignRun) => void;
   onLeave: () => void;
-}> = ({ level, run, allCards, customArtMap, cardOf, onRun, onLeave }) => {
+  leaveLabel?: string;
+}> = ({ level, run, allCards, customArtMap, cardOf, onRun, onLeave, leaveLabel = 'Back to the map' }) => {
   const [bought, setBought] = useState<{ count: number; item?: string }>({ count: 0 });
   const keeper = level.shop?.keeper;
   const keeperCard = keeper && cardOf(keeper.id);
@@ -78,14 +82,14 @@ export const StoryShopScreen: React.FC<{
       <img src={getStoryBackgroundPath({ ...level, background: level.shop?.background ?? level.background })} alt="" className="absolute inset-0 w-full h-full object-cover brightness-75" />
       <button
         onClick={onLeave}
-        className="absolute top-4 left-4 z-10 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900/90 hover:bg-stone-800 border border-stone-700 text-stone-100 text-sm font-bold shadow-lg cursor-pointer transition-colors"
+        className="absolute top-4 left-4 z-10 flex items-center gap-1.5 px-4 py-2 bite bg-stone-900/90 hover:bg-stone-800 border border-stone-700 text-stone-100 text-sm font-bold shadow-lg cursor-pointer transition-colors"
       >
         <ChevronLeft className="w-4 h-4" />
-        <span>Back to the map</span>
+        <span>{leaveLabel}</span>
       </button>
       {keeper && keeperCard && <Shopkeeper card={keeperCard} thanks={keeper.thanksFor?.[bought.item ?? ''] ?? keeper.thanks} bought={bought.count} />}
 
-      <div className={`absolute inset-x-[2%] top-[30%] bottom-[3%] rounded-2xl bg-stone-900/95 border-2 border-[#8e7960] shadow-2xl flex flex-col pl-6 pt-3 pb-4 ${keeperCard ? 'pr-[max(9rem,24vh)]' : 'pr-6'}`}>
+      <div className={`absolute inset-x-[2%] top-[30%] bottom-[3%] bite-lg bg-stone-900/95 border-2 border-[#8e7960] shadow-2xl flex flex-col pl-6 pt-3 pb-4 ${keeperCard ? 'pr-[max(9rem,24vh)]' : 'pr-6'}`}>
         <div className="flex items-baseline gap-6">
           <h2 className="font-title text-4xl text-amber-200">{level.name}</h2>
           <span data-shop-gold className="text-lg font-bold text-amber-200">Gold: {run.gold ?? 0}</span>
@@ -123,7 +127,7 @@ export const StoryShopScreen: React.FC<{
                     onRun(buyFrom(run, level.id, i, allCards));
                     setBought((b) => ({ count: b.count + 1, item: place.item }));
                   }}
-                  className="w-full py-1.5 rounded-xl bg-red-800 enabled:hover:bg-red-700 border border-red-600 font-title text-2xl leading-tight whitespace-nowrap text-amber-200 cursor-pointer transition-colors disabled:bg-stone-800 disabled:border-stone-700 disabled:text-stone-500 disabled:cursor-not-allowed"
+                  className="w-full py-1.5 bite bg-red-800 enabled:hover:bg-red-700 border border-red-600 font-title text-2xl leading-tight whitespace-nowrap text-amber-200 cursor-pointer transition-colors disabled:bg-stone-800 disabled:border-stone-700 disabled:text-stone-500 disabled:cursor-not-allowed"
                   style={TITLE_OUTLINE}
                 >
                   {why === 'sold' ? 'Sold' : `Buy (${price}g)`}

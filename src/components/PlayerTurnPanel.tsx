@@ -28,7 +28,7 @@ export interface TurnPrompt {
 export const TurnPrompts: React.FC<{ prompts: TurnPrompt[] }> = ({ prompts }) => (
   <>
     {prompts.map((p) => (
-      <div key={p.key} data-turn-prompt={p.key} className="bg-amber-950/80 border-2 border-amber-400 rounded-lg p-2.5 flex flex-col gap-2 shadow-lg animate-in fade-in">
+      <div key={p.key} data-turn-prompt={p.key} className="bg-amber-950/80 border-2 border-amber-400 bite p-2.5 flex flex-col gap-2 shadow-lg animate-in fade-in">
         <span className="font-mono font-bold text-amber-300 text-xs flex items-center gap-1.5">
           <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
           {p.title}
@@ -40,7 +40,7 @@ export const TurnPrompts: React.FC<{ prompts: TurnPrompt[] }> = ({ prompts }) =>
               <button
                 key={i}
                 onClick={b.onClick}
-                className={`px-3 py-1 rounded font-bold text-xs uppercase tracking-wider cursor-pointer transition-colors border ${
+                className={`px-3 py-1 bite-sm font-bold text-xs uppercase tracking-wider cursor-pointer transition-colors border ${
                   b.primary ? 'bg-amber-500 hover:bg-amber-400 text-stone-950 border-amber-400' : 'bg-stone-800 hover:bg-stone-700 text-stone-200 border-stone-600'
                 }`}
               >
@@ -105,11 +105,11 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
   const bonusRange = activeTurnUnit?.bonusRangeThisTurn || 0;
 
   return (
-    <div className={`${widthClass} bg-stone-900/95 border border-stone-700/80 rounded-xl shadow-2xl p-3 backdrop-blur-md flex flex-col gap-2 select-none animate-in fade-in`}>
+    <div className={`${widthClass} bg-stone-900/95 border border-stone-700/80 bite-lg shadow-2xl p-3 backdrop-blur-md flex flex-col gap-2 select-none animate-in fade-in`}>
       {/* Header Bar: Active Player Badge & Pass Turn */}
       <div className="flex items-center justify-between gap-2 pb-1 border-b border-stone-800">
         <div
-          className={`px-3 py-1 rounded-full text-sm font-title tracking-wider border shadow-md ${
+          className={`px-3 py-1 bite-sm text-sm font-title tracking-wider border shadow-md ${
             isPlayer1
               ? 'bg-sky-950 border-sky-400 text-sky-200'
               : 'bg-rose-950 border-rose-500 text-rose-200'
@@ -121,7 +121,7 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
         <button
           onClick={onPassTurn}
           disabled={isAssistLocked || Boolean(tagTeam)}
-          className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-mono font-bold text-xs border transition-all shadow-xs shrink-0 ${
+          className={`flex items-center gap-1.5 px-3 py-1 bite font-mono font-bold text-xs border transition-all shadow-xs shrink-0 ${
             isAssistLocked || tagTeam
               ? 'opacity-40 cursor-not-allowed bg-stone-900 border-stone-800 text-stone-500'
               : 'bg-stone-800 hover:bg-stone-700 text-stone-200 border-stone-700 hover:border-amber-400 active:scale-95 cursor-pointer'
@@ -164,7 +164,7 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
         <div className="flex flex-col gap-1.5">
           {/* An Assist under way: its Cancel */}
           {(pendingAssistDeployment || isAssistLocked) && (
-            <div className="flex flex-col gap-2 p-3 rounded-xl bg-amber-950/80 border-2 border-amber-500/80 shadow-md animate-in fade-in">
+            <div className="flex flex-col gap-2 p-3 bite-lg bg-amber-950/80 border-2 border-amber-500/80 shadow-md animate-in fade-in">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="relative flex h-2.5 w-2.5 shrink-0">
@@ -178,7 +178,7 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
                 {onCancelAssist && (
                   <button
                     onClick={onCancelAssist}
-                    className="px-2 py-1 rounded-md bg-red-900/90 hover:bg-red-800 text-red-100 border border-red-500/80 text-[11px] font-bold cursor-pointer transition-colors shadow-xs"
+                    className="px-2 py-1 bite-sm bg-red-900/90 hover:bg-red-800 text-red-100 border border-red-500/80 text-[11px] font-bold cursor-pointer transition-colors shadow-xs"
                     title="Cancel Assist and send card to Graveyard without using ability"
                   >
                     Cancel Assist
@@ -201,13 +201,13 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
 
           {/* A Tag-Team under way: the partner acts for the commander; Done hands the turn back */}
           {tagTeam && (
-            <div className="flex flex-col gap-2 p-3 rounded-xl bg-sky-950/80 border-2 border-sky-500/80 shadow-md animate-in fade-in">
+            <div className="flex flex-col gap-2 p-3 bite-lg bg-sky-950/80 border-2 border-sky-500/80 shadow-md animate-in fade-in">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono font-bold text-xs uppercase tracking-wider text-sky-300">Tag-Team</span>
                 <button
                   onClick={onFinishTagTeam || undefined}
                   disabled={!onFinishTagTeam}
-                  className={`px-3 py-1 rounded-md text-[11px] font-bold border transition-colors shadow-xs ${
+                  className={`px-3 py-1 bite-sm text-[11px] font-bold border transition-colors shadow-xs ${
                     onFinishTagTeam
                       ? 'bg-sky-700 hover:bg-sky-600 text-sky-50 border-sky-400 cursor-pointer'
                       : 'opacity-40 cursor-not-allowed bg-stone-900 border-stone-700 text-stone-400'
@@ -229,7 +229,7 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
           {onShowTurnUnit && (
             <button
               onClick={onShowTurnUnit}
-              className="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-mono font-bold transition-all shadow-md bg-stone-800 hover:bg-stone-700 border-amber-600/70 hover:border-amber-400 text-amber-200 cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 px-3 py-1.5 bite border text-xs font-mono font-bold transition-all shadow-md bg-stone-800 hover:bg-stone-700 border-amber-600/70 hover:border-amber-400 text-amber-200 cursor-pointer"
               title={`Show ${activeTurnUnit.card.name} on the big card, with its actions`}
             >
               <Eye className="w-4 h-4" />
@@ -239,13 +239,13 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
 
           {/* This turn's bonuses on the unit */}
             {bonusRange > 0 && (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-950/90 border border-teal-500/80 text-teal-200 text-xs font-mono font-bold shadow-xs shrink-0">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 bite bg-teal-950/90 border border-teal-500/80 text-teal-200 text-xs font-mono font-bold shadow-xs shrink-0">
                 <span>🔭</span>
                 <span>Broaden Search: +{bonusRange} Range to Abilities</span>
               </div>
             )}
             {isFlowingStanceActive(activeTurnUnit) && (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-950/90 border border-blue-500/80 text-blue-200 text-xs font-mono font-bold shadow-xs shrink-0">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 bite bg-blue-950/90 border border-blue-500/80 text-blue-200 text-xs font-mono font-bold shadow-xs shrink-0">
                 <span>🌊</span>
                 <span>Flowing Stance: Melee attacks have Range 1-2 (not moved this turn)</span>
               </div>
@@ -264,7 +264,7 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
                       key={`attached_${a.card.id}_${i}`}
                       onMouseEnter={() => onHoverCard?.(a.card)}
                       onMouseLeave={() => onHoverCard?.(null)}
-                      className={`w-full flex items-center justify-between px-2 py-1 rounded-md text-xs font-serif border cursor-pointer ${
+                      className={`w-full flex items-center justify-between px-2 py-1 bite-sm text-xs font-serif border cursor-pointer ${
                         a.active ? 'bg-stone-900/90 border-emerald-900/50 text-emerald-200' : 'bg-stone-900/60 border-stone-800/80 text-stone-500'
                       }`}
                       title={a.passive ? `${a.passive.name}: ${a.passive.text}` : a.card.name}
@@ -310,7 +310,7 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
                           onHoverCard?.(originCard);
                         }}
                         onMouseLeave={() => onHoverCard?.(null)}
-                        className={`w-full flex items-center justify-between px-2 py-1 rounded-md text-xs font-serif border cursor-pointer hover:border-amber-400/50 transition-colors ${
+                        className={`w-full flex items-center justify-between px-2 py-1 bite-sm text-xs font-serif border cursor-pointer hover:border-amber-400/50 transition-colors ${
                           isUsedOncePerTurn
                             ? 'bg-stone-900/60 border-stone-800/80 text-stone-500'
                             : 'bg-stone-900/90 border-amber-900/40 text-amber-200'
@@ -329,7 +329,7 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
                         </div>
                         <div className="flex items-center gap-1 shrink-0 ml-1">
                           {isLeaderOfTheBunchPassive(passive) && unitsOnBoard && (
-                            <span className="text-[9px] font-mono px-1 py-0.5 rounded font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-600/60" title={`Leader of the Bunch: +${getLeaderOfTheBunchBonusHp(activeTurnUnit, unitsOnBoard)} Max HP from surrounding friendly units`}>
+                            <span className="text-[9px] font-mono px-1 py-0.5 bite-sm font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-600/60" title={`Leader of the Bunch: +${getLeaderOfTheBunchBonusHp(activeTurnUnit, unitsOnBoard)} Max HP from surrounding friendly units`}>
                               +{getLeaderOfTheBunchBonusHp(activeTurnUnit, unitsOnBoard)} HP
                             </span>
                           )}
@@ -339,14 +339,14 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
                               (e: any) => e.type === 'modifyRange' && e.appliesTo === 'meleeAttacks' && !e.if && typeof e.amount === 'number'
                             );
                             return reach ? (
-                              <span className="text-[9px] font-mono px-1 py-0.5 rounded font-bold bg-teal-950/80 text-teal-300 border border-teal-600/60" title={`${passive.name}: Melee attacks have +${reach.amount} Range`}>
+                              <span className="text-[9px] font-mono px-1 py-0.5 bite-sm font-bold bg-teal-950/80 text-teal-300 border border-teal-600/60" title={`${passive.name}: Melee attacks have +${reach.amount} Range`}>
                                 +{reach.amount} Melee Range
                               </span>
                             ) : null;
                           })()}
                           {placeMove && (
                             <span
-                              className={`text-[9px] font-mono px-1 py-0.5 rounded font-bold uppercase ${
+                              className={`text-[9px] font-mono px-1 py-0.5 bite-chip font-bold uppercase ${
                                 activeTurnUnit?.movedThisTurn
                                   ? 'bg-stone-800 text-stone-500 line-through border border-stone-700'
                                   : 'bg-purple-950/80 text-purple-300 border border-purple-600/60'
@@ -362,7 +362,7 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
                           )}
                           {isOpt && (
                             <span
-                              className={`text-[9px] font-mono px-1 py-0.5 rounded font-bold uppercase ${
+                              className={`text-[9px] font-mono px-1 py-0.5 bite-chip font-bold uppercase ${
                                 isUsedOncePerTurn
                                   ? 'bg-stone-800 text-stone-500 line-through'
                                   : 'bg-amber-950/80 text-amber-300 border border-amber-600/60'

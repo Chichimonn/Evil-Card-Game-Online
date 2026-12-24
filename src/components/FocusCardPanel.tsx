@@ -512,7 +512,7 @@ export const FocusCardPanel: React.FC<Props> = ({
           <button
             type="button"
             onClick={c.onDone}
-            className="px-[0.5em] py-[0.15em] rounded bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold uppercase tracking-wider cursor-pointer transition-colors"
+            className="px-[0.5em] py-[0.15em] bite-sm bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold uppercase tracking-wider cursor-pointer transition-colors"
             title="Stop choosing and use the chosen abilities"
           >
             Done
@@ -522,7 +522,7 @@ export const FocusCardPanel: React.FC<Props> = ({
           <button
             type="button"
             onClick={c.onCancel}
-            className="px-[0.5em] py-[0.15em] rounded bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold uppercase tracking-wider cursor-pointer border border-stone-600 transition-colors"
+            className="px-[0.5em] py-[0.15em] bite-sm bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold uppercase tracking-wider cursor-pointer border border-stone-600 transition-colors"
             title="Cancel"
           >
             Cancel
@@ -598,7 +598,7 @@ export const FocusCardPanel: React.FC<Props> = ({
           </div>
           {tag && (
             <span
-              className={`absolute -top-3 left-1/2 -translate-x-1/2 z-10 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-widest shadow ${tag.className}`}
+              className={`absolute -top-3 left-1/2 -translate-x-1/2 z-10 px-2 py-0.5 bite-chip text-[10px] font-mono font-bold uppercase tracking-widest shadow ${tag.className}`}
             >
               {tag.text}
             </span>

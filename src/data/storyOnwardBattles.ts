@@ -122,3 +122,17 @@ export function rollOnwardBattle(
   });
   return waves.length > 0 ? { waves } : undefined;
 }
+
+/** A wave with one of its units, picked at random, in place of which there's now one a Threat Level higher (if the pool has one that fits). */
+export function makeHarder<T>(wave: T[], pool: CardItem[], random: () => number = Math.random): T[] {
+  const pick = <U,>(list: U[]): U => list[Math.floor(random() * list.length)];
+  const idOf = (e: T) => (e as { cardId?: string }).cardId;
+  const swaps = wave.flatMap((e, i) => {
+    const card = pool.find((c) => c.id === idOf(e));
+    const stronger = card ? pool.filter((c) => unitCost(c) === unitCost(card) + 1 && wave.filter((o) => idOf(o) === c.id).length < MAX_ALIKE) : [];
+    return stronger.length > 0 ? [{ i, stronger }] : [];
+  });
+  if (swaps.length === 0) return wave;
+  const { i, stronger } = pick(swaps);
+  return wave.map((e, at) => (at === i ? { ...e, cardId: pick(stronger).id } : e));
+}

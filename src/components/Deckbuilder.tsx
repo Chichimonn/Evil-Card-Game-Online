@@ -611,7 +611,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
       {/* Save Success Toast */}
       {notice && (
         <div
-          className={`absolute top-8 left-1/2 -translate-x-1/2 z-50 max-w-[90%] font-bold px-4 py-2 rounded-lg shadow-2xl flex items-center gap-2 text-xs animate-in fade-in slide-in-from-top-3 ${
+          className={`absolute top-8 left-1/2 -translate-x-1/2 z-50 max-w-[90%] font-bold px-4 py-2 bite shadow-2xl flex items-center gap-2 text-xs animate-in fade-in slide-in-from-top-3 ${
             notice.ok ? 'bg-sky-400 text-stone-950' : 'bg-rose-900 text-rose-50 border border-rose-500'
           }`}
         >
@@ -626,16 +626,16 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
         onDragLeave={handleDeckDragLeave}
         onDragOver={handleDeckDragOver}
         onDrop={handleDeckDrop}
-        className="w-full lg:w-[460px] bg-stone-900/60 border border-stone-800 rounded-xl flex flex-col overflow-hidden shrink-0 shadow-xl relative"
+        className="w-full lg:w-[460px] bg-stone-900/60 border border-stone-800 bite-lg flex flex-col overflow-hidden shrink-0 shadow-xl relative"
       >
         {/* 50% transparency green overlay with ADD written across when hovering to add a card */}
         {draggingFrom === 'pool' && dragCounterDeck > 0 && (
-          <div className="absolute inset-0 z-50 bg-emerald-500/50 backdrop-blur-[2px] flex flex-col items-center justify-center pointer-events-none border-4 border-emerald-400 border-dashed rounded-xl animate-in fade-in duration-150">
+          <div className="absolute inset-0 z-50 bg-emerald-500/50 backdrop-blur-[2px] flex flex-col items-center justify-center pointer-events-none border-4 border-emerald-400 border-dashed animate-in fade-in duration-150">
             <Plus className="w-16 h-16 text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.9)] stroke-[4] animate-bounce" />
             <span className="text-5xl sm:text-6xl font-black text-white tracking-widest drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)] uppercase font-mono mt-1">
               ADD
             </span>
-            <span className="text-xs font-mono font-bold text-white drop-shadow-md mt-1 bg-black/40 px-11 py-1 rounded-full">
+            <span className="text-xs font-mono font-bold text-white drop-shadow-md mt-1 bg-black/40 px-11 py-1 bite-chip">
               Drop here to add to deck
             </span>
           </div>
@@ -656,17 +656,17 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                   }}
                   autoFocus
                   placeholder="Enter deck name..."
-                  className="bg-stone-950 px-2.5 py-1 rounded font-serif font-bold text-lg text-stone-100 border border-sky-400 focus:outline-hidden flex-1"
+                  className="bg-stone-950 px-2.5 py-1 bite-sm font-serif font-bold text-lg text-stone-100 border border-sky-400 focus:outline-hidden flex-1"
                 />
                 <button
                   onClick={handleConfirmRename}
-                  className="px-2.5 py-1 bg-red-800 text-red-50 font-bold rounded text-xs hover:bg-red-700"
+                  className="px-2.5 py-1 bg-red-800 text-red-50 font-bold bite-sm text-xs hover:bg-red-700"
                 >
                   Save
                 </button>
                 <button
                   onClick={() => setIsRenaming(false)}
-                  className="px-2 py-1 bg-stone-800 text-stone-300 rounded text-xs hover:bg-stone-700"
+                  className="px-2 py-1 bg-stone-800 text-stone-300 bite-sm text-xs hover:bg-stone-700"
                 >
                   Cancel
                 </button>
@@ -681,7 +681,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                     setRenameValue(deckName);
                     setIsRenaming(true);
                   }}
-                  className="p-1 text-stone-400 hover:text-red-500 hover:bg-stone-800 rounded transition-colors shrink-0"
+                  className="p-1 text-stone-400 hover:text-red-500 hover:bg-stone-800 bite-sm transition-colors shrink-0"
                   title="Rename Deck"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
@@ -692,7 +692,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
             {/* Deck Count Pill: Limit 40 */}
             <div className="flex items-center gap-1.5 shrink-0">
               <span
-                className={`px-3 py-1 rounded-md text-xs font-mono font-bold border transition-colors ${
+                className={`px-3 py-1 bite-sm text-xs font-mono font-bold border transition-colors ${
                   isDeckFull
                     ? 'bg-sky-950 text-sky-300 border-sky-400 shadow-sm'
                     : totalCards >= 30
@@ -710,7 +710,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
             {/* Save Deck Feature */}
             <button
               onClick={handleSaveDeck}
-              className="flex items-center gap-1.5 px-3 py-1 text-xs bg-red-800 hover:bg-red-700 text-red-50 font-bold rounded shadow-xs transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1 text-xs bg-red-800 hover:bg-red-700 text-red-50 font-bold bite-sm shadow-xs transition-colors"
               title="Save Deck to online browser storage"
             >
               <Save className="w-3.5 h-3.5" />
@@ -720,7 +720,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
             {/* Load Deck: the saved decks */}
             <button
               onClick={() => setShowSavedDecksModal(true)}
-              className="flex items-center gap-1 px-2.5 py-1 text-xs bg-stone-800 hover:bg-stone-700 text-stone-200 rounded border border-stone-700 transition-colors"
+              className="flex items-center gap-1 px-2.5 py-1 text-xs bg-stone-800 hover:bg-stone-700 text-stone-200 bite-sm border border-stone-700 transition-colors"
               title="Open one of your saved decks"
             >
               <FolderOpen className="w-3.5 h-3.5 text-sky-400" />
@@ -729,7 +729,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
 
             <button
               onClick={handleClearDeck}
-              className="flex items-center gap-1 px-2.5 py-1 text-xs bg-stone-800 hover:bg-rose-900/60 text-stone-300 hover:text-rose-200 rounded border border-stone-700 transition-colors"
+              className="flex items-center gap-1 px-2.5 py-1 text-xs bg-stone-800 hover:bg-rose-900/60 text-stone-300 hover:text-rose-200 bite-sm border border-stone-700 transition-colors"
               title="Clear all cards"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -748,7 +748,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
               }}
               aria-pressed={isTextMode}
               title={isTextMode ? 'Back to the deck list' : 'Show the deck as text, to copy it out or paste a deck in'}
-              className="grid px-2.5 py-1 text-xs bg-stone-800 hover:bg-stone-700 text-stone-200 rounded border border-stone-700 transition-colors cursor-pointer"
+              className="grid px-2.5 py-1 text-xs bg-stone-800 hover:bg-stone-700 text-stone-200 bite-sm border border-stone-700 transition-colors cursor-pointer"
             >
               {/* (both labels in one spot, the hidden one keeping the width) */}
               <span className={`col-start-1 row-start-1 ${isTextMode ? 'invisible' : ''}`}>Show as Text</span>
@@ -788,7 +788,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
           <button
             onClick={() => setIsDeckCountsOpen((open) => !open)}
             title={isDeckCountsOpen ? 'Hide the deck counts' : 'Show how many of each kind the deck has'}
-            className="absolute top-full left-1/2 -translate-x-1/2 z-10 px-3 py-0.5 rounded-b-md bg-stone-950/95 border border-t-0 border-stone-800 text-stone-400 hover:text-stone-100 transition-colors cursor-pointer"
+            className="absolute top-full left-1/2 -translate-x-1/2 z-10 px-3 py-0.5 bite-sm bite-tab-down bg-stone-950/95 border border-t-0 border-stone-800 text-stone-400 hover:text-stone-100 transition-colors cursor-pointer"
           >
             {isDeckCountsOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
@@ -804,13 +804,13 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                 setIsDeckTextEdited(true);
               }}
               spellCheck={false}
-              className="flex-1 min-h-0 w-full bg-stone-950 border border-stone-700 rounded p-2 text-xs font-mono text-stone-100 focus:outline-hidden focus:border-sky-400 resize-none select-text custom-scrollbar"
+              className="flex-1 min-h-0 w-full bg-stone-950 border border-stone-700 bite-sm p-2 text-xs font-mono text-stone-100 focus:outline-hidden focus:border-sky-400 resize-none select-text custom-scrollbar"
               placeholder={'Deck: My EVIL Deck\n3x Sentinel Knight'}
             />
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={handleExportDeckText}
-                className="flex items-center gap-1 px-2.5 py-1 text-xs bg-stone-800 hover:bg-stone-700 text-stone-200 rounded border border-stone-700 transition-colors"
+                className="flex items-center gap-1 px-2.5 py-1 text-xs bg-stone-800 hover:bg-stone-700 text-stone-200 bite-sm border border-stone-700 transition-colors"
                 title="Copy this deck as text"
               >
                 <Copy className="w-3.5 h-3.5" />
@@ -818,7 +818,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
               </button>
               <button
                 onClick={handleImportDeckText}
-                className="flex items-center gap-1 px-2.5 py-1 text-xs bg-stone-800 hover:bg-stone-700 text-stone-200 rounded border border-stone-700 transition-colors"
+                className="flex items-center gap-1 px-2.5 py-1 text-xs bg-stone-800 hover:bg-stone-700 text-stone-200 bite-sm border border-stone-700 transition-colors"
                 title="Save the deck written above as a new deck"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -876,7 +876,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                     setDraggedCardId(entry.card.id);
                   }}
                   onDragEnd={handleGlobalDragEnd}
-                  className={`relative flex items-center justify-between p-2 rounded-lg bg-stone-950/60 border border-stone-800 hover:border-sky-500/50 transition-colors group cursor-grab active:cursor-grabbing select-none ${
+                  className={`relative flex items-center justify-between p-2 bite bg-stone-950/60 border border-stone-800 hover:border-sky-500/50 transition-colors group cursor-grab active:cursor-grabbing select-none ${
                     draggingFrom === 'deck' && draggedCardId === entry.card.id ? 'opacity-50' : ''
                   }`}
                   title="Drag up or down to reorder, or onto the catalog to remove"
@@ -896,7 +896,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                       <CardThumbnail card={entry.card} />
                     </div>
                     <span
-                      className={`w-6 h-6 rounded font-mono text-xs font-bold flex items-center justify-center shrink-0 border ${
+                      className={`w-6 h-6 bite-sm font-mono text-xs font-bold flex items-center justify-center shrink-0 border ${
                         isAtMaxCopies
                           ? 'bg-sky-500 text-stone-950 border-sky-300'
                           : 'bg-sky-950/80 text-sky-300 border-sky-700/80'
@@ -911,7 +911,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                           {entry.card.name}
                         </h4>
                         {isAtMaxCopies && (
-                          <span className="text-[9px] font-mono text-sky-400 bg-sky-950/60 px-1 rounded uppercase">
+                          <span className="text-[9px] font-mono text-sky-400 bg-sky-950/60 px-1 bite-chip uppercase">
                             Max {max}
                           </span>
                         )}
@@ -932,7 +932,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                   <div className="flex items-center gap-1 shrink-0 ml-2">
                     <button
                       onClick={() => handleRemoveCard(entry.card.id)}
-                      className="p-1.5 text-stone-400 hover:text-rose-400 hover:bg-stone-800 rounded transition-colors"
+                      className="p-1.5 text-stone-400 hover:text-rose-400 hover:bg-stone-800 bite-sm transition-colors"
                       title="Decrease quantity"
                     >
                       <Minus className="w-3.5 h-3.5" />
@@ -940,14 +940,14 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                     <button
                       onClick={() => handleAddCard(entry.card)}
                       disabled={isAtMaxCopies || isDeckFull}
-                      className="p-1.5 text-stone-400 hover:text-emerald-400 disabled:opacity-30 disabled:hover:text-stone-400 hover:bg-stone-800 rounded transition-colors"
+                      className="p-1.5 text-stone-400 hover:text-emerald-400 disabled:opacity-30 disabled:hover:text-stone-400 hover:bg-stone-800 bite-sm transition-colors"
                       title={isAtMaxCopies ? `Max ${max} ${max === 1 ? 'copy' : 'copies'} reached` : isDeckFull ? "Deck full (40/40)" : "Increase quantity"}
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => handleDeleteCard(entry.card.id)}
-                      className="p-1.5 text-stone-500 hover:text-rose-500 hover:bg-stone-800 rounded transition-colors ml-0.5"
+                      className="p-1.5 text-stone-500 hover:text-rose-500 hover:bg-stone-800 bite-sm transition-colors ml-0.5"
                       title="Remove from deck"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -967,16 +967,16 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
         onDragLeave={handlePoolDragLeave}
         onDragOver={handlePoolDragOver}
         onDrop={handlePoolDrop}
-        className="flex-1 bg-stone-900/60 border border-stone-800 rounded-xl flex flex-col overflow-hidden shadow-xl relative"
+        className="flex-1 bg-stone-900/60 border border-stone-800 bite-lg flex flex-col overflow-hidden shadow-xl relative"
       >
         {/* 50% transparency red overlay with REMOVE written across at the top when dragging card from deck to pool */}
         {draggingFrom === 'deck' && dragCounterPool > 0 && (
-          <div className="absolute inset-0 z-50 bg-rose-600/50 backdrop-blur-[2px] flex flex-col items-center justify-start pt-8 sm:pt-12 pointer-events-none border-4 border-rose-500 border-dashed rounded-xl animate-in fade-in duration-150">
+          <div className="absolute inset-0 z-50 bg-rose-600/50 backdrop-blur-[2px] flex flex-col items-center justify-start pt-8 sm:pt-12 pointer-events-none border-4 border-rose-500 border-dashed animate-in fade-in duration-150">
             <Trash2 className="w-14 h-14 text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.9)] stroke-[3.5] animate-bounce mb-1" />
             <span className="text-5xl sm:text-6xl font-black text-white tracking-widest drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)] uppercase font-mono">
               REMOVE
             </span>
-            <span className="text-xs font-mono font-bold text-white drop-shadow-md mt-1.5 bg-black/40 px-3.5 py-1 rounded-full">
+            <span className="text-xs font-mono font-bold text-white drop-shadow-md mt-1.5 bg-black/40 px-3.5 py-1 bite-chip">
               Drop here to remove from deck
             </span>
           </div>
@@ -999,7 +999,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                   placeholder="Search catalog..."
                   value={searchFilter}
                   onChange={(e) => setSearchFilter(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 bg-stone-950 border border-stone-700 rounded text-xs text-stone-100 placeholder:text-stone-500 focus:outline-hidden focus:border-sky-400"
+                  className="w-full pl-8 pr-3 py-1.5 bg-stone-950 border border-stone-700 bite-sm text-xs text-stone-100 placeholder:text-stone-500 focus:outline-hidden focus:border-sky-400"
                 />
               </div>
             </div>
@@ -1022,7 +1022,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
               <button
                 key={cat.id}
                 onClick={() => setCategoryFilter(cat.id as typeof categoryFilter)}
-                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                className={`px-2.5 py-1 bite-sm text-xs font-medium transition-colors ${
                   categoryFilter === cat.id
                     ? 'bg-red-800 text-red-50 font-bold'
                     : 'bg-stone-800 text-stone-400 hover:text-stone-200'
@@ -1041,7 +1041,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                     onClick={() => toggleClass(cls.id)}
                     aria-pressed={on}
                     title={`${on ? 'Hide' : 'Show only'} ${cls.label} cards (${cls.count})`}
-                    className={`px-1 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                    className={`px-1 py-0.5 bite-sm text-[11px] font-medium transition-colors cursor-pointer ${
                       on ? 'text-stone-50 bg-red-800/80' : 'text-stone-500 hover:text-stone-300'
                     }`}
                   >
@@ -1093,7 +1093,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                   ? `Show the filters (filtering by ${[...(categoryFilter !== 'all' ? [categoryFilter] : []), ...classFilter].join(', ')})`
                   : 'Show the filters'
             }
-            className={`absolute top-full left-1/2 -translate-x-1/2 z-10 px-3 py-0.5 rounded-b-md bg-stone-950/95 border border-t-0 transition-colors cursor-pointer flex items-center gap-1.5 ${
+            className={`absolute top-full left-1/2 -translate-x-1/2 z-10 px-3 py-0.5 bite-sm bite-tab-down bg-stone-950/95 border border-t-0 transition-colors cursor-pointer flex items-center gap-1.5 ${
               warning
                 ? 'border-red-600 text-red-400 hover:text-red-300'
                 : 'border-stone-800 text-stone-400 hover:text-stone-100'
@@ -1140,13 +1140,13 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                 <div className="w-full relative aspect-[5/7] bg-stone-950 flex items-center justify-center overflow-hidden has-[[data-flipping]]:overflow-visible has-[[data-flipping]]:bg-transparent">
                   <CardThumbnail card={card} />
                   {isNewCard(card.id) && (
-                    <div className="absolute top-2.5 left-2.5 z-10 px-3 py-0.5 bg-red-700 text-amber-100 font-title text-xl rounded-lg shadow-lg border-2 border-amber-300 pointer-events-none">
+                    <div className="absolute top-2.5 left-2.5 z-10 px-3 py-0.5 bg-red-700 text-amber-100 font-title text-xl bite shadow-lg border-2 border-amber-300 pointer-events-none">
                       New
                     </div>
                   )}
                   {/* Sleek corner pill showing current in deck when > 0 */}
                   {currentInDeck > 0 && (
-                    <div className="absolute top-2.5 right-2.5 z-10 px-2.5 py-1 bg-sky-400 text-stone-950 font-mono font-bold text-xs rounded-full shadow-lg border border-sky-300 flex items-center gap-1 pointer-events-none">
+                    <div className="absolute top-2.5 right-2.5 z-10 px-2.5 py-1 bg-sky-400 text-stone-950 font-mono font-bold text-xs bite-sm shadow-lg border border-sky-300 flex items-center gap-1 pointer-events-none">
                       <span>{currentInDeck} / {max} in deck</span>
                       {isAtMax && <span className="text-[10px] uppercase font-black">(Max)</span>}
                     </div>
@@ -1159,7 +1159,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                     onClick={() => handleAddCard(card)}
                     disabled={isAtMax || isDeckFull}
                     // (a disabled button swallows clicks: on a new card they go through to the card, so it still counts as clicked)
-                    className={`px-3.5 py-2 bg-red-800 hover:bg-red-700 disabled:bg-stone-800 disabled:text-stone-500 disabled:cursor-not-allowed text-red-50 font-bold rounded-lg text-xs transition-colors flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer shrink-0 ${
+                    className={`px-3.5 py-2 bg-red-800 hover:bg-red-700 disabled:bg-stone-800 disabled:text-stone-500 disabled:cursor-not-allowed text-red-50 font-bold bite text-xs transition-colors flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer shrink-0 ${
                       isNewCard(card.id) ? 'disabled:pointer-events-none' : ''
                     }`}
                     title={
@@ -1179,7 +1179,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
           })}
 
           {/* ================= STANDARD BOTTOM NOTICE ================= */}
-          <footer className="col-span-full w-full border-t border-stone-800/80 bg-stone-900/90 py-3 px-6 text-center text-stone-400 leading-relaxed mt-4 rounded-xl">
+          <footer className="col-span-full w-full border-t border-stone-800/80 bg-stone-900/90 py-3 px-6 text-center text-stone-400 leading-relaxed mt-4 bite">
             <div className="max-w-4xl mx-auto">
               {/* (the text is in src/data/copyrightNotice.ts, shared with the card gallery) */}
               <p className="font-serif text-stone-400" style={{ fontSize: '8pt', lineHeight: '1.45' }}>
@@ -1193,7 +1193,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
       {/* ================= SAVED DECKS MODAL ================= */}
       {showSavedDecksModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-stone-900 border border-stone-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl flex flex-col gap-4">
+          <div className="bg-stone-900 border border-stone-800 bite-lg w-full max-w-lg p-6 shadow-2xl flex flex-col gap-4">
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-2">
                 <FolderOpen className="w-5 h-5 text-sky-400" />
@@ -1201,7 +1201,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
               </div>
               <button
                 onClick={() => setShowSavedDecksModal(false)}
-                className="p-1 rounded-md text-stone-400 hover:text-stone-200 hover:bg-stone-800"
+                className="p-1 bite-sm text-stone-400 hover:text-stone-200 hover:bg-stone-800"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1221,7 +1221,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                   <div
                     key={deck.id}
                     onClick={() => handleLoadSavedDeck(deck)}
-                    className="p-3.5 rounded-xl bg-stone-950/80 border border-stone-800 hover:border-sky-400/60 hover:bg-stone-950 transition-all flex items-center justify-between cursor-pointer group"
+                    className="p-3.5 bite-lg bg-stone-950/80 border border-stone-800 hover:border-sky-400/60 hover:bg-stone-950 transition-all flex items-center justify-between cursor-pointer group"
                   >
                     <div>
                       <h4 className="font-serif font-bold text-stone-100 group-hover:text-sky-400 transition-colors">
@@ -1233,12 +1233,12 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
                     </div>
  
                     <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-1 text-xs bg-sky-400/10 text-sky-400 border border-sky-400/30 rounded font-medium group-hover:bg-sky-400 group-hover:text-stone-950 transition-colors">
+                      <span className="px-2.5 py-1 text-xs bg-sky-400/10 text-sky-400 border border-sky-400/30 bite-sm font-medium group-hover:bg-sky-400 group-hover:text-stone-950 transition-colors">
                         Load
                       </span>
                       <button
                         onClick={(e) => handleDeleteSavedDeck(deck.id, e)}
-                        className="p-1.5 text-stone-500 hover:text-rose-400 hover:bg-stone-800 rounded transition-colors"
+                        className="p-1.5 text-stone-500 hover:text-rose-400 hover:bg-stone-800 bite-sm transition-colors"
                         title="Delete saved deck"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1252,7 +1252,7 @@ export const Deckbuilder: React.FC<DeckbuilderProps> = ({
             <div className="pt-2 border-t border-stone-800 flex justify-end">
               <button
                 onClick={() => setShowSavedDecksModal(false)}
-                className="px-4 py-1.5 bg-stone-800 hover:bg-stone-700 text-stone-200 rounded-lg text-xs font-medium transition-colors"
+                className="px-4 py-1.5 bg-stone-800 hover:bg-stone-700 text-stone-200 bite text-xs font-medium transition-colors"
               >
                 Close
               </button>

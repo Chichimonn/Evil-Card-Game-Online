@@ -42,9 +42,9 @@ export const PlayModeModal: React.FC<PlayModeModalProps> = ({ isOpen, onClose, o
       <button
         key={key}
         onClick={props.onClick}
-        className={`flex items-center gap-4 p-4 rounded-xl border-2 ${border} bg-stone-950 ${hoverBorder} ${hoverBg} text-left transition-colors cursor-pointer`}
+        className={`flex items-center gap-4 p-4 bite-lg border-2 ${border} bg-stone-950 ${hoverBorder} ${hoverBg} text-left transition-colors cursor-pointer`}
       >
-        <div className={`p-2.5 rounded-lg ${iconBg} border ${iconBorder} ${iconText} shrink-0`}>{props.icon}</div>
+        <div className={`p-2.5 bite ${iconBg} border ${iconBorder} ${iconText} shrink-0`}>{props.icon}</div>
         <div className="flex flex-col min-w-0">
           <span className="font-serif font-bold text-base text-stone-100">{props.title}</span>
           <span className="text-xs text-stone-400">{props.detail}</span>
@@ -57,14 +57,14 @@ export const PlayModeModal: React.FC<PlayModeModalProps> = ({ isOpen, onClose, o
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="w-full max-w-md max-h-full bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-md max-h-full bg-stone-900 border border-stone-800 bite-lg shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 border-b border-stone-800 flex items-center justify-between gap-2 bg-stone-950/80">
           <div className="flex items-center gap-2 min-w-0">
             {players && (
               <button
                 onClick={() => setPlayers(null)}
-                className="p-1.5 -ml-2 text-stone-400 hover:text-stone-200 rounded-lg hover:bg-stone-800 transition-colors cursor-pointer"
+                className="p-1.5 -ml-2 text-stone-400 hover:text-stone-200 bite hover:bg-stone-800 transition-colors cursor-pointer"
                 aria-label="Back"
                 title="Back"
               >
@@ -75,7 +75,7 @@ export const PlayModeModal: React.FC<PlayModeModalProps> = ({ isOpen, onClose, o
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-stone-400 hover:text-stone-200 rounded-lg hover:bg-stone-800 transition-colors cursor-pointer"
+            className="p-1.5 text-stone-400 hover:text-stone-200 bite hover:bg-stone-800 transition-colors cursor-pointer"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -114,9 +114,9 @@ export const PlayModeModal: React.FC<PlayModeModalProps> = ({ isOpen, onClose, o
                 colour: 'emerald'
               }) : <div
                 aria-disabled="true"
-                className="flex items-center gap-4 p-4 rounded-xl border-2 border-stone-800 bg-stone-950/60 text-left opacity-60 cursor-not-allowed select-none"
+                className="flex items-center gap-4 p-4 bite-lg border-2 border-stone-800 bg-stone-950/60 text-left opacity-60 cursor-not-allowed select-none"
               >
-                <div className="p-2.5 rounded-lg bg-stone-900 border border-stone-800 text-stone-500 shrink-0">
+                <div className="p-2.5 bite bg-stone-900 border border-stone-800 text-stone-500 shrink-0">
                   <Map className="w-5 h-5" />
                 </div>
                 <div className="flex flex-col min-w-0 flex-1">

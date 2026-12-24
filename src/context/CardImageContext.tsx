@@ -545,7 +545,7 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       {!isReady && (
         <div
           style={{ zoom: STARTING_SCALE }}
-          className="fixed bottom-3 right-3 z-[99999] w-72 max-w-[calc(100vw-1.5rem)] flex flex-col items-center gap-2 px-3 pt-3 pb-2 rounded-2xl border border-stone-700/60 bg-stone-950/90 shadow-[0_12px_32px_rgba(0,0,0,0.7)] select-none pointer-events-none text-stone-200"
+          className="fixed bottom-3 right-3 z-[99999] w-72 max-w-[calc(100vw-1.5rem)] flex flex-col items-center gap-2 px-3 pt-3 pb-2 bite-lg border border-stone-700/60 bg-stone-950/90 shadow-[0_12px_32px_rgba(0,0,0,0.7)] select-none pointer-events-none text-stone-200"
           role="status"
           aria-live="polite"
         >
@@ -566,7 +566,7 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   : `Cards ${progress.done} / ${progress.total}`}
               </span>
             </div>
-            <div className="w-full h-1 bg-stone-900 rounded-full overflow-hidden border border-stone-800">
+            <div className="w-full h-1 bg-stone-900 rounded-none overflow-hidden border border-stone-800">
               <div
                 // (no easing back when the drawing starts the bar again from empty)
                 key={progress.phase}
@@ -582,7 +582,7 @@ export const CardImageProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             </div>
             {/* Phones and tablets only (see utils/device) */}
             {IS_MOBILE_DEVICE && (
-              <div role="note" className="w-full rounded-lg border border-amber-500/50 bg-amber-950/60 px-2 py-1.5 text-center text-[10px] leading-snug text-amber-200">
+              <div role="note" className="w-full bite border border-amber-500/50 bg-amber-950/60 px-2 py-1.5 text-center text-[10px] leading-snug text-amber-200">
                 <span className="font-semibold text-amber-300">Heads up:</span> EVIL Card Game is made for desktop. It may
                 run slowly or not work right on phones and tablets, so play here at your own risk.
               </div>

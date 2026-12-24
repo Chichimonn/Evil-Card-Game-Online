@@ -1,6 +1,8 @@
 import type { StoryLevel, StoryLine, StoryMap } from './story';
-import { DESERT_BACKGROUND, TENT_BACKGROUND } from './storyBackgrounds';
+import type { StoryTown } from './storyTown';
+import { DESERT_BACKGROUND, DUSK_BACKGROUND, OASIS_BACKGROUND, TENT_BACKGROUND, TOWN_BACKGROUND, TOWN_NIGHT_BACKGROUND } from './storyBackgrounds';
 import { pack } from './storyPacks';
+import type { StoryArena } from './storyArena';
 import type { StoryShop } from './storyShop';
 
 // The chapter's opening, at whichever place the player starts (D1 or J1). It's only a conversation.
@@ -24,7 +26,7 @@ const ARRIVAL: StoryLine[] = [
   { speaker: 'drakerider_paladin', text: 'But you are a real sorry lot, you know that? I recommend some more training if you intend to keep surviving out here.' },
   { speaker: 'training_fighter', text: 'I like training!' },
   { speaker: 'braggart_knight', text: 'I don’t need training!' },
-  { speaker: 'training_fighter', text: 'Yes you do!' },
+  { speaker: 'training_fighter', text: 'Yes, you do!' },
   { speaker: 'drakerider_paladin', text: 'All of you do. Once you’ve seen enough battle, each of you can level up and become a good card like the rest of us. A basic card still, but one worth playing in the main game.' },
   { speaker: 'training_fighter', text: 'Cards? Main game?' },
   { speaker: 'drakerider_paladin', text: 'I know you guys don’t know a lot yet. From here on, the king’s forces won’t be after you.' },
@@ -79,7 +81,7 @@ const R1: StoryLine[] = [
     startedAt: { J1: 'Okay, I guess we don’t need to go through the jungle after all.' }
   },
   { speaker: 'training_fighter', text: 'Hey, there’s one of those wooden things!' },
-  { speaker: 'peasant_fighter', text: 'Who knows the symbols!' },
+  { speaker: 'peasant_fighter', text: 'Who knows the symbols?' },
   { speaker: 'braggart_knight', text: 'The symbols?' },
   { speaker: 'foolish_mage', text: 'What symbols?' },
   { speaker: 'show_off_mage', text: 'The words, you dummy. It’s a sign!' },
@@ -90,7 +92,7 @@ const R1: StoryLine[] = [
   { speaker: 'foolish_mage', text: 'MAH! JIH! SH! INZ!' },
   { speaker: 'show_off_mage', text: 'Oh dear.' },
   { speaker: 'crossroads_signkeeper', side: 'right', text: 'There’s a magician’s tent that way! That’s what the sign says!' },
-  { speaker: 'show_off_mage', text: 'Thank you man, because I was being so patient there.' },
+  { speaker: 'show_off_mage', text: 'Thank you, man, because I was being so patient there.' },
   { speaker: 'crossroads_signkeeper', text: 'You’re welcome! Now hurry along. Only a warden like me is safe to linger on the roadside.' },
   { speaker: 'illusion_mage', side: 'right', text: 'Welcome!', leave: ['crossroads_signkeeper'], gives: [{ cardId: 'illusion_mage', count: 1 }] }
 ];
@@ -171,7 +173,7 @@ const S1: StoryLine[] = [
   { speaker: 'crossroads_signkeeper', side: 'right', text: 'Travellers! You’ve made it far!' },
   { speaker: 'peasant_fighter', text: 'Hey! Don’t we usually get the first word in?' },
   { speaker: 'crossroads_signkeeper', text: 'Unfortunately, fine travellers, there is no road left to travel beyond this point.' },
-  { speaker: 'crossroads_signkeeper', text: 'Of course, you can pave one or like, bushwhack or something, if you really want.' },
+  { speaker: 'crossroads_signkeeper', text: 'Of course, you can pave one or, like, bushwhack or something, if you really want.' },
   { speaker: 'crossroads_signkeeper', text: 'I don’t actually care that much…' },
   { speaker: 'warden_mage', side: 'right', text: 'No! Go no further!' },
   { speaker: 'crossroads_signkeeper', text: 'Huh? Dude, it’s fine.' },
@@ -186,12 +188,12 @@ const D3: StoryLine[] = [
   { speaker: 'show_off_mage', text: '(Hehehe, probably as a food group!)' },
   { speaker: 'braggart_knight', text: 'I can handle any challenge!' },
   { speaker: 'coward_knight', text: 'The armour is nice and warm.' },
-  { speaker: 'shoddy_engineer', text: 'Let’s keep moving guys.' },
+  { speaker: 'shoddy_engineer', text: 'Let’s keep moving, guys.' },
   { speaker: 'wooden_wall', text: '…' },
   { speaker: 'desert_scarab', side: 'right', text: '(Not so fast!)' },
-  { speaker: 'desert_scorpion', side: 'right', text: '(Just wait til I come over and sting you!)' },
-  { speaker: 'desert_scarab', text: '(Yo we’re aura farming!)' },
-  { speaker: 'desert_scorpion', text: '(BAP! BAP! Sting ‘em like BAP! Venom all in ‘em! BAP!)' },
+  { speaker: 'desert_scorpion', side: 'right', text: '(Just wait ’til I come over and sting you!)' },
+  { speaker: 'desert_scarab', text: '(Yo, we’re aura farming!)' },
+  { speaker: 'desert_scorpion', text: '(BAP! BAP! Sting ’em like BAP! Venom all in ’em! BAP!)' },
   { speaker: 'desert_scarab', text: '(Grrrrrtttttt!)' },
   { speaker: 'desert_scorpion', text: '(BOP BOP BOP!)' },
   { speaker: 'coward_knight', text: 'Guys, aren’t those bugs kind of big?' },
@@ -210,10 +212,25 @@ const S3: StoryLine[] = [
   { speaker: 'cutthroat_assassin', side: 'right', text: 'Say what now?' },
   { speaker: 'cutthroat_assassin', text: '', takesGold: true },
   { speaker: 'cutthroat_assassin', text: 'I’ll be having that then.' },
-  { speaker: 'show_off_mage', text: 'Thanks a lot guys.' },
+  { speaker: 'show_off_mage', text: 'Thanks a lot, guys.' },
   { speaker: 'braggart_knight', text: 'What? These guys are no trouble.' },
   { speaker: 'twinaxe_plunderer', side: 'right', text: 'Oh yeah?' },
   { speaker: 'musket_plunderer', side: 'right', text: 'We’ll show them!' }
+];
+
+const D4: StoryLine[] = [
+  { speaker: 'training_fighter', text: 'Do you guys think it’s safe to be crossing the open desert like this?' },
+  { speaker: 'braggart_knight', text: 'Why not?' },
+  { speaker: 'ravenous_sandshark', side: 'right', name: '???', outline: true, text: '…' },
+  { speaker: 'wooden_wall', text: '(How am I even travelling with these guys?)' },
+  { speaker: 'wooden_wall', text: '…' },
+  { speaker: 'coward_knight', text: 'Don’t you guys know not to say stuff like that by now?' },
+  { speaker: 'braggart_knight', text: 'No, that’s what we say to you.' },
+  { speaker: 'ravenous_sandshark', text: 'RAWR!' },
+  { speaker: 'braggart_knight', with: ['coward_knight', 'training_fighter'], text: 'AHH!' },
+  { speaker: 'wooden_wall', text: '…' },
+  { speaker: 'desert_fighter', side: 'right', text: 'Oh shush!' },
+  { speaker: 'desert_mage', side: 'right', text: 'You guys practically asked for it!' }
 ];
 
 const D8: StoryLine[] = [
@@ -221,7 +238,7 @@ const D8: StoryLine[] = [
   { text: 'Instead, just near the edge of your view, there is a giant coliseum. Anyone would see it there in the distance.' },
   { text: 'If you veer north, the coliseum lies at the edge of the wasteland. But there is a way around.' },
   { speaker: 'training_fighter', text: 'Guys, I think I see a coliseum over there! At the edge of the wasteland!' },
-  { speaker: 'peasant_fighter', text: 'Your sword is made of wood dude. I have a rake. Think they’ll arm us better?' },
+  { speaker: 'peasant_fighter', text: 'Your sword is made of wood, dude. I have a rake. Think they’ll arm us better?' },
   { speaker: 'coward_knight', text: 'We could go around, if we don’t want to attract attention.' },
   { speaker: 'sandcroc_jockey', side: 'right', text: 'Might be a smart plan.' },
   { speaker: 'peasant_fighter', text: 'Who are you?' },
@@ -237,6 +254,333 @@ const D8: StoryLine[] = [
   }
 ];
 
+const D9: StoryLine[] = [
+  { speaker: 'crimson_dusk_avatar', side: 'right', text: 'Stop right there!' },
+  { speaker: 'braggart_knight', text: 'Hail, serpent rider.' },
+  { speaker: 'peasant_fighter', text: 'Let’s tread lightly here.' },
+  {
+    speaker: 'crimson_dusk_avatar',
+    text: 'Are you challengers?',
+    choices: [
+      { label: 'Yes', lines: [{ speaker: 'crimson_dusk_avatar', text: 'You might be worthy yet! Come on then!', background: DUSK_BACKGROUND }] },
+      {
+        label: 'No',
+        declines: true,
+        lines: [
+          { speaker: 'crimson_dusk_avatar', text: 'Phew. I mean, I had hoped for challengers, but honestly, I’m exhausted.' },
+          { speaker: 'braggart_knight', text: '(Really?)' },
+          { speaker: 'wooden_wall', text: '(Tell me about it, man!)' },
+          { speaker: 'training_fighter', text: 'You’re not going to follow and kill us, are you?' },
+          { speaker: 'crimson_dusk_avatar', text: 'No. I’ll be right here again if you change your mind.' }
+        ]
+      }
+    ]
+  }
+];
+const D9_WON: StoryLine[] = [
+  { speaker: 'crimson_dusk_avatar', side: 'right', text: 'Take a moment and admire the setting sun, travellers. The crimson dusk favours you too.' }
+];
+
+const D10: StoryLine[] = [
+  { speaker: 'master_of_weather', side: 'right', text: 'Well met, travellers.' },
+  { speaker: 'peasant_fighter', text: 'Where are we?' },
+  { speaker: 'master_of_weather', text: 'This is my oasis. You’re welcome to stay here. But absolutely no fighting is permitted.' },
+  {
+    speaker: 'master_of_weather',
+    text: 'You aren’t the violent sort of travellers though, are you?',
+    choices: [
+      { label: 'Yes', lines: [] },
+      {
+        label: 'No',
+        lines: [
+          {
+            speaker: 'master_of_weather',
+            text: 'Nor are you the kind who lie, right?',
+            choices: [
+              { label: 'Yes', lines: [{ speaker: 'master_of_weather', text: 'Why even lie if you just admit it within 2 seconds?' }] },
+              {
+                label: 'No',
+                lines: [{ speaker: 'master_of_weather', text: 'Alright, I’ll trust you. Go on in peace.' }],
+                settles: {
+                  cards: [
+                    { cardId: 'illusion_sage', count: 1 },
+                    { cardId: 'master_of_disguise', count: 1 }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+];
+
+const D13: StoryLine[] = [
+  { speaker: 'training_fighter', text: 'Ahh, what a peacef-', cutOff: true },
+  { speaker: 'barbarian_tyrant', side: 'right', text: 'Lemme see your hands, intruders!' },
+  { speaker: 'halberd_fighter', side: 'right', text: 'Yeah!' },
+  { speaker: 'crossbow_fighter', side: 'right', text: 'Get lost!' },
+  { speaker: 'barbarian_tyrant', text: 'Guys, I’m the one who does the talking. See? Crown?' },
+  { speaker: 'halberd_fighter', with: ['crossbow_fighter'], text: '…' },
+  { speaker: 'training_fighter', text: 'Seemed I could barely get a word in this ti-', cutOff: true },
+  { speaker: 'barbarian_tyrant', text: 'Prepare for battle!' }
+];
+const D13_WITH_THE_AVATAR: StoryLine[] = [
+  { speaker: 'training_fighter', text: 'Ahh, what a peaceful trip through the valley.' },
+  { speaker: 'peasant_fighter', text: 'Remember our rule?' },
+  { speaker: 'crimson_dusk_avatar', text: 'What rule?' },
+  {
+    speaker: 'training_fighter',
+    text: 'I mean, normally if one of us says something like that, there are enemies around ready to make us regret it.'
+  },
+  { speaker: 'wooden_wall', side: 'right', text: '(Allow me to perform for you the cry of my people:)' },
+  { speaker: 'wooden_wall', text: '…' },
+  { speaker: 'barbarian_tyrant', side: 'right', quiet: true, text: 'Nope. I’m not going to show myself. That snake is too damn big.' }
+];
+
+// (the lancer is still some way off on her first line)
+const R8: StoryLine[] = [
+  { speaker: 'braggart_knight', text: 'JEEEZ, we make these fights look easy, don’t we?' },
+  { speaker: 'wooden_wall', text: '(Definitely not. I’m getting my ass beat out here, bro.)' },
+  { speaker: 'show_off_mage', text: 'You can say that again! Starting to feel like a piece of cake.' },
+  { speaker: 'training_fighter', text: 'We still have a lot to learn, team.' },
+  { speaker: 'flaming_salamander#1', side: 'right', text: '…' },
+  { speaker: 'braggart_knight', text: 'Hello? Can we help you?' },
+  { speaker: 'flaming_salamander#2', side: 'right', text: '…' },
+  { speaker: 'peasant_fighter', text: 'Didn’t your mama ever tell you it’s rude to stare?' },
+  { speaker: 'flaming_salamander#1', text: '…' },
+  { speaker: 'flaming_lancer', side: 'right', quiet: true, text: 'What is it, boy?' },
+  { speaker: 'flaming_lancer', text: '*huff* *huff* *huff*' },
+  { speaker: 'flaming_lancer', text: 'This jet lance sure is heavy.' },
+  { speaker: 'flaming_lancer', text: 'You there. You’re disturbing my salamanders.' },
+  { speaker: 'braggart_knight', text: 'Us? Your salamanders are giving us a hard time, sir.' },
+  { speaker: 'flaming_lancer', text: 'It’s actually madam, thank you very much. Can’t you tell from my voice?' },
+  { speaker: 'braggart_knight', text: '(No, tbh…)' },
+  { speaker: 'training_fighter', text: '(Me neither, bro…)' },
+  { speaker: 'show_off_mage', text: '(Are we sharing the same headspace right now?)' },
+  { speaker: 'coward_knight', text: 'Apologies, madam!' },
+  { speaker: 'flaming_lancer', text: 'Well, even if you have manners, your companions still need to be taught.' }
+];
+
+// (R10: what a wall may say in place of nothing)
+const WALL_TALK = {
+  chance: 0.2,
+  texts: ['I’m interested in {}.', 'I like {}.'],
+  subjects: ['astronomy', 'physics', 'engineering', 'mechanics', 'geography', 'social science', 'architecture']
+};
+const R10: StoryLine[] = [
+  { speaker: 'peasant_fighter', text: 'Jeez, all this time on the road has sure made me hungry.' },
+  { speaker: 'training_fighter', text: 'I could go for a melon.' },
+  { speaker: 'show_off_mage', text: 'Me too! Even the magic potion bottle is running a little dry lately.' },
+  { speaker: 'braggart_knight', text: 'I don’t feel a thing!' },
+  { speaker: 'braggart_knight', text: '*stomach rumbling*' },
+  { speaker: 'coward_knight', text: 'Sure, buddy.' },
+  { speaker: 'shoddy_engineer', text: 'Guys? I think I see a campfire coming from over there.' },
+  { speaker: 'training_fighter', text: 'We’re not just going to ambush them for supplies, are we?' },
+  { speaker: 'obstructing_wall#1', side: 'right', byChance: WALL_TALK, text: '…' },
+  { speaker: 'obstructing_wall#2', side: 'right', byChance: WALL_TALK, text: '…' },
+  { speaker: 'obstructing_wall#3', side: 'right', byChance: WALL_TALK, text: '…' },
+  { speaker: 'blistering_caldera_avatar', side: 'right', text: 'Who goes there?' },
+  { speaker: 'peasant_fighter', text: 'We’re just travellers looking for supplies!' },
+  { speaker: 'blistering_caldera_avatar', text: 'By order of the Blue Hand, the rightful heirs to this realm, you must turn back.' },
+  { speaker: 'blistering_caldera_avatar', text: 'Take a few supplies for the road if you need them, but this is a warzone.' },
+  { speaker: 'blistering_caldera_avatar', text: 'You’re lucky we just took this place from the Redbloods, or we’d have nothing to share.' },
+  { speaker: 'foolish_mage', text: 'You’re not a Redblood?' },
+  { speaker: 'blistering_caldera_avatar', text: 'Learned one, only such talk could betray your villainy. I am a Blue Hand commander!' },
+  { speaker: 'braggart_knight', text: 'I don’t get it.' },
+  { speaker: 'foolish_mage', text: 'Yeah! Me neither.' },
+  { speaker: 'blistering_caldera_avatar', text: 'What? My allegiance?' },
+  { speaker: 'braggart_knight', text: 'Yeah!' },
+  { speaker: 'foolish_mage', text: 'No!' },
+  { speaker: 'braggart_knight', text: 'Oh, well what was your question then? I thought it was ’cause he’s a red guy.' },
+  { speaker: 'peasant_fighter', text: 'DUDE!' },
+  { speaker: 'blistering_caldera_avatar', text: '*Visibly fuming*' },
+  { speaker: 'show_off_mage', text: 'Why’d you say that?' },
+  { speaker: 'braggart_knight', text: 'What?' },
+  { speaker: 'blistering_caldera_avatar', text: 'Oh, just ’cause the lava is red? “Oh look, why does the Blue Hand person have red lava?”' },
+  { speaker: 'blistering_caldera_avatar', text: 'WHAT COLOUR DO YOU WANT IT TO BE?' },
+  { speaker: 'blistering_caldera_avatar', text: 'Y’know what? You’re NOT lucky it’s been a long fight.' },
+  { speaker: 'blistering_caldera_avatar', text: 'We still have some AP left.' },
+  { speaker: 'braggart_knight', text: 'Oh…' },
+  { speaker: 'peasant_fighter', text: 'Yeah, c’mon man.' },
+  { speaker: 'blistering_caldera_avatar', text: 'Get ’em, men!' },
+  { speaker: 'flaming_mage#1', side: 'right', text: 'Fire!' },
+  { speaker: 'flaming_mage#2', side: 'right', text: 'Literally!' }
+];
+
+const R15: StoryLine[] = [
+  { speaker: 'peasant_fighter', text: 'Hey, these banners look cool!' },
+  { speaker: 'training_fighter', text: 'We should tread carefully.' },
+  { speaker: 'avatar_of_rolling_plains', side: 'right', text: 'Ho there, adventurers-on-the-road!' },
+  { speaker: 'show_off_mage', text: 'What did you just call me?' },
+  { speaker: 'training_fighter', text: 'Hey-' },
+  { speaker: 'avatar_of_rolling_plains', text: 'This camp is home to the GREENHORNS! Behold our-' },
+  { speaker: 'training_fighter', text: 'Pffffftttt!' },
+  { speaker: 'braggart_knight', text: 'Hahahaha!' },
+  { speaker: 'show_off_mage', text: 'The what?' },
+  { speaker: 'avatar_of_rolling_plains', text: 'GREEN.' },
+  { speaker: 'avatar_of_rolling_plains', text: 'HORNS.' },
+  { speaker: 'training_fighter', text: '…' },
+  { speaker: 'braggart_knight', text: '…should we?' },
+  { speaker: 'avatar_of_rolling_plains', text: 'WHAT?' },
+  { speaker: 'peasant_fighter', text: 'Noooo.' },
+  { speaker: 'avatar_of_rolling_plains', text: 'Seriously? What is it?' },
+  { speaker: 'show_off_mage', text: 'So you’re new to this?' },
+  { speaker: 'avatar_of_rolling_plains', text: 'New to what?' },
+  { speaker: 'braggart_knight', text: 'You’re a greenhorn.' },
+  { speaker: 'avatar_of_rolling_plains', text: 'Yes.' },
+  { speaker: 'training_fighter', text: 'This guy, man.' },
+  { speaker: 'show_off_mage', text: 'I don’t think he knows.' },
+  { speaker: 'wooden_wall', text: '…' },
+  { speaker: 'avatar_of_rolling_plains', text: 'Well? Stop laughing and fight!' }
+];
+
+// (the second of the three Drakerider Paladins: the one who let them go, or whoever has taken over from him if he came along)
+const R17: StoryLine[] = [
+  { speaker: 'drakerider_paladin', side: 'right', text: 'Well, we finally meet again.' },
+  { speaker: 'peasant_fighter', text: 'Hey, wait a second. Isn’t this one of our guys?', ifJoined: { cardId: 'drakerider_paladin' } },
+  { speaker: 'drakerider_paladin#2', side: 'left', text: 'I’ve never met this guy before. Must be a new one.', ifJoined: { cardId: 'drakerider_paladin' } },
+  { speaker: 'drakerider_paladin', text: 'And under better circumstances, I see! I’m free to let you go this time.' },
+  { speaker: 'braggart_knight', text: 'Ha! Didn’t think we’d make it?' },
+  { speaker: 'training_fighter', text: 'We’re a lot stronger than you think.' },
+  { speaker: 'drakerider_paladin', text: 'We’ll see about that.' },
+  { speaker: 'drakerider_paladin', text: 'The road up ahead will be dangerous. Every step of it.' },
+  { speaker: 'drakerider_paladin', text: 'But I brought you some help.' },
+  { speaker: 'show_off_mage', text: 'What? Feeling bad for us now after driving us from our village?' },
+  { speaker: 'peasant_fighter', text: 'Hey, hear him out.' },
+  { speaker: 'drakerider_paladin', text: 'You don’t fully understand the king yet.' },
+  { speaker: 'drakerider_paladin', text: 'Neither do most people. But at this rate, maybe one day you will.' },
+  { speaker: 'drakerider_paladin', text: 'Anyway, it’s not like I run his errands because I want to.' },
+  { speaker: 'drakerider_paladin', text: 'Take this. Once again: You’ll need it for the road ahead.' },
+  { leave: ['drakerider_paladin'], text: '' },
+  { speaker: 'peasant_fighter', text: 'I’m just never sure how to feel about that guy…' }
+];
+
+const R18: StoryLine[] = [
+  { speaker: 'siege_mammoth', side: 'right', text: '…' },
+  { speaker: 'wooden_wall#2', side: 'right', text: '…' },
+  { speaker: 'obstructing_wall', side: 'right', text: '(How can they call us both walls? Look at that sorry specimen…)' },
+  { speaker: 'obstructing_wall', text: '…' },
+  { speaker: 'show_off_mage', text: 'It looks like they’ve put up a blockade. There’s no way around but through.' },
+  { speaker: 'siege_mammoth', text: 'Travellers! By order of the king, you must turn back!' },
+  { speaker: 'braggart_knight', text: 'Yeah, yeah.' },
+  { speaker: 'show_off_mage', text: 'Is that a talking elephant?' },
+  { speaker: 'longbow_knight', side: 'right', text: 'I’m down here!' },
+  { speaker: 'longbow_knight', text: 'Back off, or be swiftly vaporized by my longbow blast!' },
+  { speaker: 'show_off_mage', text: 'Might wanna workshop that line there, pal.' },
+  { speaker: 'foolish_mage', text: 'Try saying: I’m gonna hit you with my… SHINY OFFENSE!' },
+  { speaker: 'show_off_mage', text: 'Buddy, that’s your attack.' },
+  { speaker: 'foolish_mage', text: 'Oh, right…' },
+  { speaker: 'siege_mammoth', text: 'Shut up and fight!' }
+];
+
+const S4: StoryLine[] = [
+  { speaker: 'peasant_fighter', text: 'Ahh, sand between my toes.' },
+  { speaker: 'training_fighter', text: 'For once, I agree…' },
+  { speaker: 'braggart_knight', text: 'Look! A ship on the horizon.' },
+  { speaker: 'show_off_mage', text: 'Over here! Over here!' },
+  { speaker: 'show_off_mage', text: 'Want me to put a flare up, you guys?' },
+  { speaker: 'foolish_mage', text: 'What kind of boat has tentacles?' },
+  { speaker: 'training_fighter', text: 'Is this one of your jokes?' },
+  { speaker: 'braggart_knight', text: 'I don’t think so. It’s getting closer!' },
+  { speaker: 'octopod_titan', side: 'right', outline: true, text: '…' },
+  { speaker: 'ocean_serpent#1', side: 'right', outline: true, text: '…' },
+  { speaker: 'ocean_serpent#2', side: 'right', outline: true, text: '…' },
+  { text: 'You can make out the outlines of some sea creatures, now gaining on you.' },
+  { speaker: 'braggart_knight', text: 'Be on your guard, team!' }
+];
+
+const R19: StoryLine[] = [
+  { speaker: 'peasant_fighter', text: 'I love a cool breeze!' },
+  {
+    speaker: 'show_off_mage',
+    text: 'Okay, I would normally tell you to shut up about how nice some random weather element is, but I have to agree this time.'
+  },
+  { speaker: 'foolish_mage', text: 'I wonder if the wind is strong enough to hold me up…' },
+  { speaker: 'eastern_storm_avatar', side: 'right', name: '???', outline: true, text: '…' },
+  { speaker: 'cyclone', side: 'right', text: 'WHOOOWHOOOWHOWOOOWHOOOOSH' },
+  { speaker: 'show_off_mage', text: 'Guys, is that a tornado?' },
+  { speaker: 'shoddy_engineer', text: 'I think it’s actually a twiste-', cutOff: true },
+  { speaker: 'cyclone', text: 'WHOOOWHOOOSH! WHOWOOOWHOOOOSH! WHOWOOOWHOOOOSH!' },
+  { speaker: 'peasant_fighter', text: 'It’s getting closer!' },
+  { speaker: 'eastern_storm_avatar', text: 'Foolish travellers!' },
+  { speaker: 'braggart_knight', text: 'Who are you?' },
+  { speaker: 'eastern_storm_avatar', text: 'On behalf of the Redbloods, taste our steel!' }
+];
+
+const D16: StoryLine[] = [
+  { speaker: 'training_fighter', text: 'Looks like we’re almost through the desert!' },
+  { speaker: 'crossroads_signkeeper', side: 'right', text: 'Well met, travellers!' },
+  { speaker: 'peasant_fighter', text: 'What tidings?' },
+  { speaker: 'crossroads_signkeeper', text: 'I don’t know how you ended up here, but this station has been abandoned for decades.' },
+  { speaker: 'crossroads_signkeeper', text: 'Usually my job here is to turn people back, but this time we have a problem.' },
+  { speaker: 'braggart_knight', text: 'What is it?' },
+  { speaker: 'crossroads_signkeeper', text: 'The rocs this time. I’ve never seen them this angry.' },
+  { speaker: 'crossroads_signkeeper', text: 'We need to restore order to this place. Something has enraged the giant birds.' },
+  { speaker: 'coward_knight', text: 'Who says we need to help?' },
+  { speaker: 'crossroads_signkeeper', text: 'Bro, I will actually hit you over the head with this sign. What if I just turned it, huh?' },
+  { speaker: 'coward_knight', text: 'What do you mean?' },
+  {
+    speaker: 'crossroads_signkeeper',
+    text: '“Oh yeah bro, the town’s that way, hahaha!” Whole time, boom, you’re going the wrong way.'
+  },
+  { speaker: 'training_fighter', text: 'Let’s just help…' },
+  { speaker: 'braggart_knight', text: 'Agreed.' }
+];
+
+// (R3: said on every visit)
+const ARENA_WELCOME: StoryLine[] = [
+  { speaker: 'reliable_siege_engineer', side: 'right', text: 'Welcome to the Arena of Glory!' },
+  { speaker: 'reliable_siege_engineer', text: 'Don’t worry, we don’t let the entertainers die out here.' },
+  { speaker: 'reliable_siege_engineer', text: '(At least not usually. I think this bunch will be entertaining!)' },
+  {
+    speaker: 'reliable_siege_engineer',
+    text: 'What do you say?',
+    notice: 'Losing here does NOT end your run.',
+    choices: [
+      { label: 'Yes', lines: [{ speaker: 'braggart_knight', text: 'We’ll do it!' }] },
+      {
+        label: 'No',
+        declines: true,
+        lines: [
+          { speaker: 'coward_knight', text: 'No thanks, we’re outta here.' },
+          { speaker: 'reliable_siege_engineer', text: 'Hope you’ll change your mind. Come back every 5 levels!' },
+          { speaker: 'training_fighter', text: 'What does he mean by that?' }
+        ]
+      }
+    ]
+  }
+];
+const WITH_THE_JOCKEY: StoryLine[] = [
+  { speaker: 'sandcroc_jockey', text: 'Ahhh! The coliseum! Just look at it!' },
+  { speaker: 'training_fighter', text: 'Excited to fight?' },
+  { speaker: 'sandcroc_jockey', text: 'Fight? Look at the portcullis! The flying buttresses! The vomitorium! You’ll notice the tiered rows…' },
+  { speaker: 'shoddy_engineer', text: '(Listening intently…)' },
+  { speaker: 'braggart_knight', text: 'I thought you came here to feed that mount of yours, Sandcroc Jockey!' },
+  {
+    speaker: 'sandcroc_jockey',
+    text: 'They don’t sell whole desert wildcat in the markets here, do they? Speaking of which, you can get all kinds of concessions in the…'
+  },
+  { speaker: 'braggart_knight', text: 'Oh brother…' },
+  { speaker: 'shoddy_engineer', text: 'Shut up! I’m listening. Go on.' },
+  { speaker: 'sandcroc_jockey', text: 'Anyways…' }
+];
+const R3: StoryLine[] = [
+  ...WITH_THE_JOCKEY.map((line) => ({ ...line, ifJoined: { level: 'D8', cardId: 'sandcroc_jockey' } })),
+  ...ARENA_WELCOME
+];
+const comingTo = (text: string): StoryLine[] => [
+  { speaker: 'reliable_siege_engineer', side: 'right', text: 'Oh good, you’re awake.' },
+  { speaker: 'reliable_siege_engineer', text }
+];
+const ARENA_OF_GLORY: StoryArena = {
+  every: 5,
+  again: ARENA_WELCOME,
+  paid: comingTo('Here’s your prize money!'),
+  unpaid: comingTo('You took a real beating in there.')
+};
+
 // (The road's two shops)
 const ROAD_SHOP_ARRIVAL: StoryLine[] = [
   { speaker: 'peasant_fighter', text: 'There’s a shop up ahead!' },
@@ -246,6 +590,46 @@ const ROAD_SHOP: StoryShop = {
   background: TENT_BACKGROUND,
   chance: { item: 'ornate_key', of: 0.05 },
   keeper: { id: 'bizarre_clerk', thanks: 'Thank you kindly!', thanksFor: { ornate_key: 'Woah! Alright, big boss! Appreciate it!' } }
+};
+
+const R11: StoryLine[] = [
+  { speaker: 'peasant_fighter', text: 'Look, everyone! A town!' },
+  { speaker: 'coward_knight', text: 'Do we go in?' },
+  { speaker: 'training_fighter', text: 'Nobody’s after us anymore, remember?' },
+  { speaker: 'training_fighter', text: 'Let’s go!' }
+];
+const MERCHANT_TOWN: StoryTown = {
+  background: TOWN_BACKGROUND,
+  night: TOWN_NIGHT_BACKGROUND,
+  time: 2,
+  welcome: 'You have time for 2 of these.',
+  more: 'You have time for 1 more.',
+  leave: 'Back to the map',
+  places: { shop: 'Shop', tavern: 'Tavern', fortune: 'Fortune Teller', guild: 'Guild Hall', trade: 'Trading Post' },
+  shop: { ...ROAD_SHOP, chance: undefined },
+  tavern: {
+    evening: [
+      { speaker: 'braggart_knight', text: 'I say we drink to our good fortune! To the tavern!' },
+      { text: 'Some time passes, and your party puts the “party” in… well, party.', background: TOWN_NIGHT_BACKGROUND },
+      { speaker: 'strongarm_foe_wrangler', side: 'right', text: 'Okay, you buffoons, that’s enough!' }
+    ],
+    hit: 'Urgh!',
+    foe: 'How you doin’, pal?',
+    morning: 'You wake up after a strange night.',
+    won: 'You find some stuff in your pocket that wasn’t there before.'
+  },
+  fortune: {
+    keeper: 'fortune_teller',
+    welcome: 'Welcome!',
+    offer: 'AHH! So this is the fortune that caught your eye. Want me to tell you if it is yours? Only 10 gold coins!',
+    told: 'Of course the fortune was yours, silly. It is already determined.',
+    refused: 'Too bad! See you again soon!'
+  },
+  guild: [
+    { text: 'There is a guild hall in this town, and outside is a bulletin board full of quests for adventurers.' },
+    { speaker: 'shoddy_engineer', text: 'Oh boy! Let’s write down this location!' }
+  ],
+  trade: { keeper: 'bulletin_board' }
 };
 
 // The areas, by the letter their levels' ids start with: an "Onward!" tile is named after its own
@@ -261,19 +645,29 @@ const AREAS: Record<string, string> = { D: 'Desert', J: 'Jungle', R: 'Highway', 
  */
 export const CHAPTER_1_MAP: StoryMap = {
   id: 'chapter_1',
-  name: 'Chapter 1',
+  name: 'Chapter 1: Hit the Road, Dudes!',
   image: '/assets/art/story-mode/chapter1-map.png',
   width: 1725,
   height: 955,
   // "Your home (area clear)": nothing there but the way back
   start: { x: 216, y: 624, colour: '#323633', name: 'Back to Chapter 0', leadsTo: 'intro' },
+  // West of the Roc Station, to the tower (named as on the map)
+  exits: [{ x: 33, y: 182, colour: '#4a3e2a', name: 'An Open Valley', leadsTo: 'western_tower', after: 'D16' }],
+  checkpoint: {
+    exits: { B: 'The Burning Lands', D13: 'The Northern Mountains', S3: 'The Southeastern Islands', S4: 'The Southeastern Mainland' },
+    thanks: 'Thank you for playing Chapter 1!',
+    next: 'The next chapter begins Q1 2027!',
+    about: 'This is a checkpoint.',
+    asks: 'Save your campaign data here? You may keep playing, but you must return to this checkpoint to save again.',
+    starts: 'You will start Chapter 2 in:'
+  },
   // Which of the two roads from home the player comes in by: the one they took in the intro
   entrances: [
     { after: 'intro_9', level: 'D1' },
     { after: 'intro_10', level: 'J1' }
   ],
   // Each area is fought on its own background: the desert, the grassy road (Realms of Man), the four places nearest the sea
-  // (Harsher Horizons) and the Burning Lands (Wrath of the Elements). The jungle has the default one for now.
+  // (Harsher Horizons), the Burning Lands (Wrath of the Elements) and the jungle (Deepest Woods).
   // (B, D13, J6 and S1 are a little off their red dots, clear of the map's labels)
   levels: ([
     { id: 'D1', name: 'Sand Between Your Toes', dialogue: ARRIVAL, x: 435, y: 521, colour: '#543727', background: DESERT_BACKGROUND },
@@ -313,7 +707,37 @@ export const CHAPTER_1_MAP: StoryMap = {
         ifFull: 'Bridging the Gap'
       }
     },
-    { id: 'D4', x: 399, y: 279, colour: '#5b3a29', background: DESERT_BACKGROUND },
+    {
+      id: 'D4',
+      name: 'Nexus of the Desert',
+      x: 399,
+      y: 279,
+      colour: '#5b3a29',
+      background: DESERT_BACKGROUND,
+      dialogue: D4,
+      battle: {
+        waves: [
+          [{ cardId: 'ravenous_sandshark', count: 1 }],
+          [
+            { cardId: 'ravenous_sandshark', count: 1 },
+            { cardId: 'desert_fighter', count: 2 },
+            { cardId: 'desert_mage', count: 1 }
+          ],
+          [
+            { cardId: 'ravenous_sandshark', count: 2 },
+            { cardId: 'desert_scarab', count: 2 }
+          ]
+        ]
+      },
+      reward: {
+        cards: [
+          { cardId: 'desert_fighter', count: 1 },
+          { cardId: 'desert_mage', count: 1 },
+          { cardId: 'ravenous_sandshark', count: 1 }
+        ],
+        random: pack('Fury of the Skies', { classes: ['Lunar'], times: 1 })
+      }
+    },
     { id: 'D5', x: 248, y: 327, colour: '#473c29', background: DESERT_BACKGROUND },
     { id: 'D6', x: 488, y: 394, colour: '#4f432e', background: DESERT_BACKGROUND },
     {
@@ -336,17 +760,133 @@ export const CHAPTER_1_MAP: StoryMap = {
       dialogue: D8,
       reward: { cards: [{ cardId: 'sandcroc_jockey', count: 1 }] }
     },
-    { id: 'D9', x: 460, y: 160, colour: '#543727', background: DESERT_BACKGROUND },
-    { id: 'D10', x: 275, y: 186, colour: '#4a3e2a', background: DESERT_BACKGROUND },
+    {
+      id: 'D9',
+      name: 'Valley Opening',
+      x: 460,
+      y: 160,
+      colour: '#543727',
+      background: DESERT_BACKGROUND,
+      dialogue: D9,
+      mayReturn: true,
+      battle: {
+        waves: [[{ cardId: 'crimson_dusk_avatar', count: 1, damage: 10 }]],
+        background: DUSK_BACKGROUND,
+        ambush: { waits: true, threatOver: 2, text: 'Alright then! Show me what you’re made of!' },
+        deathCries: [{ cardId: 'crimson_dusk_avatar', text: 'Challengers. I yield.' }]
+      },
+      epilogue: D9_WON,
+      // (it takes 3 cards to bring him out, Flaming ones or Fighters)
+      reward: { cards: [{ cardId: 'crimson_dusk_avatar', count: 1 }], topUp: { cls: 'Flaming', to: 3 } }
+    },
+    {
+      id: 'D10',
+      name: 'Desert Oasis',
+      x: 275,
+      y: 186,
+      colour: '#4a3e2a',
+      background: OASIS_BACKGROUND,
+      dialogue: D10,
+      battle: {
+        waves: [
+          [{ cardId: 'master_of_weather', count: 1, damage: 6 }],
+          [
+            { cardId: 'flaming_ooze', count: 2 },
+            { cardId: 'lightning_ooze', count: 2 }
+          ],
+          [
+            { cardId: 'master_of_weather', count: 1 },
+            { cardId: 'phalanx_greatooze', count: 1 },
+            { cardId: 'flaming_ooze', count: 1 },
+            { cardId: 'lightning_ooze', count: 1 }
+          ]
+        ]
+      },
+      reward: {
+        cards: [
+          { cardId: 'master_of_weather', count: 1 },
+          { cardId: 'flaming_ooze', count: 1 },
+          { cardId: 'lightning_ooze', count: 1 }
+        ],
+        random: pack('Fury of the Skies')
+      }
+    },
     { id: 'D11', x: 520, y: 239, colour: '#5b3a29', background: DESERT_BACKGROUND },
     { id: 'D12', x: 136, y: 251, colour: '#5b3a29', background: DESERT_BACKGROUND },
-    { id: 'D13', x: 480, y: 47, colour: '#473c29', background: DESERT_BACKGROUND },
+    {
+      id: 'D13',
+      name: 'Hazardous Valley',
+      x: 481,
+      y: 39,
+      colour: '#473c29',
+      background: DESERT_BACKGROUND,
+      dialogue: D13,
+      peaceful: { ifBeaten: 'D9', dialogue: D13_WITH_THE_AVATAR, background: DUSK_BACKGROUND },
+      battle: {
+        // Doock of the Fooghters
+        deck: [
+          { cardId: 'brawl_fighter', count: 3 },
+          { cardId: 'crossbow_fighter', count: 3 },
+          { cardId: 'halberd_fighter', count: 3 },
+          { cardId: 'frozen_fighter', count: 3 },
+          { cardId: 'nunchaku_fighter', count: 2 },
+          { cardId: 'tonfa_fighter', count: 2 },
+          { cardId: 'spear_fighter', count: 2 },
+          { cardId: 'skeleton_fighter', count: 2 },
+          { cardId: 'nimbus_fighter', count: 2 },
+          { cardId: 'lightning_fighter', count: 2 },
+          { cardId: 'flaming_fighter', count: 2 },
+          { cardId: 'dual_sword_fighter', count: 2 },
+          { cardId: 'barbarian_tyrant', count: 3 },
+          { cardId: 'corrosive_wyvern', count: 3 },
+          { cardId: 'breaker_swordsman', count: 3 },
+          { cardId: 'combat_cook', count: 3 }
+        ]
+      },
+      reward: { cards: [{ cardId: 'barbarian_tyrant', count: 1 }], unowned: 'Fighter', random: [{ count: 2, basic: false }] }
+    },
     { id: 'D14', x: 360, y: 143, colour: '#4f432e', background: DESERT_BACKGROUND },
     { id: 'D15', x: 186, y: 163, colour: '#524630', background: DESERT_BACKGROUND },
-    { id: 'D16', x: 96, y: 172, colour: '#524630', background: DESERT_BACKGROUND },
-    { id: 'J1', name: 'Into the Jungle', dialogue: ARRIVAL, x: 443, y: 702, colour: '#293b2a' },
+    {
+      id: 'D16',
+      name: 'Roc Station',
+      x: 96,
+      y: 172,
+      colour: '#524630',
+      background: DESERT_BACKGROUND,
+      dialogue: D16,
+      battle: {
+        waves: [
+          [{ cardId: 'galecutter_roc', count: 1 }],
+          [{ cardId: 'great_heron_roc', count: 2 }],
+          [
+            { cardId: 'thunderstorm_roc', count: 1 },
+            { cardId: 'galecutter_roc', count: 1 }
+          ],
+          [
+            { cardId: 'great_heron_roc', count: 1 },
+            { cardId: 'thunderstorm_roc', count: 1 },
+            { cardId: 'galecutter_roc', count: 1 }
+          ]
+        ]
+      },
+      reward: {
+        enemyCards: true, // (every roc there is)
+        cards: [
+          { cardId: 'nimbus_warden', count: 1 },
+          { cardId: 'lightning_warden', count: 1 }
+        ],
+        random: [
+          { count: 1, cls: 'Nimbus', basic: true },
+          { count: 1, cls: 'Lightning', basic: true },
+          ...pack('Fury of the Skies')
+        ]
+      }
+    },
+    { id: 'J1', name: 'Into the Jungle', dialogue: ARRIVAL, x: 443, y: 702, colour: '#293b2a', background: 'Deepest Woods' },
     {
       id: 'J2',
+      background: 'Deepest Woods',
       name: 'Jungle Cavern',
       x: 527,
       y: 649,
@@ -367,10 +907,11 @@ export const CHAPTER_1_MAP: StoryMap = {
       },
       reward: { random: pack('Wrath of the Elements') }
     },
-    { id: 'J3', x: 429, y: 814, colour: '#293b2a' },
-    { id: 'J4', x: 666, y: 686, colour: '#324434' },
+    { id: 'J3', x: 429, y: 814, colour: '#293b2a', background: 'Deepest Woods' },
+    { id: 'J4', x: 666, y: 686, colour: '#324434', background: 'Deepest Woods' },
     {
       id: 'J5',
+      background: 'Deepest Woods',
       name: 'Where Vines Hang',
       x: 567,
       y: 770,
@@ -404,19 +945,21 @@ export const CHAPTER_1_MAP: StoryMap = {
     },
     {
       id: 'J6',
+      background: 'Deepest Woods',
       name: 'A Quiet Clearing',
-      x: 344,
-      y: 887,
+      x: 345,
+      y: 895,
       colour: '#324434',
       dialogue: J6,
       battle: {
-        waves: [[{ cardId: 'rainforest_canopy_avatar', count: 1 }]],
+        waves: [[{ cardId: 'rainforest_canopy_avatar', count: 1, damage: 10 }]],
         ambush: { greeting: 'Never should’ve come here!', threatOver: 2, text: 'RIBBIT!' }
       },
       reward: { cards: [{ cardId: 'rainforest_canopy_avatar', count: 1 }] }
     },
     {
       id: 'J7',
+      background: 'Deepest Woods',
       name: 'A Stretch of Thinner Trees',
       x: 710,
       y: 604,
@@ -448,8 +991,7 @@ export const CHAPTER_1_MAP: StoryMap = {
       battle: {
         // (the beast, and then those that answer its call, as at Chapter 0's fountain)
         waves: [
-          [{ cardId: 'simian_sovereign', count: 1 }],
-          { threat: 3, basic: true, creatures: true },
+          [{ cardId: 'simian_sovereign', count: 1, damage: 14 }],
           { threat: 3, basic: true, creatures: true },
           { threat: 3, basic: true, creatures: true },
           { threat: 3, creatures: true },
@@ -467,6 +1009,7 @@ export const CHAPTER_1_MAP: StoryMap = {
     },
     {
       id: 'J9',
+      background: 'Deepest Woods',
       name: 'Heart of the Jungle',
       x: 698,
       y: 825,
@@ -481,13 +1024,13 @@ export const CHAPTER_1_MAP: StoryMap = {
           { cardId: 'putrid_ooze', count: 3 },
           { cardId: 'corrosive_ooze', count: 3 },
           { cardId: 'ooze_assassin', count: 3 },
-          { cardId: 'plant_lasher', count: 2 },
-          { cardId: 'plant_lancer', count: 2 },
-          { cardId: 'noxious_plant', count: 2 },
+          { cardId: 'plant_lasher', count: 3 },
+          { cardId: 'plant_lancer', count: 3 },
+          { cardId: 'noxious_plant', count: 3 },
           { cardId: 'jaw_plant', count: 3 },
-          { cardId: 'seed_bombardier', count: 3 },
-          { cardId: 'hungering_overgrowth', count: 3 },
-          { cardId: 'biogenic_mass', count: 3 },
+          { cardId: 'seed_bombardier', count: 2 },
+          { cardId: 'hungering_overgrowth', count: 2 },
+          { cardId: 'biogenic_mass', count: 2 },
           { cardId: 'underground_lagoon_avatar', count: 1 },
           { cardId: 'poisonblade_assassin', count: 3 }
         ]
@@ -497,8 +1040,8 @@ export const CHAPTER_1_MAP: StoryMap = {
         random: [...pack('Wrath of the Elements', MOSTLY_PLANTS), ...pack('Wrath of the Elements', MOSTLY_PLANTS)]
       }
     },
-    { id: 'J10', x: 890, y: 731, colour: '#223123' },
-    { id: 'J11', x: 832, y: 851, colour: '#223123' },
+    { id: 'J10', x: 890, y: 731, colour: '#223123', background: 'Deepest Woods' },
+    { id: 'J11', x: 832, y: 851, colour: '#223123', background: 'Deepest Woods' },
     {
       id: 'R1',
       name: 'Magician’s Tent',
@@ -540,21 +1083,106 @@ export const CHAPTER_1_MAP: StoryMap = {
       }
     },
     { id: 'R2', x: 623, y: 533, colour: '#4e3e31', background: 'Realms of Man' },
-    { id: 'R3', x: 680, y: 327, colour: '#44352a', background: 'Realms of Man' },
+    {
+      id: 'R3',
+      name: 'The Arena of Glory',
+      x: 680,
+      y: 327,
+      colour: '#44352a',
+      background: 'Arena of Champions',
+      dialogue: R3,
+      arena: ARENA_OF_GLORY,
+      // (the paladins aren't seen again until much later, and the signkeeper is a friend)
+      battle: { endless: { leaveOut: ['drakerider_paladin', 'crossroads_signkeeper'] } }
+    },
     { id: 'R4', x: 695, y: 437, colour: '#44352a', background: 'Realms of Man' },
     { id: 'R6', x: 774, y: 317, colour: '#3b4c3c', background: 'Realms of Man' },
     { id: 'R5', name: 'Shop', x: 773, y: 417, colour: '#343835', background: 'Realms of Man', dialogue: ROAD_SHOP_ARRIVAL, shop: ROAD_SHOP },
     { id: 'R7', x: 781, y: 510, colour: '#4c3c2f', background: 'Realms of Man' },
     { id: 'R9', x: 833, y: 621, colour: '#4c3c2f', background: 'Realms of Man' },
-    { id: 'R8', x: 789, y: 209, colour: '#323633', background: 'Realms of Man' },
-    { id: 'R10', x: 866, y: 270, colour: '#4e3e31', background: 'Realms of Man' },
-    { id: 'R11', x: 914, y: 514, colour: '#44352a', background: 'Realms of Man' },
+    {
+      id: 'R8',
+      name: 'A Fiery Standoff',
+      x: 789,
+      y: 209,
+      colour: '#323633',
+      background: 'Realms of Man',
+      dialogue: R8,
+      battle: {
+        // Flame Having Deck
+        deck: [
+          { cardId: 'flaming_lancer', count: 3 },
+          { cardId: 'flaming_fighter', count: 3 },
+          { cardId: 'flaming_mage', count: 3 },
+          { cardId: 'flaming_salamander', count: 3 },
+          { cardId: 'flaming_plant', count: 3 },
+          { cardId: 'flaming_ooze', count: 3 },
+          { cardId: 'flaming_nimbus', count: 3 },
+          { cardId: 'flaming_drakeling', count: 3 },
+          { cardId: 'ghost_assassin', count: 3 },
+          { cardId: 'smokescreen_assassin', count: 3 },
+          { cardId: 'chariot_engineer', count: 3 },
+          { cardId: 'voracious_firemaw', count: 2 },
+          { cardId: 'burning_rager', count: 2 },
+          { cardId: 'wielder_of_night', count: 1 },
+          { cardId: 'spitfire_drake', count: 2 }
+        ]
+      },
+      // (some of the deck's own cards, as at S3)
+      reward: {
+        random: [
+          { count: 6, basic: true, fought: true },
+          { count: 3, basic: false, fought: true }
+        ]
+      }
+    },
+    {
+      id: 'R10',
+      name: 'A Distant Fort',
+      x: 866,
+      y: 270,
+      colour: '#4e3e31',
+      background: 'Realms of Man',
+      dialogue: R10,
+      hardFight: 'Blue Hand',
+      battle: {
+        waves: [
+          [
+            { cardId: 'flaming_mage', count: 2 },
+            { cardId: 'flaming_fighter', count: 2 }
+          ],
+          [
+            { cardId: 'lava_elemental', count: 2 },
+            { cardId: 'firebrand_wingserpent', count: 1 }
+          ],
+          [
+            { cardId: 'soul_lancer', count: 2 },
+            { cardId: 'soul_warden', count: 2 },
+            { cardId: 'soul_knight', count: 2 }
+          ],
+          [
+            { cardId: 'soul_lancer', count: 1 },
+            { cardId: 'soul_warden', count: 2 },
+            { cardId: 'flaming_mage', count: 1 },
+            { cardId: 'lava_elemental', count: 2 }
+          ],
+          [
+            { cardId: 'blistering_caldera_avatar', count: 1 },
+            { cardId: 'afterlife_reaper', count: 1 },
+            { cardId: 'soul_warden', count: 2 }
+          ]
+        ],
+        says: [{ wave: 3, byEnemy: true, text: 'FOR THE BLUE HAND!', others: 'Charge!' }]
+      },
+      reward: { random: [{ count: 10, basic: false }] } // (two packs of nothing but upgrades)
+    },
+    { id: 'R11', name: 'A Merchant Town', x: 914, y: 514, colour: '#44352a', background: 'Realms of Man', dialogue: R11, town: MERCHANT_TOWN },
     { id: 'R12', name: 'Shop', x: 940, y: 725, colour: '#44352a', background: 'Realms of Man', dialogue: ROAD_SHOP_ARRIVAL, shop: ROAD_SHOP },
     {
       id: 'S1',
       name: 'Scenic Cliffside',
       x: 981,
-      y: 901,
+      y: 909,
       colour: '#3b4c3c',
       background: 'Harsher Horizons',
       dialogue: S1,
@@ -584,11 +1212,42 @@ export const CHAPTER_1_MAP: StoryMap = {
         random: [{ count: 3, cls: 'Ocean', basic: true }]
       }
     },
-    { id: 'B', x: 799, y: 104, colour: '#343835', background: 'Wrath of the Elements' },
+    { id: 'B', x: 799, y: 97, colour: '#343835', background: 'Wrath of the Elements' },
     { id: 'R13', x: 1001, y: 561, colour: '#4c3c2f', background: 'Realms of Man' },
     { id: 'R14', x: 1042, y: 650, colour: '#4c3c2f', background: 'Realms of Man' },
     { id: 'S2', x: 1043, y: 785, colour: '#323633', background: 'Harsher Horizons' },
-    { id: 'R15', x: 1105, y: 572, colour: '#4e3e31', background: 'Realms of Man' },
+    {
+      id: 'R15',
+      name: 'A Green-Bannered Camp',
+      x: 1105,
+      y: 572,
+      colour: '#4e3e31',
+      background: 'Realms of Man',
+      dialogue: R15,
+      hardFight: 'Greenhorns',
+      battle: {
+        waves: [
+          [
+            { cardId: 'shield_lancer', count: 3 },
+            { cardId: 'polearm_knight', count: 2 }
+          ],
+          [
+            { cardId: 'strongarm_foe_wrangler', count: 3 },
+            { cardId: 'redplume_banneret', count: 2 }
+          ],
+          [
+            { cardId: 'shield_lancer', count: 3 },
+            { cardId: 'phalanx_lancer', count: 3 },
+            { cardId: 'sentinel_knight', count: 2 }
+          ],
+          [
+            { cardId: 'avatar_of_rolling_plains', count: 1 },
+            { cardId: 'redplume_banneret', count: 3 }
+          ]
+        ]
+      },
+      reward: { random: [{ count: 8, basic: false }] } // (two packs of nothing but upgrades, less two cards)
+    },
     {
       id: 'S3',
       name: 'A Port Town',
@@ -625,10 +1284,125 @@ export const CHAPTER_1_MAP: StoryMap = {
       }
     },
     { id: 'R16', x: 1181, y: 641, colour: '#44352a', background: 'Realms of Man' },
-    { id: 'R17', x: 1321, y: 629, colour: '#3b4c3c', background: 'Realms of Man' },
-    { id: 'R18', x: 1460, y: 649, colour: '#343835', background: 'Realms of Man' },
-    { id: 'R19', x: 1570, y: 609, colour: '#4c3c2f', background: 'Realms of Man' },
-    { id: 'S4', x: 1591, y: 693, colour: '#4c3c2f', background: 'Harsher Horizons' }
+    {
+      id: 'R17',
+      name: 'A Visit?',
+      x: 1321,
+      y: 629,
+      colour: '#3b4c3c',
+      background: 'Realms of Man',
+      dialogue: R17,
+      reward: { usable4Ap: { copiesOfFirst: 2, not: ['faceless_king'] } }
+    },
+    {
+      id: 'R18',
+      name: 'Trouble on the Road',
+      x: 1460,
+      y: 649,
+      colour: '#343835',
+      background: 'Realms of Man',
+      dialogue: R18,
+      battle: {
+        waves: [
+          [
+            { cardId: 'siege_mammoth', count: 1 },
+            { cardId: 'longbow_knight', count: 1 }
+          ],
+          [
+            { cardId: 'siege_mammoth', count: 1 },
+            { cardId: 'longbow_knight', count: 2 }
+          ],
+          [
+            { cardId: 'javelin_knight', count: 1 },
+            { cardId: 'imbued_knight', count: 1 },
+            { cardId: 'vanguard_commander', count: 1 },
+            { cardId: 'gateway_guardians', count: 1 }
+          ],
+          [
+            { cardId: 'gateway_guardians', count: 1 },
+            { cardId: 'bastion_knight', count: 2 },
+            { cardId: 'greatsword_knight', count: 2 }
+          ],
+          [
+            { cardId: 'cannon_squadron', count: 1 },
+            { cardId: 'battle_engineer', count: 1 },
+            { cardId: 'polearm_knight', count: 2 }
+          ]
+        ],
+        says: [{ wave: 1, byEnemy: true, by: 'siege_mammoth', seesHuman: true, text: '*elephant noise*' }]
+      },
+      reward: { cards: [{ cardId: 'gateway_guardians', count: 1 }], packs: 2 }
+    },
+    {
+      id: 'R19',
+      name: 'Red-Blooded Showdown',
+      x: 1570,
+      y: 609,
+      colour: '#4c3c2f',
+      background: 'Realms of Man',
+      dialogue: R19,
+      hardFight: 'Redbloods',
+      battle: {
+        waves: [
+          [
+            { cardId: 'spear_fighter', count: 2 },
+            { cardId: 'halberd_fighter', count: 2 },
+            { cardId: 'defiant_adept', count: 1 }
+          ],
+          [
+            { cardId: 'crossbow_fighter', count: 3 },
+            { cardId: 'nimbus_warden', count: 2 },
+            { cardId: 'skirmish_captain', count: 1 }
+          ],
+          [
+            { cardId: 'crossbow_fighter', count: 2 },
+            { cardId: 'chain_whip_fighter', count: 2 },
+            { cardId: 'combat_cook', count: 2 },
+            { cardId: 'defiant_adept', count: 2 }
+          ],
+          [
+            { cardId: 'tamer_of_whirling_winds', count: 1 },
+            { cardId: 'chain_whip_fighter', count: 2 },
+            { cardId: 'defiant_adept', count: 3 }
+          ],
+          [
+            { cardId: 'eastern_storm_avatar', count: 1 },
+            { cardId: 'tamer_of_whirling_winds', count: 1 },
+            { cardId: 'galecutter_roc', count: 2 }
+          ]
+        ]
+      },
+      reward: { tributes: { count: 5, of: 2 } } // (a pack of nothing but Tribute 2 units)
+    },
+    {
+      id: 'S4',
+      name: 'Seaside Showdown',
+      x: 1591,
+      y: 693,
+      colour: '#4c3c2f',
+      background: 'Harsher Horizons',
+      dialogue: S4,
+      battle: {
+        // Gross Water Deck
+        deck: [
+          { cardId: 'ocean_hermit_crab', count: 3 },
+          { cardId: 'ocean_pearl_mage', count: 3 },
+          { cardId: 'ocean_plunderer', count: 3 },
+          { cardId: 'ocean_wave_ooze', count: 3 },
+          { cardId: 'ocean_starfish', count: 3 },
+          { cardId: 'ocean_serpent', count: 3 },
+          { cardId: 'bluefin_mergorilla', count: 3 },
+          { cardId: 'corsair_saboteur', count: 3 },
+          { cardId: 'octopod_titan', count: 3 },
+          { cardId: 'musket_plunderer', count: 3 },
+          { cardId: 'boathook_plunderer', count: 3 },
+          { cardId: 'ghost_plunderer', count: 3 },
+          { cardId: 'putrid_ooze', count: 2 },
+          { cardId: 'toxic_ooze', count: 2 }
+        ]
+      },
+      reward: { random: [{ count: 3, fought: true, newFirst: true }], packs: 1 }
+    }
   ] as StoryLevel[]).map((l) => (l.dialogue || l.shop ? l : { name: `Through the ${AREAS[l.id[0]]}`, ...l, onward: AREAS[l.id[0]], reward: { drops: true } })),
   roads: [
     ['D1', 'D2'],

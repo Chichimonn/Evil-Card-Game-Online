@@ -350,4 +350,7 @@ export const TYPE_LINES: Record<string, string> = {
   "skyship_travel_organizer": "Basic Unit.", // Skyship Travel Organizer
   "heavy_machine_operator": "Basic Unit.", // Heavy Machine Operator
   "solid_bunker": "Promote an Engineer.", // Solid Bunker
+
+  // ---- Deepest Woods ----
+  "avatar_of_rolling_plains": "Tribute 3: At least 1 Plant + 1 Warden.", // Avatar of Rolling Plains
 };

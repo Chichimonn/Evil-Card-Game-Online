@@ -71,7 +71,7 @@ export const NewsModal: React.FC<{ news: NewsItem; onClose: () => void }> = ({ n
         role="dialog"
         aria-modal="true"
         aria-labelledby="news-title"
-        className="relative w-full max-w-5xl max-h-[85vh] flex flex-col rounded-2xl border border-[#433738] bg-[#272021] shadow-2xl overflow-hidden"
+        className="relative w-full max-w-5xl max-h-[90%] flex flex-col bite-lg border border-[#433738] bg-[#272021] shadow-2xl overflow-hidden"
       >
         <div className="overflow-y-auto">
           {/* The picture (a 2:1 panel), fitted to the panel's width and top (never stretched; anything taller than the panel is cut off at the bottom), or until it's added, a plain panel with the title */}
@@ -115,7 +115,7 @@ export const NewsModal: React.FC<{ news: NewsItem; onClose: () => void }> = ({ n
           </label>
           <button
             onClick={close}
-            className="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold cursor-pointer transition-colors"
+            className="px-5 py-2 bite bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold cursor-pointer transition-colors"
           >
             Close
           </button>

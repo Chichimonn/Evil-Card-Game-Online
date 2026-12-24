@@ -57,15 +57,23 @@ export interface ShopStock {
   places: ShopPlace[];
 }
 
-/** The levels finished, not counting shops: each one more and the shops have new stock. */
+/** The levels finished, not counting shops and towns: each one more and the shops have new stock. */
 export const countLevels = (run: CampaignRun, levels: StoryLevel[]): number =>
-  run.completed.filter((id) => !levels.some((l) => l.id === id && l.shop)).length;
+  run.completed.filter((id) => !levels.some((l) => l.id === id && (l.shop || l.town))).length + (run.replayed ?? 0);
 
 /**
  * What a shop has for sale, all different. Each place's AP is rolled first (see AP_ODDS), then any card with that much. One the
  * player has as many of as a deck can hold is rolled again, once, for another with the same AP: that one stays, whatever it is.
+ * places: how many there are. mostAp: no cards with more. fixed: cards (by id) that are there for certain.
  */
-export function rollStock(shop: StoryShop, run: CampaignRun, allCards: CardItem[], random: () => number = Math.random): ShopPlace[] {
+export function rollStock(
+  shop: StoryShop,
+  run: CampaignRun,
+  allCards: CardItem[],
+  random: () => number = Math.random,
+  { places = PLACES, mostAp = Infinity, fixed = [] }: { places?: number; mostAp?: number; fixed?: string[] } = {}
+): ShopPlace[] {
+  const odds = AP_ODDS.filter((o) => o.ap <= mostAp);
   const cards = allCards.filter((c) => c.type !== 'token' && !c.isWall && !c.sittingOut && !c.storyOnly && !NOT_FOR_SALE.includes(c.id));
   const isForSale = (item: string) => !run.items?.includes(item);
   const items = [
@@ -75,11 +83,11 @@ export function rollStock(shop: StoryShop, run: CampaignRun, allCards: CardItem[
   const isFull = (c: CardItem) => (run.owned.find((e) => e.cardId === c.id)?.count ?? 0) >= MAX_COPIES;
   const pick = (pool: CardItem[]): CardItem | undefined => pool[Math.floor(random() * pool.length)];
   const rollAp = () => {
-    let left = random() * AP_ODDS.reduce((sum, o) => sum + o.weight, 0);
-    return (AP_ODDS.find((o) => (left -= o.weight) < 0) ?? AP_ODDS[0]).ap;
+    let left = random() * odds.reduce((sum, o) => sum + o.weight, 0);
+    return (odds.find((o) => (left -= o.weight) < 0) ?? odds[0]).ap;
   };
-  const picked: CardItem[] = [];
-  for (let i = items.length; i < PLACES; i++) {
+  const picked = allCards.filter((c) => fixed.includes(c.id));
+  for (let i = items.length + picked.length; i < places; i++) {
     const ap = rollAp();
     const pool = cards.filter((c) => c.ap === ap && !picked.includes(c));
     const first = pick(pool);
@@ -91,11 +99,12 @@ export function rollStock(shop: StoryShop, run: CampaignRun, allCards: CardItem[
   return [...picked.map((c) => ({ cardId: c.id })), ...items.map((item) => ({ item }))];
 }
 
-/** The player comes to a shop: it has new stock if they've finished a level since it was last stocked, else what was left. */
+/** The player comes to a shop: it has new stock if they've finished a level since it was last stocked, or paid for a fortune, else what was left. */
 export function visitShop(run: CampaignRun, level: StoryLevel, levels: StoryLevel[], allCards: CardItem[]): CampaignRun {
   const at = countLevels(run, levels);
-  if (!level.shop || run.shops?.[level.id]?.at === at) return run;
-  return saveCampaign({ ...run, shops: { ...run.shops, [level.id]: { at, places: rollStock(level.shop, run, allCards) } } });
+  if (!level.shop || (run.shops?.[level.id]?.at === at && !run.fortune)) return run;
+  const places = rollStock(level.shop, run, allCards, Math.random, { fixed: run.fortune });
+  return saveCampaign({ ...run, fortune: undefined, shops: { ...run.shops, [level.id]: { at, places } } });
 }
 
 export const getPrice = (place: ShopPlace, allCards: CardItem[]): number => {

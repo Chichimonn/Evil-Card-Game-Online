@@ -62,7 +62,7 @@ export default function OnlineLobbyModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="w-full max-w-md bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-md bg-stone-900 border border-stone-800 bite-lg shadow-2xl flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-stone-800 flex items-center justify-between bg-stone-950/80">
           <h3 className="font-serif font-bold text-lg text-stone-100 flex items-center gap-2">
             <Globe className="w-5 h-5 text-sky-400" /> Play online
@@ -72,7 +72,7 @@ export default function OnlineLobbyModal({
               if (live) onLeave();
               onClose();
             }}
-            className="p-1.5 text-stone-400 hover:text-stone-200 rounded-lg hover:bg-stone-800 transition-colors cursor-pointer"
+            className="p-1.5 text-stone-400 hover:text-stone-200 bite hover:bg-stone-800 transition-colors cursor-pointer"
             aria-label="Close"
             title={live ? 'Leave the room' : 'Close'}
           >
@@ -88,7 +88,7 @@ export default function OnlineLobbyModal({
               {savedMatch && (
                 <button
                   onClick={onRejoin}
-                  className="w-full rounded-xl border-2 border-amber-700/80 bg-amber-950/40 hover:bg-amber-900/40 text-amber-100 py-3 cursor-pointer flex flex-col items-center"
+                  className="w-full bite-lg border-2 border-amber-700/80 bg-amber-950/40 hover:bg-amber-900/40 text-amber-100 py-3 cursor-pointer flex flex-col items-center"
                 >
                   <span className="font-bold">Rejoin your match</span>
                   <span className="text-xs text-amber-300/80">
@@ -97,7 +97,7 @@ export default function OnlineLobbyModal({
                   </span>
                 </button>
               )}
-              <button onClick={onHost} className="w-full rounded-xl bg-red-800 hover:bg-red-700 text-red-50 font-bold py-3 cursor-pointer">
+              <button onClick={onHost} className="w-full bite bg-red-800 hover:bg-red-700 text-red-50 font-bold py-3 cursor-pointer">
                 Host a game
               </button>
               <div className="flex items-center gap-3 text-xs text-stone-500">
@@ -115,9 +115,9 @@ export default function OnlineLobbyModal({
                   onChange={(e) => setCode(e.target.value)}
                   placeholder="Room code"
                   maxLength={8}
-                  className="flex-1 min-w-0 bg-stone-950 border border-stone-700 rounded-xl px-3 py-2.5 font-mono uppercase tracking-widest"
+                  className="flex-1 min-w-0 bg-stone-950 border border-stone-700 bite px-3 py-2.5 font-mono uppercase tracking-widest"
                 />
-                <button type="submit" className="rounded-xl bg-stone-800 hover:bg-stone-700 px-5 font-bold cursor-pointer">
+                <button type="submit" className="bite bg-stone-800 hover:bg-stone-700 px-5 font-bold cursor-pointer">
                   Join
                 </button>
               </form>
@@ -135,7 +135,7 @@ export default function OnlineLobbyModal({
                     setTimeout(() => setCopied(false), 1500);
                   });
                 }}
-                className="flex items-center gap-3 font-mono text-3xl tracking-[0.3em] text-amber-300 bg-stone-950 border border-stone-700 rounded-xl px-5 py-3 cursor-pointer"
+                className="flex items-center gap-3 font-mono text-3xl tracking-[0.3em] text-amber-300 bg-stone-950 border border-stone-700 bite px-5 py-3 cursor-pointer"
                 title="Copy the code"
               >
                 {room.code}
@@ -159,7 +159,7 @@ export default function OnlineLobbyModal({
                   value={deckId}
                   onChange={(e) => setDeckId(e.target.value)}
                   disabled={Boolean(myDeckName)}
-                  className="bg-stone-950 border border-stone-700 rounded-xl px-3 py-2.5 disabled:opacity-60"
+                  className="bg-stone-950 border border-stone-700 bite px-3 py-2.5 disabled:opacity-60"
                 >
                   {customDecks.length > 0 && (
                     <optgroup label="Your decks">
@@ -182,7 +182,7 @@ export default function OnlineLobbyModal({
               <button
                 onClick={() => deck && onReady(deck)}
                 disabled={!deck || Boolean(myDeckName)}
-                className="w-full rounded-xl bg-red-800 hover:bg-red-700 disabled:bg-stone-800 disabled:text-stone-400 text-red-50 font-bold py-3 cursor-pointer disabled:cursor-default"
+                className="w-full bite bg-red-800 hover:bg-red-700 disabled:bg-stone-800 disabled:text-stone-400 text-red-50 font-bold py-3 cursor-pointer disabled:cursor-default"
               >
                 {myDeckName ? `Ready with ${myDeckName}` : 'Ready'}
               </button>

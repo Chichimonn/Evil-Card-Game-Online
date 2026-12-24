@@ -45,7 +45,7 @@ export const CameraPanPad: React.FC<CameraPanPadProps> = ({ onPan }) => {
   const what = movesBattlefield ? 'battlefield' : 'camera';
   return (
     <div
-      className="grid grid-cols-3 grid-rows-3 gap-px bg-stone-950/80 border border-stone-800 rounded-lg p-0.5 shadow-xs select-none"
+      className="grid grid-cols-3 grid-rows-3 gap-px bg-stone-950/80 border border-stone-800 bite button-bar p-0.5 shadow-xs select-none"
       title={`Hold an arrow to move the ${what}`}
     >
       {DIRECTIONS.map(({ key, dx, dy, Icon, cls }) => (
@@ -58,7 +58,7 @@ export const CameraPanPad: React.FC<CameraPanPadProps> = ({ onPan }) => {
           onPointerUp={stop}
           onPointerCancel={stop}
           onLostPointerCapture={stop}
-          className={`${cls} w-7 h-7 flex items-center justify-center hover:bg-stone-800 rounded text-stone-300 transition-colors cursor-pointer ${
+          className={`${cls} w-7 h-7 flex items-center justify-center hover:bg-stone-800 bite-sm text-stone-300 transition-colors cursor-pointer ${
             movesBattlefield ? 'hover:text-emerald-300' : 'hover:text-sky-300'
           }`}
           title={`Move the ${what} ${key}`}
@@ -68,7 +68,7 @@ export const CameraPanPad: React.FC<CameraPanPadProps> = ({ onPan }) => {
       ))}
       <button
         onClick={() => setMovesBattlefield((b) => !b)}
-        className={`col-start-2 row-start-2 w-7 h-7 flex items-center justify-center rounded hover:bg-stone-800 transition-colors cursor-pointer ${
+        className={`col-start-2 row-start-2 w-7 h-7 flex items-center justify-center bite-sm hover:bg-stone-800 transition-colors cursor-pointer ${
           movesBattlefield ? 'text-emerald-400' : 'text-sky-400'
         }`}
         title={movesBattlefield ? 'Arrows move the battlefield (click: move the camera)' : 'Arrows move the camera (click: move the battlefield)'}

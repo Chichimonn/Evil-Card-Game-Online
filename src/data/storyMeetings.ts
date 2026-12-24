@@ -1,3 +1,4 @@
+import type { CampaignRun } from './storyDeck';
 import { linesFor, timesMet, type StoryLevel, type StoryLine } from './story';
 
 /**
@@ -19,12 +20,33 @@ const MEETINGS: { id: string; time: number; lines: StoryLine[] }[] = [
   }
 ];
 
+/** The same lines, with what's left to chance settled: who says them, and what's only said now and then (see StoryLine's anyOf and byChance). */
+export function rollLines(lines: StoryLine[]): StoryLine[] {
+  const said: string[] = [];
+  return lines.map((written) => {
+    const { anyOf, ...rest } = written;
+    const line = anyOf?.length ? { ...rest, speaker: anyOf[Math.floor(Math.random() * anyOf.length)] } : written;
+    const { chance, texts, subjects } = line.byChance ?? { chance: 0, texts: [], subjects: [] };
+    const left = subjects.filter((s) => !said.includes(s));
+    if (left.length === 0 || Math.random() >= chance) return line;
+    const subject = left[Math.floor(Math.random() * left.length)];
+    const text = texts[Math.min(said.length, texts.length - 1)].replace('{}', subject);
+    said.push(subject);
+    return { ...line, text };
+  });
+}
+
 /** A level's conversation for this player, by the levels they've finished (one played again is said as it was the first time). */
-export function dialogueFor(level: StoryLevel, completed: string[]): StoryLine[] | undefined {
+export function dialogueFor(level: StoryLevel, { completed, declined, owned, joined }: CampaignRun): StoryLine[] | undefined {
   if (!level.dialogue) return undefined;
   const doneAt = completed.indexOf(level.id);
   const before = doneAt < 0 ? completed : completed.slice(0, doneAt);
-  let lines = linesFor(level.dialogue, before);
+  let lines = linesFor(level.dialogue, before).filter(
+    ({ ifJoined }) =>
+      !ifJoined ||
+      (owned.some((e) => e.cardId === ifJoined.cardId) &&
+        (ifJoined.level ? before.includes(ifJoined.level) && !declined?.includes(ifJoined.level) : Boolean(joined?.includes(ifJoined.cardId))))
+  );
   MEETINGS.forEach(({ id, time, lines: added }) => {
     const last = lines.map((l) => l.speaker === id || Boolean(l.with?.includes(id))).lastIndexOf(true);
     if (last < 0 || timesMet(id, before) !== time - 1) return;

@@ -370,6 +370,33 @@ export function getTurnStartAdjacencyDamage(
   return out;
 }
 
+/**
+ * Healing a unit gets for starting its turn next to another friendly unit: { trigger:
+ * 'friendlyUnitStartsTurnSurroundingSelf', effects: [{ type: 'heal', target: 'unitStartingTurn', amount }] } (e.g.
+ * Soothing Aura). None for a unit immune to non-damage effects.
+ */
+export function getTurnStartAdjacencyHeal(
+  unit: BattlefieldUnit,
+  hex: string,
+  board: Record<string, BattlefieldUnit>
+): { amount: number; sources: string[] } {
+  const out = { amount: 0, sources: [] as string[] };
+  if (isImmuneToNonDamageEffects(unit)) return out;
+  getSurroundingHexes(hex).forEach((h) => {
+    const n = board[h];
+    if (!n || n.instanceId === unit.instanceId || n.owner !== unit.owner) return;
+    getUnitPassives(n).forEach((p) => {
+      if (p.trigger !== 'friendlyUnitStartsTurnSurroundingSelf') return;
+      (p.effects || []).forEach((e: any) => {
+        if (e.type !== 'heal' || e.target !== 'unitStartingTurn' || typeof e.amount !== 'number') return;
+        out.amount += e.amount;
+        out.sources.push(`${n.card.name}'s ${p.name}`);
+      });
+    });
+  });
+  return out;
+}
+
 /** Tiles a unit with 'unscorchTiles' around it keeps from being scorched (e.g. Deep Freeze). */
 export function getUnscorchedHexes(board: Record<string, BattlefieldUnit>): Set<string> {
   const out = new Set<string>();

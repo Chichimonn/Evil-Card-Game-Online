@@ -25,7 +25,7 @@ export const FaqModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         role="dialog"
         aria-modal="true"
         aria-labelledby="faq-title"
-        className="w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl border border-[#433738] bg-[#272021] shadow-2xl"
+        className="w-full max-w-2xl max-h-[90%] flex flex-col bite-lg border border-[#433738] bg-[#272021] shadow-2xl"
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#433738]">
           <h2 id="faq-title" className="font-serif font-black text-xl text-stone-100 tracking-wide">
@@ -33,7 +33,7 @@ export const FaqModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </h2>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-100 hover:bg-[#3d3334] transition-colors cursor-pointer"
+            className="p-1.5 bite text-stone-400 hover:text-stone-100 hover:bg-[#3d3334] transition-colors cursor-pointer"
             title="Close"
             aria-label="Close"
           >

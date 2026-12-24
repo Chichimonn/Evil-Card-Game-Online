@@ -37,9 +37,9 @@ export const CardChoiceModal: React.FC<CardChoiceModalProps> = ({ title, message
 
   return (
     <div className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in select-none">
-      <div className="w-full max-w-4xl bg-stone-900 border-2 border-amber-500/80 rounded-2xl shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col">
+      <div className="w-full max-w-4xl bg-stone-900 border-2 border-amber-500/80 bite-lg shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col">
         <div className="px-6 py-4 bg-stone-950 border-b border-stone-800 flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-amber-950 border border-amber-400 text-amber-300">
+          <div className="p-2.5 bite-lg bg-amber-950 border border-amber-400 text-amber-300">
             <Sparkles className="w-6 h-6" />
           </div>
           <div>
@@ -79,7 +79,7 @@ export const CardChoiceModal: React.FC<CardChoiceModalProps> = ({ title, message
             </div>
           </div>
           {preview && (
-            <div className="w-60 sm:w-64 shrink-0 hidden md:flex flex-col items-center justify-center p-3 bg-stone-950/70 rounded-xl border border-stone-800">
+            <div className="w-60 sm:w-64 shrink-0 hidden md:flex flex-col items-center justify-center p-3 bg-stone-950/70 bite-lg border border-stone-800">
               <CardPreview card={preview} customArtUrl={customArtMap[preview.id]} />
             </div>
           )}
@@ -90,7 +90,7 @@ export const CardChoiceModal: React.FC<CardChoiceModalProps> = ({ title, message
             <button
               key={o.value}
               onClick={() => onChoose(o.value)}
-              className="px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider bg-stone-700 hover:bg-stone-600 text-stone-100 cursor-pointer transition-colors"
+              className="px-5 py-2.5 bite font-bold text-xs uppercase tracking-wider bg-stone-700 hover:bg-stone-600 text-stone-100 cursor-pointer transition-colors"
             >
               {o.label}
             </button>
@@ -98,8 +98,8 @@ export const CardChoiceModal: React.FC<CardChoiceModalProps> = ({ title, message
           <button
             onClick={() => chosen && onChoose(chosen.value)}
             disabled={!chosen}
-            className={`px-6 py-2.5 rounded-xl font-serif font-black text-xs uppercase tracking-wider transition-all ${
-              chosen ? 'bg-amber-400 hover:bg-amber-300 text-stone-950 shadow-lg ring-2 ring-amber-300 cursor-pointer' : 'bg-stone-800 text-stone-500 cursor-not-allowed'
+            className={`px-6 py-2.5 bite font-serif font-black text-xs uppercase tracking-wider transition-all ${
+              chosen ? 'bg-amber-400 hover:bg-amber-300 text-stone-950 shadow-lg cursor-pointer' : 'bg-stone-800 text-stone-500 cursor-not-allowed'
             }`}
           >
             {chosen ? chosen.label : 'Choose a card'}

@@ -45,7 +45,7 @@ export const TimedYesNoModal: React.FC<TimedYesNoModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm select-none animate-in fade-in">
-      <div className="flex flex-col items-center gap-4 p-6 rounded-2xl bg-stone-900 border-2 border-violet-400/90 shadow-[0_25px_60px_rgba(0,0,0,0.95)] max-w-md w-full text-center">
+      <div className="flex flex-col items-center gap-4 p-6 bite-lg bg-stone-900 border-2 border-violet-400/90 shadow-[0_25px_60px_rgba(0,0,0,0.95)] max-w-md w-full text-center">
         <div className="flex items-center gap-2 text-violet-300 font-mono font-bold text-base uppercase tracking-wider">
           <Zap className="w-5 h-5 text-violet-400" />
           <span>{title}</span>
@@ -55,7 +55,7 @@ export const TimedYesNoModal: React.FC<TimedYesNoModalProps> = ({
         </div>
         <p className="text-sm text-stone-200 font-sans">{question}</p>
 
-        <div className="w-full h-2 rounded-full bg-stone-800 overflow-hidden">
+        <div className="w-full h-2 rounded-none bg-stone-800 overflow-hidden">
           <div
             className="h-full bg-violet-400 transition-[width] duration-100 ease-linear"
             style={{ width: `${(remainingMs / timeLimitMs) * 100}%` }}
@@ -65,13 +65,13 @@ export const TimedYesNoModal: React.FC<TimedYesNoModalProps> = ({
         <div className="flex gap-3 w-full">
           <button
             onClick={() => choose(true)}
-            className="flex-1 py-2 px-4 rounded-lg font-bold text-sm uppercase tracking-wide bg-violet-500 hover:bg-violet-400 text-stone-950 cursor-pointer transition-colors shadow-md"
+            className="flex-1 py-2 px-4 bite font-bold text-sm uppercase tracking-wide bg-violet-500 hover:bg-violet-400 text-stone-950 cursor-pointer transition-colors shadow-md"
           >
             Yes
           </button>
           <button
             onClick={() => choose(false)}
-            className="flex-1 py-2 px-4 rounded-lg font-bold text-sm uppercase tracking-wide bg-stone-700 hover:bg-stone-600 text-stone-100 cursor-pointer transition-colors"
+            className="flex-1 py-2 px-4 bite font-bold text-sm uppercase tracking-wide bg-stone-700 hover:bg-stone-600 text-stone-100 cursor-pointer transition-colors"
           >
             No ({Math.ceil(remainingMs / 1000)}s)
           </button>

@@ -41,17 +41,8 @@ export interface NewsItem {
 }
 
 export const CURRENT_NEWS: NewsItem = {
-  id: 'captains-challenge-wave-50',
-  title: "Captain's Challenge: Wave 50",
-  image: '/assets/news/captains-challenge-wave-50.png',
-  prize: { slots: 10, claimed: 1 },
-  body: `Thank you sincerely for being among the first players to playtest EVIL Card Game! As part of the recent updates, I have added a single-player endless mode to the game. The computer opponent- well, let's just say it still has lots of learning to do. Your job will be to teach it a lesson. 
-
-The Challenge:
-
-Defeat the endless waves piloted by this hapless buffoon up to wave 50. After making it this far, email proof to adamcd@rogers.com in the form of a video or valid combat logs, along with 1. Your prefered name, 2. Your occupation, and 3. Your favourite 1-3 card type(s).
-
-The Prize: ({claimed} already claimed!)
-
-The next ~~10~~ {left} different people to do this will be featured as cards in our upcoming "Captain's Mode", where your EVIL Cards will be given a new objective to defend their most powerful unit. Those players who claim victory will have the chance to fight alongside named characters in the story (to come!) as captains. Stay tuned for more updates!`
+  id: 'campaign-chapter-1',
+  title: 'Campaign Chapter 1: Now Live!',
+  image: '/assets/news/news-pic-2.png',
+  body: `Experience the intro and the first chapter, following our 7 'iconic' characters from humble beginnings to a newfound adventure. Chapter 2 coming Q1 2027!`
 };

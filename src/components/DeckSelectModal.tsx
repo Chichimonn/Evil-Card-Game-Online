@@ -279,7 +279,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({
             id={`deck-dropdown-${player}`}
             value={selectedDeckIds[player]}
             onChange={(e) => setSelectedDeckIds((prev) => ({ ...prev, [player]: e.target.value }))}
-            className="w-full px-4 py-3 bg-stone-950 border border-stone-700 rounded-xl text-stone-100 font-serif text-sm focus:outline-hidden focus:border-sky-400 transition-colors appearance-none cursor-pointer pr-10"
+            className="w-full px-4 py-3 bg-stone-950 border border-stone-700 bite text-stone-100 font-serif text-sm focus:outline-hidden focus:border-sky-400 transition-colors appearance-none cursor-pointer pr-10"
           >
             <option value="" disabled>
               -- Select a Deck --
@@ -312,7 +312,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({
         {/* Selected deck badge & card thumbnails */}
         {selectedDeck ? (
           <div className="flex flex-col gap-2.5 animate-in fade-in duration-150">
-            <div className="p-3 rounded-xl border border-stone-800 bg-stone-950 flex items-center justify-between gap-2.5">
+            <div className="p-3 bite-lg border border-stone-800 bg-stone-950 flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2 min-w-0">
                 <CheckCircle2 className={`w-4 h-4 shrink-0 ${accent === 'sky' ? 'text-sky-400' : 'text-rose-400'}`} />
                 <span className="font-serif font-bold text-sm text-stone-100 truncate block">
@@ -329,7 +329,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({
               <span className="text-[10px] font-mono uppercase text-stone-400 font-semibold">
                 Cards in Deck (Hover to preview):
               </span>
-              <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar p-1 bg-stone-950/80 rounded-xl border border-stone-800">
+              <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar p-1 bg-stone-950/80 bite-lg border border-stone-800">
                 {Array.from(new Set(selectedDeck.cardList.map((c) => c.id))).map((cId) => {
                   const card = selectedDeck.cardList.find((c) => c.id === cId);
                   if (!card) return null;
@@ -352,7 +352,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({
                         <CardThumbnail card={card} />
                       )}
                       {count > 1 && (
-                        <div className="absolute top-0.5 right-0.5 px-1 rounded-full bg-sky-500 text-stone-950 font-mono font-black text-[9px] shadow-sm">
+                        <div className="absolute top-0.5 right-0.5 px-1 bite-chip bg-sky-500 text-stone-950 font-mono font-black text-[9px] shadow-sm">
                           ×{count}
                         </div>
                       )}
@@ -373,11 +373,11 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="w-full max-w-3xl max-h-full bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-3xl max-h-full bg-stone-900 border border-stone-800 bite-lg shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 border-b border-stone-800 flex items-center justify-between bg-stone-950/80">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-sky-950 border border-sky-800/60 text-sky-400">
+            <div className="p-2 bite bg-sky-950 border border-sky-800/60 text-sky-400">
               <Sword className="w-4 h-4" />
             </div>
             <h3 className="font-serif font-bold text-lg text-stone-100">
@@ -386,7 +386,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-stone-400 hover:text-stone-200 rounded-lg hover:bg-stone-800 transition-colors cursor-pointer"
+            className="p-1.5 text-stone-400 hover:text-stone-200 bite hover:bg-stone-800 transition-colors cursor-pointer"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -403,7 +403,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({
         <div className="px-6 py-4 border-t border-stone-800 bg-stone-950 flex items-center justify-end gap-3">
           <button
             onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold text-stone-400 hover:text-stone-200 rounded-lg hover:bg-stone-800 transition-colors cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold text-stone-400 hover:text-stone-200 bite hover:bg-stone-800 transition-colors cursor-pointer"
           >
             Cancel
           </button>
@@ -415,9 +415,9 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({
               }
             }}
             disabled={!canProceed}
-            className={`flex items-center gap-2 px-6 py-2.5 text-sm font-black rounded-xl transition-all uppercase tracking-wider cursor-pointer ${
+            className={`flex items-center gap-2 px-6 py-2.5 text-sm font-black bite transition-all uppercase tracking-wider cursor-pointer ${
               canProceed
-                ? 'bg-red-800 hover:bg-red-700 text-red-50 shadow-lg shadow-red-900/25 ring-2 ring-red-600 active:scale-95'
+                ? 'bg-red-800 hover:bg-red-700 text-red-50 shadow-lg shadow-red-900/25 active:scale-95'
                 : 'opacity-40 cursor-not-allowed bg-stone-800 text-stone-500'
             }`}
             title={!canProceed ? 'Choose a deck for both players to proceed' : 'Proceed to battle'}

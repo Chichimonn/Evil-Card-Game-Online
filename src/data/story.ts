@@ -23,8 +23,11 @@
  * Everyone still there pops out when the conversation ends.
  */
 import type { StoryDeckEntry } from './storyDeck';
+import type { StoryArena } from './storyArena';
 import type { StoryShop } from './storyShop';
+import type { StoryTown, TownPlace } from './storyTown';
 import { CHAPTER_1_MAP } from './storyChapter1';
+import { TOWER_MAP } from './storyTower';
 import { DESERT_BACKGROUND } from './storyBackgrounds';
 import { basicPack, pack } from './storyPacks';
 
@@ -35,24 +38,38 @@ export interface StoryLine {
   startedAt?: Record<string, string>; // other text, by the level the player started the map at (see entrances)
   unlessDone?: string; // left out if the player has finished this level
   ifMet?: { id: string; from?: number; to?: number }; // left out unless the player has met this character (a card id) this many times before (see timesMet)
+  // Left out unless this card came along with the player (and they still have it) at that level (they finished it without passing
+  // it by), or without a level, as an enemy who came over to them in a battle (see surrender)
+  ifJoined?: { level?: string; cardId: string };
+  // Now and then (chance: 0 to 1) something else is said, about a subject picked at random that nobody has brought up yet in this
+  // conversation. texts: how the first one to do so puts it, then how the ones after do ('{}' is where the subject goes).
+  byChance?: { chance: number; texts: string[]; subjects: string[] };
   cutOff?: boolean; // the next line breaks in on this one, by itself, as soon as it's out
   speaker?: string;
+  anyOf?: string[]; // in place of a speaker: one of these, picked at random each time the conversation is had
   with?: string[]; // others who say it in unison with the speaker
   side?: StorySide;
   name?: string;
+  quiet?: boolean; // the speaker stays dimmed, as if they weren't the one talking
   outline?: boolean; // the speaker is only a dark shape, until they say a line without this
   enter?: { id: string; side: StorySide }[];
   leave?: string[];
   gives?: StoryDeckEntry[]; // (theirs once the conversation is over, whether or not they skipped to its end)
   takesGold?: boolean; // all the player's gold is stolen as this line comes, until they finish the level (also if they skip past it)
-  choices?: StoryChoice[]; // (only on a level's last line)
+  choices?: StoryChoice[]; // (only on a level's last line, or on the last one said to an answer: another question)
+  background?: string; // the picture behind the conversation changes to this one from here on (its path)
+  notice?: string; // over the choices: something the player should know before they answer
 }
 
 /** An answer the player can give, and what's said then. */
 export interface StoryChoice {
   label: string;
   lines: StoryLine[];
-  declines?: boolean; // the level is passed by, for good: no battle and no reward
+  declines?: boolean; // the level is passed by, for good (unless it's one the player mayReturn to): no battle and no reward
+  settles?: StoryReward; // the level is finished without its battle, for this reward in place of the usual one
+  visits?: TownPlace; // (in a town) what the player does there next
+  brawl?: { ally: string; foe: string }; // (at its tavern) who fights whom, by card id
+  closed?: boolean; // it can't be picked now
   goesTo?: string; // once the level is finished and its reward seen, on to this one (its id), as if the player had chosen it (unless they've finished it)
 }
 
@@ -67,7 +84,11 @@ export interface RandomBasics {
   randomBasics: string; // the class
   count: number;
 }
-export type StoryWave = (StoryDeckEntry | RandomBasics)[] | RolledWave;
+/** Part of a wave: these units. damage: how much they've already taken as they come in (for a lone unit that's too much for the player at full HP). */
+export interface WaveUnits extends StoryDeckEntry {
+  damage?: number;
+}
+export type StoryWave = (WaveUnits | RandomBasics)[] | RolledWave;
 
 export interface StoryReward {
   cards?: StoryDeckEntry[]; // always these
@@ -80,12 +101,23 @@ export interface StoryReward {
   // of as a deck can hold is picked again, once, and if that's another of those there's no card.
   // reroll: one of any of these classes (or an upgrade that asks for one) is picked again, up to this many times. These are free:
   // the cards passed over aren't ones the player was denied, so they're worth no hidden points.
-  // creatures: no humans. not: none of these classes (or upgrades that ask for one)
-  random?: { count: number; set?: string; cls?: string; not?: string[]; creatures?: boolean; basic: boolean; fought?: boolean; newFirst?: boolean; reroll?: { classes: string[]; times: number } }[];
-  drops?: boolean; // each enemy its battle's waves (the ones not rolled) had may leave its card (see getDropChance), and one of them, picked at random, always does
+  // basic: only basic units, or only upgrades (none: either). creatures: no humans. not: none of these classes (or upgrades that ask for one)
+  random?: { count: number; set?: string; cls?: string; not?: string[]; creatures?: boolean; basic?: boolean; fought?: boolean; newFirst?: boolean; reroll?: { classes: string[]; times: number } }[];
+  packs?: number; // this many booster packs (see storyPacks), each of a different set picked at random
+  drops?: boolean | 'chance'; // each enemy its battle's waves (the ones not rolled) had may leave its card (see getDropChance), and one of them, picked at random, always does (not with 'chance')
   enemyCards?: boolean; // one of each card its battle's waves (the ones not rolled) had that the player has none of
+  unowned?: string; // one of every basic unit of this class that the player has none of
+  topUp?: { cls: string; to: number }; // different random basic units of this class, until the player has this many (every copy of any of them counts)
   // This many different upgrades (promotes, fusions and tributes, of any set) that name something a basic unit in the player's deck is
   upgrades?: number;
+  strong?: boolean; // and a 4 AP unit, as when the player has enough hidden points (see storyDeck's POINTS_FOR_BONUS)
+  // This many different Tribute units that take this many basic units: ones that take any, or that ask for something a basic unit
+  // the player has (in their deck or not) is
+  tributes?: { count: number; of: number };
+  // A 4 AP unit the player has none of, but could bring into play with basic units they have (in their deck or not). If they
+  // have all of those, another copy of one; and if they can't hold any more of them, any other 4 AP unit. copiesOfFirst: how
+  // many copies it is if they've no 4 AP unit at all yet. not: never these (card ids)
+  usable4Ap?: { copiesOfFirst: number; not: string[] };
 }
 
 export interface StoryLevel {
@@ -102,39 +134,75 @@ export interface StoryLevel {
   onward?: string;
   // It's a shop: there's no battle, and after its conversation (only the first time) the player can buy things
   shop?: StoryShop;
+  // It's an arena, which the player can come back to: its battle is an endless one, and losing it doesn't end the campaign
+  arena?: StoryArena;
+  // It's a town, which the player can come back to: after its conversation (only the first time) they pick what to do there
+  town?: StoryTown;
+  quest?: boolean; // the player is here on a quest (see storyTown): it can be played again if it was finished before, and pays twice the gold
   after?: string | string[]; // the level to finish before this one can be played (several: any one of them)
   // (A level with no battle has its conversation in front of this, instead of the map)
   background?: string; // what its battle is fought on: a set, for that set's background, or a picture's path (without one, the default background)
   fork?: string; // levels with the same one are a choice of paths: setting off on one (its battle starting, or finishing it) closes the others for good
+  peaceful?: { ifBeaten: string; dialogue: StoryLine[]; background?: string }; // if the player has beaten this level (its id; passing it by doesn't count), there's only this conversation here: no battle and no reward
+  hardFight?: string; // one of its map's hardest fights, and the rebel faction it's against. The player isn't told: how many they've beaten is for later chapters to look back on
+  mayReturn?: boolean; // passed by on the player's answer, it can still be played later (the roads past it are open meanwhile)
+  turnsBack?: string; // there's only its conversation, after which the player is sent back to this map (its id). It's never finished: it's the same every time they come
+  epilogue?: StoryLine[]; // what's said once its battle is won, before the reward is shown
   // The match it leads to: its waves of enemies, the next one coming in once the last is beaten (as in Endless). (None: the
   // level is only its conversation.)
-  // charge: once only this many enemies are left, with no more waves to come, they use this ability, drawing its path. (Computer opponents use no other
-  // ability that has a path to draw, here or in Endless.)
+  // heldBack: an ability its enemies don't use until this many of them are left, with no more waves to come: their last stand
   // Or deck: the enemy plays a deck of its own, as a player does (see game/cpuDeck): both sides set up, then draw and
   // reinforce, and whoever has no units left loses.
   // allies: units (by card id) that start on the player's side, each in place of a card in their opening hand.
-  // says: what one of the player's units (any one) says as a wave comes in (wave: 1 for the first)
+  // says: what one of the player's units (any one) says as a wave comes in (wave: 1 for the first), or one of the wave's own
+  // (byEnemy), and what the rest of that wave then says together (others). by: only this unit (a card id) says it. seesHuman: not
+  // as the wave comes in, but once, as soon as the player has a human unit in play during it
   // deathCries: what an enemy says as it dies (wave: only in that one, 1 for the first), and what one of the player's units
-  // then says. The next wave waits for them.
+  // then says. The next wave (or winning the battle, if it was the last enemy) waits for them.
   // firstIsAll: the first wave looks like the whole fight. It isn't numbered, and the ones after it count from 1. (Waves
   // before rolled ones are like that anyway.)
-  // ambush: (with a greeting, the first wave is already there as the battle opens, before anything is set up, and says it.) The first time the player's units come to a higher Threat Level than this altogether, the enemy says its line and
+  // background: what it's fought on, if not the level's own (a picture's path).
+  // ambush: (waits: the first wave is already there as the battle opens. And with a greeting, the first wave is already there as the battle opens, before anything is set up, and says it.) The first time the player's units come to a higher Threat Level than this altogether, the enemy says its line and
   // the player's hand is discarded. If that's while they're still setting up, the enemy is there at once and the game starts.
   // surrender: the first of these enemies left with less than this much HP says its line and is gone (it dies, but goes to no
   // graveyard). The player is given its card along with the reward if they win.
+  // endless: as in Endless, its waves never stop, and none of the leaveOut units (card ids) come
   battle?: {
     waves?: StoryWave[];
-    ambush?: { greeting?: string; threatOver: number; text: string };
+    endless?: { leaveOut?: string[] };
+    background?: string;
+    ambush?: { greeting?: string; waits?: boolean; threatOver: number; text: string };
     surrender?: { cardId: string; belowHp: number; text: string };
     deathCries?: { cardId: string; text: string; reply?: string; wave?: number }[];
     firstIsAll?: boolean;
     deck?: StoryDeckEntry[];
     allies?: string[];
-    charge?: { abilityId: string; whenEnemiesLeft: number };
-    says?: { wave: number; text: string }[];
+    brawl?: boolean; // one unit against another, with no cards: it starts by itself, and losing it doesn't end the campaign
+    heldBack?: { abilityId: string; untilEnemiesLeft: number };
+    says?: { wave: number; text: string; byEnemy?: boolean; others?: string; by?: string; seesHuman?: boolean }[];
   };
   // The cards it gives the first time it's finished
   reward?: StoryReward;
+}
+
+/** A way off a map, to another one (leadsTo: its id), once a level is finished (after: its id). */
+export interface StoryExit {
+  x: number;
+  y: number;
+  colour: string;
+  name?: string;
+  leadsTo: string;
+  after: string;
+}
+
+/** What's said at a chapter's checkpoints, from the top: the last line is followed by where the way out leads. */
+export interface StoryCheckpoint {
+  exits: Record<string, string>; // where the next chapter starts, by the level's id
+  thanks: string;
+  next: string;
+  about: string;
+  asks: string; // answered with yes or no
+  starts: string;
 }
 
 export interface StoryMap {
@@ -143,6 +211,7 @@ export interface StoryMap {
   image: string;
   width: number;
   height: number;
+  tileWidth?: number; // for a map whose red dots are too big for the usual tiles to cover
   intro?: StoryLine[]; // plays by itself, after the map's name, the first time a campaign comes to it
   // Where the player begins: a place on the map, with no level of its own. Choosing it plays the intro again, or goes to
   // another map (leadsTo: its id).
@@ -154,7 +223,12 @@ export interface StoryMap {
   // The level the player starts at, by the level they finished on the map before. Its conversation is only for those who
   // start there: to anyone who comes to it later, there's nothing there (NOTHING_HERE).
   entrances?: { after: string; level: string }[];
+  exits?: StoryExit[]; // ways off the map to other ones
+  isSideArea?: boolean; // not a chapter: its name doesn't come up the first time there
   next?: string; // the map that follows, once a level that's one of its entrances is finished
+  // The levels by its ways out are checkpoints: finishing one, or coming back to it, asks the player whether to save their
+  // campaign there (see storyDeck's saveCheckpoint). They can play on either way.
+  checkpoint?: StoryCheckpoint;
 }
 
 // ---- Chapter 0: Blood and Melons ----
@@ -167,7 +241,7 @@ const CHAPTER_0_INTRO: StoryLine[] = [
   { speaker: 'training_fighter', text: 'Nah, I’m all good. I actually kind of have an uneasy feeling in my stomach right now.' },
   { speaker: 'wooden_wall', text: '…' },
   { speaker: 'shoddy_engineer', text: 'Guys, am I imagining it or is there more smoke than usual coming from the village?' },
-  { speaker: 'peasant_fighter', text: 'It’s just the chimneys! We- Oh damn. No we should go check that out!' },
+  { speaker: 'peasant_fighter', text: 'It’s just the chimneys! We- Oh damn. No, we should go check that out!' },
   { speaker: 'shoddy_engineer', text: 'That’s what I mean!' },
   { speaker: 'training_fighter', text: 'Let’s head back! Quickly!' }
 ];
@@ -180,7 +254,7 @@ const LEVEL_1: StoryLine[] = [
   { speaker: 'peasant_fighter', text: 'Yeah!' },
   { speaker: 'training_fighter', text: 'Yeah!' },
   { speaker: 'wooden_wall', text: '…' },
-  { speaker: 'show_off_mage', text: 'You want our supplies? Come and get ‘em!' },
+  { speaker: 'show_off_mage', text: 'You want our supplies? Come and get ’em!' },
   { speaker: 'daring_cavalier#1', text: 'Have at thee!' }
 ];
 
@@ -193,7 +267,7 @@ const LEVEL_2: StoryLine[] = [
   { speaker: 'wooden_wall', text: '…' },
   { speaker: 'drakerider_paladin', side: 'right', text: 'Halt! By order of the king!' },
   { speaker: 'coward_knight', text: 'We surrender!' },
-  { speaker: 'braggart_knight', text: 'No we don’t! Speak for yourself!' },
+  { speaker: 'braggart_knight', text: 'No, we don’t! Speak for yourself!' },
   { speaker: 'drakerider_paladin', text: 'Listen, I’m just used to saying that. They send me to supervise these types of outings.' },
   { speaker: 'drakerider_paladin', text: 'You guys better run if you don’t want more royal forces after you.' },
   { speaker: 'coward_knight', text: 'You’re not going to kill us?' },
@@ -212,7 +286,7 @@ const LEVEL_3_HIGH: StoryLine[] = [
   { speaker: 'peasant_fighter', text: 'Wait! I hear something.' },
   { speaker: 'skirmish_captain', side: 'right', text: 'Halt!' },
   { speaker: 'braggart_knight', text: 'Never!' },
-  { speaker: 'training_fighter', text: 'This guy. Let me do the talking dude.' },
+  { speaker: 'training_fighter', text: 'This guy. Let me do the talking, dude.' },
   { speaker: 'braggart_knight', text: 'Bu-' },
   { speaker: 'skirmish_captain', text: 'Think you can just kill the king’s own forces and get away with it? Men! To battle!' },
   { speaker: 'peasant_fighter', text: 'Come and get us!' }
@@ -228,18 +302,18 @@ const LEVEL_3_LOW: StoryLine[] = [
   { speaker: 'training_fighter', text: 'What?' },
   {
     speaker: 'happy_camper',
-    text: 'Come over here and have a friggin sausage there buddy. Wouldn’t wanna spend so much time in your nice village that you forget to sit around the fire.'
+    text: 'Come over here and have a friggin’ sausage there, buddy. Wouldn’t wanna spend so much time in your nice village that you forget to sit around the fire.'
   },
   { speaker: 'peasant_fighter', text: 'Is this guy alright?' },
   { speaker: 'happy_camper', text: 'Never been better!' },
   { speaker: 'training_fighter', text: 'Actually, all this talk about our village… We should tell him.' },
   { speaker: 'braggart_knight', text: 'We’ve been raided by the king’s forces.' },
-  { speaker: 'happy_camper', text: 'I’ll come along with you, but fire wood is on you!' },
+  { speaker: 'happy_camper', text: 'I’ll come along with you, but firewood is on you!' },
   { speaker: 'peasant_fighter', text: 'Alrighty then…', gives: [{ cardId: 'happy_camper', count: 1 }] },
   // (he's one of them now)
   { speaker: 'happy_camper', side: 'left', text: 'Forget the royals. That’s the least of your worries in these woods.' },
   { speaker: 'wooden_wall', text: '…' },
-  { speaker: 'savage_grizzly', side: 'right', text: 'Sniff sniff' },
+  { speaker: 'savage_grizzly', side: 'right', text: 'Sniff sniff.' },
   { speaker: 'coward_knight', text: 'AHHH! A BEAR!' },
   { speaker: 'happy_camper', text: 'You guys make too much noise!' }
 ];
@@ -255,7 +329,7 @@ const LEVEL_4_LOW: StoryLine[] = [
   { speaker: 'braggart_knight', text: 'We’ll save you!' },
   {
     speaker: 'training_fighter',
-    text: 'Will we though?',
+    text: 'Will we, though?',
     choices: [
       { label: 'Yes', lines: [{ speaker: 'braggart_knight', text: 'Of course! To battle!' }] },
       { label: 'No', declines: true, lines: [{ speaker: 'braggart_knight', text: 'Are you sure we shouldn’t have helped them?' }] }
@@ -305,11 +379,11 @@ const LEVEL_4: StoryLine[] = [
 
 // The jungle road's first level (5-J)
 const LEVEL_5_JUNGLE: StoryLine[] = [
-  { speaker: 'happy_camper', text: 'Chose the jungle eh? That’s what I would’ve done.' },
+  { speaker: 'happy_camper', text: 'Chose the jungle, eh? That’s what I would’ve done.' },
   { speaker: 'braggart_knight', text: 'I’ll slay us a monkey to eat!' },
   { speaker: 'training_fighter', text: 'I’ll find water!' },
   { speaker: 'plant_knight', side: 'right', text: 'Not so fast!' },
-  { speaker: 'braggart_knight', text: 'Trust me buddy, you don’t wanna know what usually happens when someone says that.' },
+  { speaker: 'braggart_knight', text: 'Trust me, buddy, you don’t wanna know what usually happens when someone says that.' },
   { speaker: 'plant_knight', text: 'Why?' },
   { speaker: 'coward_knight', text: 'Shouldn’t we hear her out?' },
   { speaker: 'plant_knight', text: 'We won’t hear it! Humans are a scourge on nature! We stand between you and the jungle!' },
@@ -340,7 +414,7 @@ const LEVEL_6_DESERT: StoryLine[] = [
   { speaker: 'foolish_mage', text: 'Speak for yourself!' },
   { speaker: 'peasant_fighter', text: 'I did…' },
   { speaker: 'desert_cactus_plant#1', side: 'right', text: 'Prickle Prickle Prickle!' },
-  { speaker: 'peasant_fighter', text: 'Did I speak too soon though?' },
+  { speaker: 'peasant_fighter', text: 'Did I speak too soon, though?' },
   { speaker: 'show_off_mage', text: 'Honestly? You might’ve…' },
   { speaker: 'desert_cactus_plant#1', text: 'Prickle!' },
   { speaker: 'desert_cactus_plant#2', side: 'right', text: 'Prickle!' },
@@ -378,7 +452,7 @@ export const INTRO_MAP: StoryMap = {
       dialogue: LEVEL_1,
       battle: {
         waves: [[{ cardId: 'daring_cavalier', count: 3 }]],
-        charge: { abilityId: 'mounted_charge', whenEnemiesLeft: 1 }
+        heldBack: { abilityId: 'mounted_charge', untilEnemiesLeft: 1 }
       },
       reward: {
         cards: [{ cardId: 'daring_cavalier', count: 1 }],
@@ -470,14 +544,13 @@ export const INTRO_MAP: StoryMap = {
       background: 'Flutter of Fairies',
       x: 791,
       y: 672,
-      colour: '#2f4230',
+      colour: '#524630',
       after: 'intro_4',
       dialogue: LEVEL_4_LOW,
       battle: {
         // (the beast, and then those that answer its call)
         waves: [
-          [{ cardId: 'simian_sovereign', count: 1 }],
-          { threat: 3, basic: true, creatures: true },
+          [{ cardId: 'simian_sovereign', count: 1, damage: 14 }],
           { threat: 3, basic: true, creatures: true },
           { threat: 3, basic: true, creatures: true },
           { threat: 3, creatures: true },
@@ -521,7 +594,8 @@ export const INTRO_MAP: StoryMap = {
             { cardId: 'imbued_knight', count: 1 },
             { cardId: 'halberd_fighter', count: 1 }
           ]
-        ]
+        ],
+        heldBack: { abilityId: 'mounted_charge', untilEnemiesLeft: 1 }
       },
       reward: { enemyCards: true, upgrades: 5 }
     },
@@ -575,20 +649,19 @@ export const INTRO_MAP: StoryMap = {
         waves: [
           [{ cardId: 'spitfire_drake', count: 1 }],
           [
-            { cardId: 'flaming_drakeling', count: 3 },
+            { cardId: 'flaming_drakeling', count: 1 },
             { cardId: 'spitfire_drake', count: 1 }
           ],
           [
             { cardId: 'blood_drakeling', count: 2 },
-            { cardId: 'flaming_drakeling', count: 2 },
+            { cardId: 'flaming_drakeling', count: 1 },
             { cardId: 'carrion_drakeling', count: 2 }
           ],
           [
             { cardId: 'platinum_drakeling', count: 1 },
-            { cardId: 'flaming_drakeling', count: 2 },
+            { cardId: 'flaming_drakeling', count: 1 },
             { cardId: 'spitfire_drake', count: 2 }
-          ],
-          [{ cardId: 'spitfire_drake', count: 3 }]
+          ]
         ]
       },
       reward: {
@@ -671,16 +744,12 @@ export const INTRO_MAP: StoryMap = {
             { cardId: 'lumbering_treeback', count: 1 }
           ],
           [
-            { randomBasics: 'Plant', count: 3 },
-            { cardId: 'lumbering_treeback', count: 1 },
-            { cardId: 'elder_pine_treant', count: 1 }
-          ],
-          [
             { cardId: 'elder_pine_treant', count: 2 },
             { cardId: 'plant_knight', count: 2 },
             { randomBasics: 'Plant', count: 2 }
           ]
-        ]
+        ],
+        heldBack: { abilityId: 'log_roll', untilEnemiesLeft: 1 }
       },
       reward: { random: [{ count: 5, cls: 'Plant', basic: true }, ...pack('Wrath of the Elements')] }
     }
@@ -728,7 +797,7 @@ export function getStageAt(lines: StoryLine[], index: number): StageCharacter[] 
 }
 
 /** Every map, in the story's order. */
-export const STORY_MAPS: StoryMap[] = [INTRO_MAP, CHAPTER_1_MAP];
+export const STORY_MAPS: StoryMap[] = [INTRO_MAP, CHAPTER_1_MAP, TOWER_MAP];
 
 /**
  * How many times the player has met a character in this campaign, which they're never told: the finished levels (`completed`)

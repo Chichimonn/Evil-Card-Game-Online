@@ -80,7 +80,7 @@ export const CoinFlipModal: React.FC<CoinFlipModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs animate-in fade-in duration-150 select-none">
-      <div className="w-full max-w-sm bg-stone-900 border border-stone-800 rounded-xl shadow-2xl p-6 flex flex-col items-center text-center gap-5">
+      <div className="w-full max-w-sm bg-stone-900 border border-stone-800 bite-lg shadow-2xl p-6 flex flex-col items-center text-center gap-5">
         {/* Minimal Header */}
         <div className="flex flex-col items-center gap-1">
           <span className="text-[11px] font-mono uppercase tracking-widest text-stone-500 font-bold">
@@ -113,7 +113,7 @@ export const CoinFlipModal: React.FC<CoinFlipModalProps> = ({
               <button
                 onClick={() => handleCallAndFlip('heads', true)}
                 disabled={isFlipping || !canCall}
-                className={`flex-1 py-2.5 rounded-lg font-mono font-bold text-xs border transition-colors cursor-pointer ${
+                className={`flex-1 py-2.5 bite font-mono font-bold text-xs border transition-colors cursor-pointer ${
                   calledSide === 'heads'
                     ? 'bg-stone-200 text-stone-950 border-white'
                     : 'bg-stone-950 hover:bg-stone-800 text-stone-300 border-stone-700 hover:border-stone-500'
@@ -124,7 +124,7 @@ export const CoinFlipModal: React.FC<CoinFlipModalProps> = ({
               <button
                 onClick={() => handleCallAndFlip('tails', true)}
                 disabled={isFlipping || !canCall}
-                className={`flex-1 py-2.5 rounded-lg font-mono font-bold text-xs border transition-colors cursor-pointer ${
+                className={`flex-1 py-2.5 bite font-mono font-bold text-xs border transition-colors cursor-pointer ${
                   calledSide === 'tails'
                     ? 'bg-stone-200 text-stone-950 border-white'
                     : 'bg-stone-950 hover:bg-stone-800 text-stone-300 border-stone-700 hover:border-stone-500'
@@ -168,13 +168,13 @@ export const CoinFlipModal: React.FC<CoinFlipModalProps> = ({
             <div className="flex gap-2.5 w-full mt-1">
               <button
                 onClick={() => handleChooseOrder(winner)}
-                className="flex-1 py-2.5 rounded-lg bg-red-800 hover:bg-red-700 text-red-50 font-mono font-black text-xs transition-colors cursor-pointer active:scale-95"
+                className="flex-1 py-2.5 bite bg-red-800 hover:bg-red-700 text-red-50 font-mono font-black text-xs transition-colors cursor-pointer active:scale-95"
               >
                 Play First
               </button>
               <button
                 onClick={() => handleChooseOrder(winner === 'player1' ? 'player2' : 'player1')}
-                className="flex-1 py-2.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 font-mono font-bold text-xs border border-stone-700 transition-colors cursor-pointer active:scale-95"
+                className="flex-1 py-2.5 bite bg-stone-800 hover:bg-stone-700 text-stone-200 font-mono font-bold text-xs border border-stone-700 transition-colors cursor-pointer active:scale-95"
               >
                 Play Second
               </button>
