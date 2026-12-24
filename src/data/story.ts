@@ -151,6 +151,7 @@ export interface StoryLevel {
   // The match it leads to: its waves of enemies, the next one coming in once the last is beaten (as in Endless). (None: the
   // level is only its conversation.)
   // heldBack: an ability its enemies don't use until this many of them are left, with no more waves to come: their last stand
+  // noRangedPromotes: the cards under its waves' promoted (and fused) units are never ones with a ranged attack
   // Or deck: the enemy plays a deck of its own, as a player does (see game/cpuDeck): both sides set up, then draw and
   // reinforce, and whoever has no units left loses.
   // allies: units (by card id) that start on the player's side, each in place of a card in their opening hand.
@@ -179,6 +180,7 @@ export interface StoryLevel {
     allies?: string[];
     brawl?: boolean; // one unit against another, with no cards: it starts by itself, and losing it doesn't end the campaign
     heldBack?: { abilityId: string; untilEnemiesLeft: number };
+    noRangedPromotes?: boolean;
     says?: { wave: number; text: string; byEnemy?: boolean; others?: string; by?: string; seesHuman?: boolean }[];
   };
   // The cards it gives the first time it's finished
@@ -451,7 +453,8 @@ export const INTRO_MAP: StoryMap = {
       colour: '#293b2a',
       dialogue: LEVEL_1,
       battle: {
-        waves: [[{ cardId: 'daring_cavalier', count: 3 }]],
+        waves: [[{ cardId: 'daring_cavalier', count: 2 }]],
+        noRangedPromotes: true,
         heldBack: { abilityId: 'mounted_charge', untilEnemiesLeft: 1 }
       },
       reward: {

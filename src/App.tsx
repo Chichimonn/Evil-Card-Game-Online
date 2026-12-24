@@ -20243,7 +20243,8 @@ export default function App() {
   const spawnEndlessWave = (wave: number) => {
     const pool = cpuUnitPool(playableCardList).filter((c) => !arenaBattle?.leaveOut?.includes(c.id));
     const basics = pool.filter((c) => c.basic !== false && (c.basic === true || c.reinforce?.mode === 'basic'));
-    const allBasics = playableCardList.filter((c) => c.type !== 'token' && c.basic === true);
+    const noRanged = Boolean(storyLevel?.battle?.noRangedPromotes);
+    const allBasics = playableCardList.filter((c) => c.type !== 'token' && c.basic === true && !(noRanged && c.abilities?.some(isRangedAttackAbility)));
     const storyWave = storyWaves[wave - 1] ?? [];
     const creaturesOnly = !Array.isArray(storyWave) && Boolean(storyWave.creatures);
     const rolled = (units: CardItem[]): { card: CardItem; damage?: number }[] => units.map((card) => ({ card }));
