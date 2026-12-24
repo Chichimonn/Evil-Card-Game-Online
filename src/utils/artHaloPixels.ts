@@ -92,30 +92,33 @@ function blankRowsAtBottom(data: Uint8ClampedArray | Uint8Array, width: number, 
 }
 
 /**
- * The art with its white halo, as new pixels. alignBottom (for standees): the image gets a margin of the halo's width on
- * every side, so the halo around a figure that reaches the edge of its art is drawn in full (spilling past the art's
- * edge), and the figure is moved down so its lowest non-blank pixel is on the bottom edge of the image; a standee drawn
- * bottom-aligned then stands on its platform.
+ * Where the art is in its prepared picture (width by height), so cards and standees can both be drawn from the one copy: margin is
+ * the blank edge added on every side, and blankBelow how many rows are blank below the figure (or its halo).
+ */
+export interface ArtFrame {
+  width: number;
+  height: number;
+  margin: number;
+  blankBelow: number;
+}
+
+/**
+ * The art with its white halo, as new pixels. It gets a margin of the halo's width on every side, so the halo around a figure
+ * that reaches the edge of its art is drawn in full. (See components/HaloedArt for how a card and a standee each place it.)
  */
 export function haloArtPixels(
   src: Uint8ClampedArray | Uint8Array,
   srcWidth: number,
-  srcHeight: number,
-  alignBottom = false
-): { data: Uint8ClampedArray<ArrayBuffer>; width: number; height: number } {
+  srcHeight: number
+): { data: Uint8ClampedArray<ArrayBuffer>; frame: ArtFrame } {
   const radius = haloRadius(srcWidth);
-  const margin = alignBottom ? radius + 1 : 0;
+  const margin = radius + 1;
   const width = srcWidth + margin * 2;
   const height = srcHeight + margin * 2;
-  const work = new Uint8ClampedArray(width * height * 4);
+  const data = new Uint8ClampedArray(width * height * 4);
   for (let y = 0; y < srcHeight; y++) {
-    work.set(src.subarray(y * srcWidth * 4, (y + 1) * srcWidth * 4), ((y + margin) * width + margin) * 4);
+    data.set(src.subarray(y * srcWidth * 4, (y + 1) * srcWidth * 4), ((y + margin) * width + margin) * 4);
   }
-  addWhiteHalo(work, width, height, radius);
-  const shift = alignBottom ? blankRowsAtBottom(work, width, height) : 0;
-  if (shift === 0) return { data: work, width, height };
-  // (moved down: the rows that fall off the bottom are blank)
-  const out = new Uint8ClampedArray(width * height * 4);
-  out.set(work.subarray(0, (height - shift) * width * 4), shift * width * 4);
-  return { data: out, width, height };
+  addWhiteHalo(data, width, height, radius);
+  return { data, frame: { width, height, margin, blankBelow: blankRowsAtBottom(data, width, height) } };
 }

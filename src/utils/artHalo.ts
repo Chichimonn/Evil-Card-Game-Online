@@ -5,14 +5,20 @@ import { useEffect, useState } from 'react';
  * time when the game is built or the dev server starts (see vite.config.ts), so the first load only downloads it; art
  * without a prepared copy (e.g. not processed yet) is cleaned up here in the page, the same way.
  */
-import { haloArtPixels } from './artHaloPixels';
+import { haloArtPixels, type ArtFrame } from './artHaloPixels';
 
-// Prepared copies, by the art file's path under public/assets/art ("standee:" first for the bottom-aligned copy)
-declare const __HALOED_ART__: Record<string, string>;
-const PREPARED: Record<string, string> = typeof __HALOED_ART__ === 'object' && __HALOED_ART__ ? __HALOED_ART__ : {};
+// A picture ready to draw. (No frame: the art as it is, when it couldn't be cleaned up)
+export interface HaloedPicture {
+  src: string;
+  frame?: ArtFrame;
+}
 
-// One processed copy per art path (and per bottom alignment), shared by cards and standees
-const processedArt = new Map<string, Promise<string | null>>();
+// Prepared copies, by the art file's path under public/assets/art
+declare const __HALOED_ART__: Record<string, HaloedPicture>;
+const PREPARED: Record<string, HaloedPicture> = typeof __HALOED_ART__ === 'object' && __HALOED_ART__ ? __HALOED_ART__ : {};
+
+// One processed copy per art path, shared by cards and standees
+const processedArt = new Map<string, Promise<HaloedPicture | null>>();
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -23,13 +29,13 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** The art with its white halo, cleaned up here in the page (alignBottom: the standee copy, see haloArtPixels). */
-async function processArt(src: string, alignBottom = false): Promise<string | null> {
+/** The art with its white halo: its prepared copy, or else cleaned up here in the page. */
+async function processArt(src: string): Promise<HaloedPicture | null> {
   // Prepared ahead of time: just loaded
-  const prepared = PREPARED[`${alignBottom ? 'standee:' : ''}${src.replace(/^\/assets\/art\//, '')}`];
+  const prepared = PREPARED[src.replace(/^\/assets\/art\//, '')];
   if (prepared) {
     try {
-      await loadImage(prepared);
+      await loadImage(prepared.src);
       return prepared;
     } catch {
       // (cleaned up here instead)
@@ -41,31 +47,31 @@ async function processArt(src: string, alignBottom = false): Promise<string | nu
     read.width = img.naturalWidth;
     read.height = img.naturalHeight;
     const readCtx = read.getContext('2d', { willReadFrequently: true });
-    if (!readCtx) return src;
+    if (!readCtx) return { src };
     readCtx.drawImage(img, 0, 0);
     const pixels = readCtx.getImageData(0, 0, read.width, read.height);
-    const out = haloArtPixels(pixels.data, read.width, read.height, alignBottom);
+    const { data, frame } = haloArtPixels(pixels.data, read.width, read.height);
     const canvas = document.createElement('canvas');
-    canvas.width = out.width;
-    canvas.height = out.height;
+    canvas.width = frame.width;
+    canvas.height = frame.height;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return src;
-    ctx.putImageData(new ImageData(out.data, out.width, out.height), 0, 0);
+    if (!ctx) return { src };
+    ctx.putImageData(new ImageData(data, frame.width, frame.height), 0, 0);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-    return blob ? URL.createObjectURL(blob) : src;
+    return blob ? { src: URL.createObjectURL(blob), frame } : { src };
   } catch {
     return null;
   }
 }
 
 /** The cleaned art for the first of these paths that loads, or null if none does. */
-export function getProcessedArt(paths: string[], alignBottom = false): Promise<string | null> {
-  const key = `${alignBottom ? 'bottom:' : ''}${paths.join('|')}`;
+export function getProcessedArt(paths: string[]): Promise<HaloedPicture | null> {
+  const key = paths.join('|');
   let pending = processedArt.get(key);
   if (!pending) {
     pending = (async () => {
       for (const path of Array.from(new Set(paths))) {
-        const result = await processArt(path, alignBottom);
+        const result = await processArt(path);
         if (result) return result;
       }
       return null;
@@ -75,26 +81,26 @@ export function getProcessedArt(paths: string[], alignBottom = false): Promise<s
   return pending;
 }
 
-export type ProcessedArt = { status: 'pending' } | { status: 'ready'; src: string } | { status: 'error' };
+export type ProcessedArt = { status: 'pending' } | ({ status: 'ready' } & HaloedPicture) | { status: 'error' };
 
 /**
- * Cleaned art for a card, trying each path in order (e.g. its own art file, then its declared art). alignBottom: the
- * standee version, with the figure's feet on the bottom edge (see processArt).
+ * Cleaned art for a card, trying each path in order (e.g. its own art file, then its declared art). Drawn with
+ * CardFaceArt or StandeeArt (see components/HaloedArt).
  */
-export function useProcessedArt(paths: string[], alignBottom = false): ProcessedArt {
+export function useProcessedArt(paths: string[]): ProcessedArt {
   const key = paths.join('|');
   const [state, setState] = useState<{ key: string; art: ProcessedArt }>({ key, art: { status: 'pending' } });
 
   useEffect(() => {
     let cancelled = false;
-    getProcessedArt(key.split('|'), alignBottom).then((src) => {
+    getProcessedArt(key.split('|')).then((picture) => {
       if (cancelled) return;
-      setState({ key, art: src ? { status: 'ready', src } : { status: 'error' } });
+      setState({ key, art: picture ? { status: 'ready', ...picture } : { status: 'error' } });
     });
     return () => {
       cancelled = true;
     };
-  }, [key, alignBottom]);
+  }, [key]);
 
   return state.key === key ? state.art : { status: 'pending' };
 }

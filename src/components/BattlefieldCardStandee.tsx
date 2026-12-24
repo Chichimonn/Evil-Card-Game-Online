@@ -2,6 +2,7 @@ import React from 'react';
 import { CardItem, CardAbility } from '../types/card';
 import { PlayerId } from '../types/game';
 import { useProcessedArt } from '../utils/artHalo';
+import { StandeeArt } from './HaloedArt';
 import { getCardArtPaths } from '../utils/cardArt';
 import { unitCost } from '../game/endless';
 
@@ -55,8 +56,7 @@ export const BattlefieldCardStandee: React.FC<BattlefieldCardStandeeProps> = ({
   // Art to try, in order (custom art alone when given), with the white halo drawn around the figure and its feet moved
   // to the bottom edge, so it stands on the middle of its pedestal
   const art = useProcessedArt(
-    customArtUrl ? [customArtUrl] : getCardArtPaths(card),
-    true
+    customArtUrl ? [customArtUrl] : getCardArtPaths(card)
   );
 
   const isPlayer1 = owner === 'player1';
@@ -116,11 +116,10 @@ export const BattlefieldCardStandee: React.FC<BattlefieldCardStandeeProps> = ({
                 transformOrigin: '50% 100%'
               }}
             >
-              <img
-                src={art.src}
+              <StandeeArt
+                art={art}
                 alt={card.name}
-                decoding="async"
-                className="w-full h-full object-contain object-bottom pointer-events-none select-none"
+                className="w-full h-full pointer-events-none select-none"
                 style={{ imageRendering: 'auto', WebkitBackfaceVisibility: 'hidden' }}
               />
             </div>

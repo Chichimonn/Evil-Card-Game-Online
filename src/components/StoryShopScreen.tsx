@@ -10,6 +10,7 @@ import { playCardDrawSound } from '../utils/audio';
 import { getStoryBackgroundPath } from '../utils/storyBackground';
 import { CardThumbnail } from './CardThumbnail';
 import { SPEECH_BOX, SPEECH_TAIL, speechMs } from './SpeechBubble';
+import { StandeeArt } from './HaloedArt';
 
 // Title text with a dark outline, as a level's name has on the map
 export const TITLE_OUTLINE: React.CSSProperties = { WebkitTextStroke: '6px #0c0a09', paintOrder: 'stroke' };
@@ -19,7 +20,7 @@ export const TITLE_OUTLINE: React.CSSProperties = { WebkitTextStroke: '6px #0c0a
  * things so far). asking: what they're saying meanwhile, for as long as it's given.
  */
 export const Shopkeeper: React.FC<{ card: CardItem; thanks?: string; bought: number; asking?: string; height?: string }> = ({ card, thanks = '', bought, asking, height = '46%' }) => {
-  const art = useProcessedArt(getCardArtPaths(card), true);
+  const art = useProcessedArt(getCardArtPaths(card));
   const ref = useRef<HTMLDivElement>(null);
   const [saying, setSaying] = useState(false);
   useEffect(() => {
@@ -38,7 +39,7 @@ export const Shopkeeper: React.FC<{ card: CardItem; thanks?: string; bought: num
     <div className="absolute right-[1%] top-[1%] z-10 pointer-events-none select-none" style={{ height }}>
       <div ref={ref} data-shop-keeper className="h-full">
         {art.status === 'ready' ? (
-          <img src={art.src} alt={card.name} draggable={false} className="h-full w-auto max-w-none drop-shadow-[0_12px_24px_rgba(0,0,0,0.7)]" />
+          <StandeeArt art={art} alt={card.name} className="h-full w-auto max-w-none drop-shadow-[0_12px_24px_rgba(0,0,0,0.7)]" />
         ) : null}
       </div>
       {(asking || (saying && thanks)) && (

@@ -2,6 +2,7 @@ import React from 'react';
 import { CardItem } from '../types/card';
 import { PlayerId } from '../types/game';
 import { useProcessedArt } from '../utils/artHalo';
+import { StandeeArt } from './HaloedArt';
 import { getCardArtPaths } from '../utils/cardArt';
 
 interface StandeePreviewProps {
@@ -26,8 +27,7 @@ export const StandeePreview: React.FC<StandeePreviewProps> = ({
 }) => {
   // (with its feet on the bottom edge, as on the board)
   const art = useProcessedArt(
-    customArtUrl ? [customArtUrl] : getCardArtPaths(card),
-    true
+    customArtUrl ? [customArtUrl] : getCardArtPaths(card)
   );
   const pedestal =
     owner === 'player1'
@@ -48,10 +48,10 @@ export const StandeePreview: React.FC<StandeePreviewProps> = ({
         }`}
       >
         {art.status === 'pending' ? null : art.status === 'ready' ? (
-          <img
-            src={art.src}
+          <StandeeArt
+            art={art}
             alt={card.name}
-            className="w-full h-full object-contain object-bottom"
+            className="w-full h-full"
             style={{ imageRendering: '-webkit-optimize-contrast', transform: 'translateZ(0)' }}
           />
         ) : (

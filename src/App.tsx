@@ -14,7 +14,7 @@ import { HexGridArena, BOARD_ASPECT, BOARD_MAX_WIDTH_REM } from './components/He
 import { DeckSelectModal, SelectableDeck, buildSelectableDecks } from './components/DeckSelectModal';
 import { PlayModeModal } from './components/PlayModeModal';
 import { isCreature } from './data/creatures';
-import { LAST_WORDS, REVENGE_CHANCE, REVENGE_LINES, type StoryLevel } from './data/story';
+import { getSceneCast, LAST_WORDS, REVENGE_CHANCE, REVENGE_LINES, type StoryLevel } from './data/story';
 import { SpeechBubble, speechMs, type Speech } from './components/SpeechBubble';
 import { finishArena } from './data/storyArena';
 import { finishBrawl } from './data/storyTown';
@@ -30,6 +30,8 @@ import {
   cpuUnitPool,
   chooseWaveUnits,
   randomPromotedCards,
+  thinWave,
+  thinnedThreat,
   freeHomeRowHexes,
   pullBackToOwnHalf,
   unitCost
@@ -20243,19 +20245,19 @@ export default function App() {
   const spawnEndlessWave = (wave: number) => {
     const pool = cpuUnitPool(playableCardList).filter((c) => !arenaBattle?.leaveOut?.includes(c.id));
     const basics = pool.filter((c) => c.basic !== false && (c.basic === true || c.reinforce?.mode === 'basic'));
-    const noRanged = Boolean(storyLevel?.battle?.noRangedPromotes);
-    const allBasics = playableCardList.filter((c) => c.type !== 'token' && c.basic === true && !(noRanged && c.abilities?.some(isRangedAttackAbility)));
+    const allBasics = playableCardList.filter((c) => c.type !== 'token' && c.basic === true);
+    const canBeUnder = (c: CardItem) => !(storyLevel?.battle?.noRangedPromotes && c.abilities?.some(isRangedAttackAbility));
     const storyWave = storyWaves[wave - 1] ?? [];
     const creaturesOnly = !Array.isArray(storyWave) && Boolean(storyWave.creatures);
     const rolled = (units: CardItem[]): { card: CardItem; damage?: number }[] => units.map((card) => ({ card }));
     const picks = storyLevel && !isArena
       ? Array.isArray(storyWave)
-        ? storyWave.flatMap((e) => {
+        ? thinWave(storyWave.flatMap((e): { card: CardItem; damage?: number }[] => {
             if ('randomBasics' in e) return rolled(shuffleWith(basics.filter((c) => hasClass(c, e.randomBasics)), matchRandom).slice(0, e.count));
             const card = allCardList.find((c) => c.id === e.cardId);
             return card ? Array.from({ length: e.count }, () => ({ card, damage: e.damage })) : [];
-          })
-        : rolled(chooseWaveUnits(storyWave.threat, (storyWave.basic ? basics : pool).filter((c) => !creaturesOnly || isCreature(c)), matchRandom))
+          }), getSceneCast(storyLevel), matchRandom)
+        : rolled(chooseWaveUnits(thinnedThreat(storyWave.threat), (storyWave.basic ? basics : pool).filter((c) => !creaturesOnly || isCreature(c)), matchRandom))
       : rolled(chooseWaveUnits(waveBudget(wave), pool, matchRandom));
     const pulled = pullBackToOwnHalf(unitsOnBoard, ENDLESS_PLAYER);
     let board = pulled.board;
@@ -20265,7 +20267,12 @@ export default function App() {
       const hex = tiles.shift();
       if (!hex) return;
       // (from the basic units the computer would field itself, e.g. no fairies, when one fits)
-      const promotedCards = randomPromotedCards(card, allBasics.length ? allBasics : basics, matchRandom, creaturesOnly ? basics.filter(isCreature) : basics);
+      const promotedCards = randomPromotedCards(
+        card,
+        (allBasics.length ? allBasics : basics).filter(canBeUnder),
+        matchRandom,
+        (creaturesOnly ? basics.filter(isCreature) : basics).filter(canBeUnder)
+      );
       // Faceless King's Perfect Synthesis: a random passive from among its promoted cards
       const synth = (card.passives || []).some((p) => (p.effects || []).some((e: any) => e.type === 'copyPassive'));
       const passiveChoices = promotedCards.flatMap((c) => c.passives || []);

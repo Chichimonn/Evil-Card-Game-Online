@@ -3,6 +3,7 @@ import { BattlefieldUnit, PlayerId } from '../types/game';
 import { unitMatchesRequirement } from '../utils/reinforceRules';
 import { getHexDistance } from '../utils/hexGridMath';
 import { hasClass } from '../utils/unitClasses';
+import { shuffleWith } from '../utils/rng';
 
 /**
  * Endless (singleplayer): a horde mode against a computer opponent.
@@ -116,6 +117,31 @@ export function chooseWaveUnits(budget: number, pool: CardItem[], random: () => 
     left -= unitCost(card);
   }
   return out;
+}
+
+// The share of a campaign wave's Threat Level that shows up, at least (rounded up)
+const WAVE_SHARE = 2 / 3;
+export const thinnedThreat = (threat: number): number => Math.ceil(threat * WAVE_SHARE);
+
+/**
+ * Who shows up of a campaign wave: its units are a pool, and some of them, picked at random, stay away, as many as can with at
+ * least thinnedThreat of its Threat Level left. mustCome: how many of a card (by its id) always come, if the wave has them.
+ */
+export function thinWave<T extends { card: CardItem }>(wave: T[], mustCome: Record<string, number>, random: () => number): T[] {
+  let threat = wave.reduce((sum, u) => sum + unitCost(u.card), 0);
+  const least = thinnedThreat(threat);
+  const kept: Record<string, number> = {};
+  const away = new Set<T>();
+  const optional = wave.filter((u) => {
+    kept[u.card.id] = (kept[u.card.id] ?? 0) + 1;
+    return kept[u.card.id] > (mustCome[u.card.id] ?? 0);
+  });
+  shuffleWith(optional, random).forEach((u) => {
+    if (threat - unitCost(u.card) < least) return;
+    threat -= unitCost(u.card);
+    away.add(u);
+  });
+  return wave.filter((u) => !away.has(u));
 }
 
 export const homeRow = (player: PlayerId): number => (player === 'player1' ? 1 : 6);

@@ -15,6 +15,7 @@ import { initialCardsData } from '../data/cardsData';
 import { STORY_PEOPLE } from '../data/storyCards';
 import { Deckbuilder } from './Deckbuilder';
 import { useProcessedArt } from '../utils/artHalo';
+import { StandeeArt } from './HaloedArt';
 import { getCardArtPaths } from '../utils/cardArt';
 import { playCardDrawSound } from '../utils/audio';
 import { collectPrize, getPrize, isArenaClosed, visitArena } from '../data/storyArena';
@@ -64,7 +65,7 @@ const StoryCharacter: React.FC<{
   place: number; // 0 nearest the edge, then further in
   spacing: number; // how far apart they stand, in % of the screen's width
 }> = ({ card, id, customArtUrl, side, present, speaking, outlined, place, spacing }) => {
-  const art = useProcessedArt(customArtUrl ? [customArtUrl] : card ? getCardArtPaths(card) : [`/assets/art/${characterCardId(id)}.png`], true);
+  const art = useProcessedArt(customArtUrl ? [customArtUrl] : card ? getCardArtPaths(card) : [`/assets/art/${characterCardId(id)}.png`]);
   const away = side === 'left' ? '-130%' : '130%';
   return (
     <div
@@ -84,11 +85,10 @@ const StoryCharacter: React.FC<{
       }}
     >
       {art.status === 'ready' ? (
-        <img
-          src={art.src}
+        <StandeeArt
+          art={art}
           alt={outlined ? '???' : card?.name ?? id}
-          draggable={false}
-          className="w-full h-full object-contain object-bottom drop-shadow-[0_12px_24px_rgba(0,0,0,0.7)]"
+          className="w-full h-full drop-shadow-[0_12px_24px_rgba(0,0,0,0.7)]"
         />
       ) : art.status === 'error' ? (
         <span className="mb-10 px-4 py-3 bite bg-stone-900 border-2 border-stone-700 font-title text-xl text-stone-200">{card?.name ?? id}</span>

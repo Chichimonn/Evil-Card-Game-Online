@@ -6,6 +6,7 @@ import { formatFusionRequirements, formatTributeRequirements } from '../utils/re
 import { isStraightLineAbility } from '../utils/hexGridMath';
 import { dealsDamageAsPartOfOwnMovement } from '../utils/movementMelee';
 import { useProcessedArt } from '../utils/artHalo';
+import { CardFaceArt } from './HaloedArt';
 import { getCardArtPaths } from '../utils/cardArt';
 import { TYPE_LINES } from '../data/typeLines';
 import { getCardFill, CARD_SURFACE_FILL, type CardFillEdges } from '../utils/classColours';
@@ -614,12 +615,7 @@ export const CardView: React.FC<CardViewProps> = ({
         {/* While the art is being cleaned up, the card face capture waits on this marker */}
         {art.status === 'pending' && <div className="absolute inset-0" data-art-pending={card.id} />}
         {art.status === 'ready' && (
-          <img
-            src={art.src}
-            alt={card.name}
-            data-art-card-id={card.id}
-            className="relative w-full h-full object-cover object-top"
-          />
+          <CardFaceArt art={art} alt={card.name} cardId={card.id} />
         )}
 
         {/* "[no art found]" while the card has no art file */}

@@ -148,7 +148,8 @@ export interface StoryLevel {
   mayReturn?: boolean; // passed by on the player's answer, it can still be played later (the roads past it are open meanwhile)
   turnsBack?: string; // there's only its conversation, after which the player is sent back to this map (its id). It's never finished: it's the same every time they come
   epilogue?: StoryLine[]; // what's said once its battle is won, before the reward is shown
-  // The match it leads to: its waves of enemies, the next one coming in once the last is beaten (as in Endless). (None: the
+  // The match it leads to: its waves of enemies, the next one coming in once the last is beaten (as in Endless), each a pool that
+  // about two thirds of comes from (see thinWave). (None: the
   // level is only its conversation.)
   // heldBack: an ability its enemies don't use until this many of them are left, with no more waves to come: their last stand
   // noRangedPromotes: the cards under its waves' promoted (and fused) units are never ones with a ranged attack
@@ -768,6 +769,26 @@ const MAX_PER_SIDE = 3;
 
 /** The card a character is (see the # in the notes above). */
 export const characterCardId = (id: string) => id.split('#')[0];
+
+/**
+ * How many of each card (by its id) are seen in a level's scenes, before or after its battle, or speak in it: the player has met them,
+ * so they're always there in the waves that have them (see thinWave).
+ */
+export function getSceneCast(level: StoryLevel): Record<string, number> {
+  const seen = new Set<string>();
+  const look = (lines: StoryLine[] = []) =>
+    lines.forEach((l) => {
+      [l.speaker, ...(l.with ?? []), ...(l.anyOf ?? []), ...(l.enter ?? []).map((e) => e.id)].forEach((id) => id && seen.add(id));
+      l.choices?.forEach((c) => look(c.lines));
+    });
+  look(level.dialogue);
+  look(level.epilogue);
+  const cast: Record<string, number> = {};
+  seen.forEach((id) => (cast[characterCardId(id)] = (cast[characterCardId(id)] ?? 0) + 1));
+  const speakers = [...(level.battle?.deathCries ?? []).map((c) => c.cardId), ...(level.battle?.says ?? []).map((s) => s.by), level.battle?.surrender?.cardId];
+  speakers.forEach((id) => id && (cast[id] = Math.max(1, cast[id] ?? 0)));
+  return cast;
+}
 
 /** Who is on stage at a line: everyone who has come in by then (in the order they did) and not left. */
 export function getStageAt(lines: StoryLine[], index: number): StageCharacter[] {
