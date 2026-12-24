@@ -60,8 +60,8 @@ body {
   to { opacity: 1; }
 }
 
-/* The look of every window, panel, button and field: a 2px black border. What holds text (windows, panels, labels, fields) has a
-   quarter circle bitten out of each corner; buttons, and the bars that only hold buttons (button-bar), are square.
+/* What holds text (windows, panels, labels, fields) has a 2px black border, with a quarter circle bitten out of each corner.
+   Buttons, and the bars that only hold buttons (button-bar), are slightly rounded instead, with the border their own classes give them.
    (outside Tailwind's layers, so it wins over any border colour or width beside it. Cards, and anything drawn in a card's place, keep a card's rounded corners: never bite a card)
    bite-lg: windows and panels. bite: smaller ones, and buttons. bite-sm: small buttons and labels. bite-chip: a small label with no border */
 .bite-lg, .bite, .bite-sm, .bite-chip {
@@ -74,7 +74,24 @@ body {
 .bite { border-radius: 8px; }
 .bite-sm { border-radius: 5px; }
 .bite-chip { border-radius: 3px; }
-/* (tabs that hang from an edge: no border or bites on that side) */
+:is(.bite-lg, .bite, .bite-sm):is(input, textarea, select):focus {
+  outline: none;
+  box-shadow: 0 0 0 2px #fcd34d;
+}
+/* (browsers that can't bite corners yet: square ones, never rounded) */
+@supports not (corner-shape: scoop) {
+  .bite-lg, .bite, .bite-sm, .bite-chip { border-radius: 0; }
+}
+/* (buttons, and what's inside them. border: back to what the Tailwind classes beside it say) */
+:where(button, a, [role="button"], .cursor-pointer:not(input, select, textarea), .button-bar, button *):is(.bite-lg, .bite, .bite-sm, .bite-chip) {
+  corner-shape: round;
+  border: revert-layer;
+}
+:where(button, a, [role="button"], .cursor-pointer:not(input, select, textarea), .button-bar, button *).bite-lg { border-radius: 6px; }
+:where(button, a, [role="button"], .cursor-pointer:not(input, select, textarea), .button-bar, button *).bite { border-radius: 4px; }
+:where(button, a, [role="button"], .cursor-pointer:not(input, select, textarea), .button-bar, button *).bite-sm { border-radius: 3px; }
+:where(button, a, [role="button"], .cursor-pointer:not(input, select, textarea), .button-bar, button *).bite-chip { border-radius: 2px; }
+/* (tabs that hang from an edge: no border or corners on that side) */
 .bite-tab-left {
   border-right-width: 0;
   border-top-right-radius: 0;
@@ -84,21 +101,4 @@ body {
   border-top-width: 0;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
-}
-:is(button, a, [role="button"], .cursor-pointer:not(input, select, textarea), .button-bar):is(.bite-lg, .bite, .bite-sm, .bite-chip),
-button :is(.bite-lg, .bite, .bite-sm, .bite-chip) {
-  border-radius: 0;
-}
-/* (borders stay black, so these light up instead) */
-button:is(.bite-lg, .bite, .bite-sm):enabled:not(.cursor-not-allowed):hover {
-  filter: brightness(1.2);
-}
-:is(.bite-lg, .bite, .bite-sm):is(input, textarea, select):focus,
-:is(.bite-lg, .bite, .bite-sm):focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px #fcd34d;
-}
-/* (browsers that can't bite corners yet: square ones, never rounded) */
-@supports not (corner-shape: scoop) {
-  .bite-lg, .bite, .bite-sm, .bite-chip { border-radius: 0; }
 }

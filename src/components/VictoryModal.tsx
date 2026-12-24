@@ -66,7 +66,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
           )}
           <button
             onClick={onPlayAgain}
-            className="flex items-center gap-2 px-6 py-2.5 bite bg-red-800 hover:bg-red-700 text-red-50 font-black text-sm uppercase tracking-wider shadow-lg cursor-pointer active:scale-95"
+            className="flex items-center gap-2 px-6 py-2.5 bite bg-red-800 hover:bg-red-700 text-red-50 font-black text-sm uppercase tracking-wider shadow-lg ring-2 ring-red-600 cursor-pointer active:scale-95"
           >
             {playAgainLabel !== 'Continue' && <RefreshCw className="w-4 h-4" />}
             <span>{playAgainLabel}</span>
