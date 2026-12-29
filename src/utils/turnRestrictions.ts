@@ -700,7 +700,7 @@ export function getUniversalMoveBar(unit: BattlefieldUnit | null | undefined): s
 
 /**
  * "...can only use other universal actions if it has at least 1 card attached" (e.g. Barracks: { type:
- * 'universalActionsNeedAttached', min }): why it can't use the universal Draw, Reinforce and Tag-Team actions now, or
+ * 'universalActionsNeedAttached', min }): why it can't use the universal Draw, Reinforce and Tag Team actions now, or
  * null.
  */
 export function getUniversalActionsBar(unit: BattlefieldUnit | null | undefined): string | null {
@@ -741,7 +741,7 @@ export function canChooseUnitForTurn(
     return { allowed: false, reason: `${unit.card.name} has no AP to take a turn with.` };
   }
   // "This unit cannot ... take a turn" (e.g. Heavy Machine: { type: 'cannotTakeTurn', target: 'self' }; it acts only
-  // through another unit's Tag-Team)
+  // through another unit's Tag Team)
   const noTurn = getUnitPassives(unit).find((p) =>
     (p.effects || []).some((e: any) => e.type === 'cannotTakeTurn' && (!e.target || e.target === 'self'))
   );

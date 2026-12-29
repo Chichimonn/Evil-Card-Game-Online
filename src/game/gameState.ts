@@ -28,7 +28,7 @@ export interface TurnUniversals {
 }
 
 /**
- * A Tag-Team under way ("Choose another friendly unit. That unit may immediately use up to 2AP worth of actions for
+ * A Tag Team under way ("Choose another friendly unit. That unit may immediately use up to 1AP worth of actions for
  * free..."): the partner acts with a temporary AP budget, then the commander's turn goes on (or ends, at 0AP).
  */
 export interface TagTeamState {
@@ -36,7 +36,7 @@ export interface TagTeamState {
   commanderName: string;
   partnerInstanceId: string;
   partnerName: string;
-  // The partner's own AP before the Tag-Team, put back after it (its own next turn is unaffected)
+  // The partner's own AP before the Tag Team, put back after it (its own next turn is unaffected)
   partnerSavedAp: number;
   partnerSavedStartingAp?: number;
   budget: number;
@@ -65,9 +65,9 @@ export interface GameState {
   consecutivePasses: number;
   lastTurnUnitIds: Record<PlayerId, string | null>;
   activeTurnUnitHex: string | null;
-  // The once-per-turn universal actions (Draw, Reinforce, Tag-Team) used this turn by any of the player's units
+  // The once-per-turn universal actions (Draw, Reinforce, Tag Team) used this turn by any of the player's units
   turnUniversals?: TurnUniversals | null;
-  // A Tag-Team under way: the partner is acting (it is activeTurnUnitHex) for the commander, who carries on after
+  // A Tag Team under way: the partner is acting (it is activeTurnUnitHex) for the commander, who carries on after
   tagTeam?: TagTeamState | null;
 
   // Cards and board

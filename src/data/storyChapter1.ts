@@ -49,7 +49,7 @@ const ARRIVAL: StoryLine[] = [
   { speaker: 'training_fighter', text: 'My teacher says AP is the source of everything we do.' },
   { speaker: 'drakerider_paladin', text: 'Right! And the more AP, the bigger of a turn you can take.' },
   { speaker: 'coward_knight', text: 'But what will we do if there’s a scary enemy near us?' },
-  { speaker: 'drakerider_paladin', text: 'Use the Tag Team action with a unit of 3AP or more. It will let another unit take action during your active unit’s turn.' },
+  { speaker: 'drakerider_paladin', text: 'Use the Tag Team action. It will let another unit take action during your active unit’s turn.' },
   { speaker: 'coward_knight', text: 'Thanks! I’ll use it to run away.' },
   { speaker: 'braggart_knight', text: 'If you can!' },
   { speaker: 'drakerider_paladin', text: 'I have to go. It’s not a good look to be talking with rebels.' },

@@ -42,7 +42,7 @@ export const initialCardsData: CardsDataSchema = {
       "id": "demolition_crane",
       "name": "Demolition Crane",
       "hp": 20,
-      "ap": 2,
+      "ap": 1,
       "art": "art/tokens/demolition_crane.png",
       "passives": [
         {
@@ -75,7 +75,7 @@ export const initialCardsData: CardsDataSchema = {
         {
           "id": "wrecking_ball",
           "name": "Wrecking Ball",
-          "cost": 2,
+          "cost": 1,
           "tags": [
             "melee"
           ],
@@ -26192,7 +26192,7 @@ export const initialCardsData: CardsDataSchema = {
           "rangeText": "1",
           "target": "emptyTile",
           "targetText": "empty surrounding tile",
-          "text": "If you do not control a Demolition Crane token, create one on an empty surrounding tile (It is a token with 20HP, 2AP, Passive- Heavy Machine, and Wrecking Ball).",
+          "text": "If you do not control a Demolition Crane token, create one on an empty surrounding tile (It is a token with 20HP, 1AP, Passive- Heavy Machine, and Wrecking Ball).",
           "effects": [
             {
               "type": "createToken",

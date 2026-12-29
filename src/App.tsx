@@ -145,7 +145,7 @@ import {
 } from './utils/providerChain';
 import { applyTurnStartPassives } from './utils/turnStartPassives';
 import { getChosenDirectionMove, getDirectionChoices, needsDirectionChosen } from './utils/chosenDirection';
-import { canUseAbilityThisTurn, isOncePerTurn, canTriggerPassiveThisTurn, recordTurnUsage, recordAbilityUse, freeUseKey, getAttacksUsedThisTurn, isRangedAttackAbility, hasAttackedUnitThisTurn, UNIVERSAL_MOVE_KEY, UNIVERSAL_REINFORCE_KEY, UNIVERSAL_REINFORCE_COST, UNIVERSAL_TAG_TEAM_KEY, TAG_TEAM_COST, TAG_TEAM_BUDGET, TAG_TEAM_MIN_CARD_AP, TAG_TEAM_TEXT } from './utils/turnLimits';
+import { canUseAbilityThisTurn, isOncePerTurn, canTriggerPassiveThisTurn, recordTurnUsage, recordAbilityUse, freeUseKey, getAttacksUsedThisTurn, isRangedAttackAbility, hasAttackedUnitThisTurn, UNIVERSAL_MOVE_KEY, UNIVERSAL_REINFORCE_KEY, UNIVERSAL_REINFORCE_COST, UNIVERSAL_TAG_TEAM_KEY, TAG_TEAM_COST, TAG_TEAM_BUDGET, TAG_TEAM_TEXT } from './utils/turnLimits';
 import {
   getTargetTileScorch,
   getRepeatDamageScorch,
@@ -856,10 +856,10 @@ export default function App() {
     handIndex: number;
     ability: CardAbility;
   } | null>(null);
-  // The once-per-turn universal actions (Draw, Reinforce, Tag-Team) used this turn by any of the player's units
+  // The once-per-turn universal actions (Draw, Reinforce, Tag Team) used this turn by any of the player's units
   // ("Use only once per turn, and only if another friendly unit has not used this ... this turn")
   const [turnUniversals, setTurnUniversals] = useState<TurnUniversals | null>(null);
-  // A Tag-Team under way: the partner is the unit acting (activeTurnUnitHex) until it finishes, then the commander
+  // A Tag Team under way: the partner is the unit acting (activeTurnUnitHex) until it finishes, then the commander
   // carries on with the AP it has left (see startTagTeam / finishTagTeam)
   const [tagTeam, setTagTeam] = useState<TagTeamState | null>(null);
 
@@ -2616,7 +2616,7 @@ export default function App() {
   };
 
   // Switch Turn to Other Player (Rule 6) with pause and overlap transition
-  // endingTagTeamTurn: the turn really ends during a Tag-Team (its commander is gone)
+  // endingTagTeamTurn: the turn really ends during a Tag Team (its commander is gone)
   const switchTurn = (isPass = false, endingTagTeamTurn = false) => {
     // An Assist is free: running out of the assist unit's own AP (or it being defeated) never ends the real turn.
     // The assist finishes on its own and hands the turn back.
@@ -2627,13 +2627,13 @@ export default function App() {
       showNotification("Pending Assist deployment: Place unit on back row or click Cancel Assist.");
       return;
     }
-    // A Tag-Team partner running out of AP (or being done, or gone) never ends the real turn: it hands the turn back to
+    // A Tag Team partner running out of AP (or being done, or gone) never ends the real turn: it hands the turn back to
     // the commander, which carries on
     if (tagTeam && !endingTagTeamTurn) {
       finishTagTeam();
       return;
     }
-    // (the unit that took the turn: during a Tag-Team, its commander, not the partner acting for it)
+    // (the unit that took the turn: during a Tag Team, its commander, not the partner acting for it)
     const unitThatTookTurn = tagTeam
       ? Object.values(unitsOnBoard).find((u) => u.instanceId === tagTeam.commanderInstanceId) || null
       : activeTurnUnitHex
@@ -3094,7 +3094,7 @@ export default function App() {
   // Active unit taking a turn (Rule 6.2)
   const activeTurnUnit = activeTurnUnitHex ? unitsOnBoard[activeTurnUnitHex] || null : null;
   const turnUnitHasActed = unitHasActed(activeTurnUnit);
-  // Draw, Reinforce and Tag-Team: once per turn across all the player's units (a Tag-Team partner shares them)
+  // Draw, Reinforce and Tag Team: once per turn across all the player's units (a Tag Team partner shares them)
   const turnUniversalKey = `${activePlayer}:${turnCount}`;
   const usedThisTurn = (k: 'draw' | 'reinforce' | 'tagTeam'): boolean =>
     turnUniversals?.key === turnUniversalKey && Boolean(turnUniversals[k]);
@@ -4680,60 +4680,40 @@ export default function App() {
     setReinforcePicking(false);
   }, [activeTurnUnit?.instanceId, activePlayer, turnCount]);
 
-  // ---- Tag-Team (2AP) ----
-  // See TAG_TEAM_TEXT (turnLimits). Only units with at least 3AP on their card have it (it isn't shown on the others).
+  // ---- Tag Team (1AP) ----
+  // See TAG_TEAM_TEXT (turnLimits). Any unit can use it, on any other with enough AP on its card.
   // The partner becomes the acting unit (activeTurnUnitHex) with a temporary AP budget; no turn starts or ends for it.
   // When it runs out of AP, is done, or is gone, the turn returns to the commander (which may sit at 0AP meanwhile: the
   // turn doesn't end, see switchTurn). If the commander is gone by then, or has no AP left, the turn ends.
   const tagTeamFinishedRef = useRef<string | null>(null);
 
-  // "Any friendly unit surrounding this one can use Tag Team on it, including units that cannot normally use Tag Team"
-  // (e.g. Heavy Machine: { type: 'tagTeamFromSurrounding' })
-  const isTaggableFromSurrounding = (p: BattlefieldUnit): boolean =>
-    getUnitPassives(p).some((ps) => (ps.effects || []).some((e: any) => e.type === 'tagTeamFromSurrounding'));
-  // Such units around this one (friendly, with AP on their card)
-  const getSurroundingTaggables = (u: BattlefieldUnit): [string, BattlefieldUnit][] => {
-    const uHex = Object.keys(unitsOnBoard).find((h) => unitsOnBoard[h].instanceId === u.instanceId);
-    if (!uHex) return [];
-    return getSurroundingHexes(uHex)
-      .filter((h) => {
-        const p = unitsOnBoard[h];
-        return p && p.owner === u.owner && (p.card.ap || 0) > 0 && isTaggableFromSurrounding(p);
-      })
-      .map((h) => [h, unitsOnBoard[h]] as [string, BattlefieldUnit]);
-  };
-  // The friendly units this unit could tag in (any other with AP on its card); a unit that can't normally use Tag-Team
-  // only those around it that allow it (e.g. a Demolition Crane)
+  // The friendly units this unit could tag in. (The Demolition Crane's "Any friendly unit surrounding this one can use Tag Team
+  // on it" asks for nothing more: any unit can anyway.)
   const getTagTeamPartners = (u: BattlefieldUnit): [string, BattlefieldUnit][] =>
-    (u.card.ap || 0) < TAG_TEAM_MIN_CARD_AP
-      ? getSurroundingTaggables(u)
-      : Object.entries(unitsOnBoard).filter(
-          ([, p]) => p.owner === u.owner && p.instanceId !== u.instanceId && !p.card.isWall && (p.card.ap || 0) > 0
-        );
+    Object.entries(unitsOnBoard).filter(
+      ([, p]) => p.owner === u.owner && p.instanceId !== u.instanceId && !p.card.isWall && (p.card.ap || 0) >= TAG_TEAM_BUDGET
+    );
 
-  // Why the unit taking the turn can't use Tag-Team now, or null if it can
+  // Why the unit taking the turn can't use Tag Team now, or null if it can
   const getTagTeamBlock = (u: BattlefieldUnit | null): string | null => {
     if (gamePhase !== 'playing') return 'not during setup';
     if (!u) return 'Choose a unit to take the turn first.';
-    if (tagTeam) return `${u.card.name} is acting for ${tagTeam.commanderName}'s Tag-Team.`;
+    if (tagTeam) return `${u.card.name} is acting for ${tagTeam.commanderName}'s Tag Team.`;
     const attachedBar = getUniversalActionsBar(u);
     if (attachedBar) return attachedBar;
-    if ((u.card.ap || 0) < TAG_TEAM_MIN_CARD_AP && getSurroundingTaggables(u).length === 0) {
-      return `Only a unit with at least ${TAG_TEAM_MIN_CARD_AP}AP on its card can use Tag-Team (or one next to a unit that lets any surrounding unit tag it in, e.g. a Demolition Crane).`;
-    }
     if (lockedAssist || pendingAssistDeployment || providerChain || readySpellReact) return 'Resolve your current action first.';
     if (abilityReinforcePending && !abilityReinforcePending.apCost) {
       return `${abilityReinforcePending.sourceTitle}: Reinforce ${abilityReinforcePending.card.name} or click Skip first.`;
     }
-    if ((u.usedTurnCounts?.[UNIVERSAL_TAG_TEAM_KEY] || 0) > 0 || usedThisTurn('tagTeam')) return 'A unit has already used Tag-Team this turn (once per turn).';
+    if ((u.usedTurnCounts?.[UNIVERSAL_TAG_TEAM_KEY] || 0) > 0 || usedThisTurn('tagTeam')) return 'A unit has already used Tag Team this turn (once per turn).';
     const heatBlock = getMustMoveFirstBlock(u, unitsOnBoard);
     if (heatBlock) return heatBlock;
-    if (u.currentAp < TAG_TEAM_COST) return `Tag-Team costs ${TAG_TEAM_COST} AP, and ${u.card.name} has ${u.currentAp} AP left.`;
-    if (getTagTeamPartners(u).length === 0) return 'There is no other friendly unit with AP on its card to tag in.';
+    if (u.currentAp < TAG_TEAM_COST) return `Tag Team costs ${TAG_TEAM_COST} AP, and ${u.card.name} has ${u.currentAp} AP left.`;
+    if (getTagTeamPartners(u).length === 0) return `There is no other friendly unit with at least ${TAG_TEAM_BUDGET}AP on its card to tag in.`;
     return null;
   };
 
-  // The Tag-Team tile: choose the partner on the board (or Cancel)
+  // The Tag Team tile: choose the partner on the board (or Cancel)
   const handleTagTeamClick = () => {
     const u = activeTurnUnit;
     const block = getTagTeamBlock(u);
@@ -4747,8 +4727,8 @@ export default function App() {
     setIsMovingMode(false);
     askCardChoice(
       {
-        title: 'Tag-Team',
-        message: `Choose another friendly unit. It may use up to ${TAG_TEAM_BUDGET}AP worth of actions now (or the AP on its card, if lower); then ${u.card.name} carries on.`,
+        title: 'Tag Team',
+        message: `Choose another friendly unit. It may use up to ${TAG_TEAM_BUDGET}AP worth of actions now; then ${u.card.name} carries on.`,
         board: 'unit',
         options: [
           ...getTagTeamPartners(u).map(([h, p]) => ({ label: `${p.card.name} (${h})`, value: p.instanceId, hex: h })),
@@ -4757,14 +4737,14 @@ export default function App() {
       },
       (partnerId) => {
         if (partnerId === 'cancel') return;
-        // Tag-Team is an action an enemy's readied react may interrupt (e.g. Ready Spell)
+        // Tag Team is an action an enemy's readied react may interrupt (e.g. Ready Spell)
         if (offerReadySpellInterrupt({ kind: 'tagTeam', partnerInstanceId: partnerId })) return;
         startTagTeam(partnerId);
       }
     );
   };
 
-  // The commander pays 2AP; the partner takes over as the acting unit with its budget (its own AP is put back after)
+  // The commander pays; the partner takes over as the acting unit with its budget (its own AP is put back after)
   const startTagTeam = (partnerId: string) => {
     const commander = activeTurnUnit;
     const cHex = activeTurnUnitHex;
@@ -4776,10 +4756,10 @@ export default function App() {
     const pHex = Object.keys(unitsOnBoard).find((h) => unitsOnBoard[h].instanceId === partnerId);
     const partner = pHex ? unitsOnBoard[pHex] : null;
     if (!pHex || !partner || partner.owner !== commander.owner) {
-      showNotification('Tag-Team: that unit is no longer in play.');
+      showNotification('Tag Team: that unit is no longer in play.');
       return;
     }
-    const budget = Math.min(TAG_TEAM_BUDGET, partner.card.ap || 0);
+    const budget = TAG_TEAM_BUDGET;
     // "When this unit uses Tag Team on a Demolition Crane, the Demolition Crane deals an additional 2 damage on the first
     // hit of its next attack this turn" (e.g. Smooth Operator: { trigger: 'self.usesTagTeam', effects: [{ type:
     // 'buffNextAttack', target: 'tagTeamPartner', ifPartner: <card id>, amount, scope }] })
@@ -4842,9 +4822,9 @@ export default function App() {
     setMultiStageState(null);
     setIsMovingMode(false);
     playCardDrawSound();
-    appendLog('turn', `${commander.card.name} used Tag-Team: ${partner.card.name} acts with ${budget} AP`);
+    appendLog('turn', `${commander.card.name} used Tag Team: ${partner.card.name} acts with ${budget} AP`);
     showNotification(
-      `Tag-Team: ${partner.card.name} acts now with ${budget} AP. When it's out of AP or you click Done, ${commander.card.name} carries on.`
+      `Tag Team: ${partner.card.name} acts now with ${budget} AP. When it's out of AP or you click Done, ${commander.card.name} carries on.`
     );
   };
 
@@ -4868,14 +4848,14 @@ export default function App() {
     setIsMovingMode(false);
     setPendingFreeMove(null);
     if (!cHex) {
-      showNotification(`Tag-Team: ${tt.partnerName} is done, but ${tt.commanderName} is gone, so the turn ends.`);
+      showNotification(`Tag Team: ${tt.partnerName} is done, but ${tt.commanderName} is gone, so the turn ends.`);
       switchTurn(false, true);
       return;
     }
     const commander = unitsOnBoard[cHex];
     if (commander.currentAp <= 0) {
-      appendLog('turn', `Tag-Team: ${tt.partnerName} is done; ${tt.commanderName} has no AP left`);
-      showNotification(`Tag-Team: ${tt.partnerName} is done. ${tt.commanderName} has no AP left, so the turn ends.`);
+      appendLog('turn', `Tag Team: ${tt.partnerName} is done; ${tt.commanderName} has no AP left`);
+      showNotification(`Tag Team: ${tt.partnerName} is done. ${tt.commanderName} has no AP left, so the turn ends.`);
       switchTurn(false, true);
       return;
     }
@@ -4883,8 +4863,8 @@ export default function App() {
     setActiveTurnUnitHex(cHex);
     setSelectedHex(cHex);
     setFocusCard(null);
-    appendLog('turn', `Tag-Team: ${tt.partnerName} is done; ${tt.commanderName} carries on`);
-    showNotification(`Tag-Team: ${tt.partnerName} is done. ${tt.commanderName} carries on (${commander.currentAp} AP).`);
+    appendLog('turn', `Tag Team: ${tt.partnerName} is done; ${tt.commanderName} carries on`);
+    showNotification(`Tag Team: ${tt.partnerName} is done. ${tt.commanderName} carries on (${commander.currentAp} AP).`);
   };
   const tagTeamBlock = getTagTeamBlock(activeTurnUnit);
 
@@ -13082,9 +13062,9 @@ export default function App() {
         showNotification(`Finish ${lockedAssist.card.name}'s Assist (${lockedAssist.ability.name}) or click Cancel Assist first.`);
         return;
       }
-      // (during a Tag-Team the partner keeps acting until it's done: no other unit can be chosen to take the turn)
+      // (during a Tag Team the partner keeps acting until it's done: no other unit can be chosen to take the turn)
       if (unitOnHex.owner === activePlayer && tagTeam && unitOnHex.instanceId !== tagTeam.partnerInstanceId) {
-        showNotification(`Tag-Team: ${tagTeam.partnerName} is acting for ${tagTeam.commanderName}. Click Done to hand the turn back.`);
+        showNotification(`Tag Team: ${tagTeam.partnerName} is acting for ${tagTeam.commanderName}. Click Done to hand the turn back.`);
         setSelectedHex(hexId);
         return;
       }
@@ -18434,7 +18414,7 @@ export default function App() {
     if (raised.includes('universal:move') || (u.movesThisTurn || 0) > prev.moves) return 'Move';
     if (u.usedUniversalDrawThisTurn && !prev.drew) return 'Draw';
     if ((counts[UNIVERSAL_REINFORCE_KEY] || 0) > (prev.counts[UNIVERSAL_REINFORCE_KEY] || 0)) return 'Reinforce';
-    if ((counts[UNIVERSAL_TAG_TEAM_KEY] || 0) > (prev.counts[UNIVERSAL_TAG_TEAM_KEY] || 0)) return 'Tag-Team';
+    if ((counts[UNIVERSAL_TAG_TEAM_KEY] || 0) > (prev.counts[UNIVERSAL_TAG_TEAM_KEY] || 0)) return 'Tag Team';
     return raised.find((k) => !k.includes(':') && !k.includes('__')) || 'an action';
   };
   // Every change to the board and the card zones goes in the log, whatever caused it (moves, knockbacks, deaths,
@@ -18538,7 +18518,7 @@ export default function App() {
     const key = commitKey(commit);
     if (readySpellAskedRef.current?.key !== key) readySpellAskedRef.current = { key, asked: [] };
     const asked = readySpellAskedRef.current.asked;
-    // (a move, a draw, a reinforce or a Tag-Team is only interrupted by a react that triggers on any action, e.g. Ready Spell)
+    // (a move, a draw, a reinforce or a Tag Team is only interrupted by a react that triggers on any action, e.g. Ready Spell)
     const isAbilityUse = commit.kind === 'hex' || commit.kind === 'ability' || commit.kind === 'promoted';
     const entry = Object.entries(unitsOnBoard).find(
       ([, u]) =>
@@ -20995,20 +20975,16 @@ export default function App() {
         else beginReinforcePicking();
       }
     });
-    // Tag-Team (while one is under way, its banner and Done are in the player's turn panel). Not shown at all on a unit
-    // with under 3AP on its card, which can never use it (unless it is next to a unit any surrounding unit may tag in,
-    // e.g. a Demolition Crane).
-    if ((u.card.ap || 0) >= TAG_TEAM_MIN_CARD_AP || getSurroundingTaggables(u).length > 0) {
-      out.push({
-        key: 'tagTeam',
-        name: 'Tag-Team',
-        cost: `${TAG_TEAM_COST} AP`,
-        text: TAG_TEAM_TEXT,
-        usable: !locked && !tagTeamBlock,
-        why: tagTeamBlock || undefined,
-        onClick: handleTagTeamClick
-      });
-    }
+    // Tag Team (while one is under way, its banner and Done are in the player's turn panel)
+    out.push({
+      key: 'tagTeam',
+      name: 'Tag Team',
+      cost: `${TAG_TEAM_COST} AP`,
+      text: TAG_TEAM_TEXT,
+      usable: !locked && !tagTeamBlock,
+      why: tagTeamBlock || undefined,
+      onClick: handleTagTeamClick
+    });
     // Assist (while one is under way, its banner and Cancel are in the player's turn panel)
     if (!pendingAssistDeployment && !lockedAssist) {
       out.push({
@@ -21558,7 +21534,7 @@ export default function App() {
               >
                 <a
                   role="menuitem"
-                  href="/assets/rules/rules.pdf?v=2026-12-16"
+                  href="/assets/rules/rules.pdf?v=2026-12-29"
                   target="_blank"
                   rel="noopener"
                   onClick={() => setIsGameMenuOpen(false)}

@@ -64,7 +64,7 @@ interface PlayerTurnPanelProps {
   pendingAssistDeployment?: { card: CardItem } | null;
   lockedAssistCard?: CardItem | null;
   onCancelAssist?: () => void;
-  // A Tag-Team under way: the partner acting for the commander, and its Done (hands the turn back)
+  // A Tag Team under way: the partner acting for the commander, and its Done (hands the turn back)
   tagTeam?: { commanderName: string; partnerName: string; budget: number } | null;
   onFinishTagTeam?: (() => void) | null;
   multiStageState?: MultiStageState | null;
@@ -130,7 +130,7 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
             isAssistLocked
               ? "Locked in to Assist ability: Select target on board"
               : tagTeam
-              ? `Tag-Team under way: click Done to hand the turn back to ${tagTeam.commanderName}`
+              ? `Tag Team under way: click Done to hand the turn back to ${tagTeam.commanderName}`
               : "Pass turn to the other player"
           }
         >
@@ -199,11 +199,11 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
             </div>
           )}
 
-          {/* A Tag-Team under way: the partner acts for the commander; Done hands the turn back */}
+          {/* A Tag Team under way: the partner acts for the commander; Done hands the turn back */}
           {tagTeam && (
             <div className="flex flex-col gap-2 p-3 bite-lg bg-sky-950/80 border-2 border-sky-500/80 shadow-md animate-in fade-in">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono font-bold text-xs uppercase tracking-wider text-sky-300">Tag-Team</span>
+                <span className="font-mono font-bold text-xs uppercase tracking-wider text-sky-300">Tag Team</span>
                 <button
                   onClick={onFinishTagTeam || undefined}
                   disabled={!onFinishTagTeam}

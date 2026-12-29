@@ -159,16 +159,15 @@ export const UNIVERSAL_MOVE_KEY = 'universal:move';
 export const UNIVERSAL_REINFORCE_KEY = 'universal:reinforce';
 /** The universal Reinforce action's cost, paid by the unit taking the turn. */
 export const UNIVERSAL_REINFORCE_COST = 2;
-/** usedTurnCounts key counting this unit's Tag-Team actions this turn. */
+/** usedTurnCounts key counting this unit's Tag Team actions this turn. */
 export const UNIVERSAL_TAG_TEAM_KEY = 'universal:tagTeam';
-/** Tag-Team: its cost, the partner's AP budget (or its card's AP, if lower), and the AP the user needs on its card. */
-export const TAG_TEAM_COST = 2;
-export const TAG_TEAM_BUDGET = 2;
-export const TAG_TEAM_MIN_CARD_AP = 3;
-/** Tag-Team's text, as in the rules. */
-export const TAG_TEAM_TEXT = `Choose another friendly unit. That unit may immediately use up to ${TAG_TEAM_BUDGET}AP worth of actions for free. If that unit has less than ${TAG_TEAM_BUDGET}AP on its card, use up that number of AP worth of actions instead. Use only once per turn, only if this unit has at least ${TAG_TEAM_MIN_CARD_AP}AP on its card, and only if another friendly unit has not used this ability this turn.`;
+/** Tag Team: its cost, and the partner's AP budget (which the partner needs at least that much AP on its card for). */
+export const TAG_TEAM_COST = 1;
+export const TAG_TEAM_BUDGET = 1;
+/** Tag Team's text, as in the rules. */
+export const TAG_TEAM_TEXT = `Choose another friendly unit. That unit may immediately use up to ${TAG_TEAM_BUDGET}AP worth of actions for free. Use only once per turn, only if the target unit has at least ${TAG_TEAM_BUDGET}AP on its card, and only if another friendly unit has not used this ability this turn.`;
 
-/** Actions this unit has taken this turn: abilities and the universal actions (Move, Draw, Reinforce, Tag-Team). */
+/** Actions this unit has taken this turn: abilities and the universal actions (Move, Draw, Reinforce, Tag Team). */
 export function getActionsUsedThisTurn(unit: BattlefieldUnit | null | undefined): number {
   if (!unit) return 0;
   return (
