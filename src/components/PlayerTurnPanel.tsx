@@ -67,6 +67,7 @@ interface PlayerTurnPanelProps {
   // A Tag Team under way: the partner acting for the commander, and its Done (hands the turn back)
   tagTeam?: { commanderName: string; partnerName: string; budget: number } | null;
   onFinishTagTeam?: (() => void) | null;
+  versusComputer?: boolean; // Player 2 is the computer
   multiStageState?: MultiStageState | null;
   multiStageTargetInfo?: MultiStageTargetInfo | null;
   onFinishMultiStage?: () => void;
@@ -92,6 +93,7 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
   onCancelAssist,
   tagTeam,
   onFinishTagTeam,
+  versusComputer = false,
   multiStageState,
   multiStageTargetInfo,
   onFinishMultiStage,
@@ -115,7 +117,7 @@ export const PlayerTurnPanel: React.FC<PlayerTurnPanelProps> = ({
               : 'bg-rose-950 border-rose-500 text-rose-200'
           }`}
         >
-          {isPlayer1 ? "Player 1's Turn" : "Player 2's Turn"}
+          {isPlayer1 ? "Player 1's Turn" : versusComputer ? "Computer's Turn" : "Player 2's Turn"}
         </div>
 
         <button

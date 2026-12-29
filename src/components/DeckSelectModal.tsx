@@ -91,6 +91,8 @@ interface DeckSelectModalProps {
   customArtMap: Record<string, string>;
   // Singleplayer (e.g. Endless): only the player's own deck is chosen (the computer doesn't use one)
   singlePlayer?: boolean;
+  // Versus Computer: Player 2's deck is the computer's
+  versusComputer?: boolean;
 }
 
 // Preset decks locked into everyone's list at the bottom (No descriptions)
@@ -226,6 +228,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({
   allCards,
   customArtMap = {},
   singlePlayer = false,
+  versusComputer = false
 }) => {
   const { cardImages } = useCardImages();
   const [selectedDeckIds, setSelectedDeckIds] = useState<Record<DeckPlayer, string>>({ player1: '', player2: '' });
@@ -271,7 +274,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({
           htmlFor={`deck-dropdown-${player}`}
           className={`text-xs font-mono font-bold uppercase tracking-wider ${accent === 'sky' ? 'text-sky-300' : 'text-rose-300'}`}
         >
-          {singlePlayer ? 'Your deck:' : `${PLAYER_LABEL[player]}'s deck:`}
+          {singlePlayer ? 'Your deck:' : `${versusComputer && player === 'player2' ? 'Computer' : PLAYER_LABEL[player]}'s deck:`}
         </label>
 
         <div className="relative">

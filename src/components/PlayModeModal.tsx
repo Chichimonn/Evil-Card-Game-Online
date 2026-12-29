@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Users, Globe, X, Infinity as InfinityIcon, Map, Lock, User, ChevronLeft } from 'lucide-react';
+import { Users, Globe, X, Infinity as InfinityIcon, Map, Lock, User, ChevronLeft, Bot } from 'lucide-react';
 
 interface PlayModeModalProps {
   isOpen: boolean;
   onClose: () => void;
   onHotSeat: () => void;
   onOnline: () => void;
+  onVersusComputer: () => void;
   onEndless: () => void;
   onCampaign?: () => void; // left out while the campaign isn't open to players: shown as coming, locked
 }
@@ -14,11 +15,11 @@ type Players = 'single' | 'multi';
 
 /**
  * Choosing how to play before a match, in two steps: the number of players, then a mode for it.
- * Singleplayer: Endless is waves of computer opponents (see game/endless.ts); Campaign is the story (see StoryMode).
+ * Singleplayer: Versus Computer is a whole match against a deck the computer plays (see game/cpuDeck); Endless is waves of computer opponents (see game/endless.ts); Campaign is the story (see StoryMode).
  * Multiplayer: Online is against someone on another device, through a room code (see OnlineLobbyModal); Hot Seat is
  * both players at this screen.
  */
-export const PlayModeModal: React.FC<PlayModeModalProps> = ({ isOpen, onClose, onHotSeat, onOnline, onEndless, onCampaign }) => {
+export const PlayModeModal: React.FC<PlayModeModalProps> = ({ isOpen, onClose, onHotSeat, onOnline, onVersusComputer, onEndless, onCampaign }) => {
   const [players, setPlayers] = useState<Players | null>(null);
   // (each time it opens, it starts from the first step)
   useEffect(() => {
@@ -125,6 +126,13 @@ export const PlayModeModal: React.FC<PlayModeModalProps> = ({ isOpen, onClose, o
                 </div>
                 <Lock className="w-4 h-4 text-stone-500 shrink-0" />
               </div>}
+              {option({
+                onClick: onVersusComputer,
+                icon: <Bot className="w-5 h-5" />,
+                title: 'Versus Computer',
+                detail: 'Play a match against a deck of your choice.',
+                colour: 'sky'
+              })}
               {option({
                 onClick: onEndless,
                 icon: <InfinityIcon className="w-5 h-5" />,

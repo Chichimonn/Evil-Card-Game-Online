@@ -14,7 +14,12 @@ interface CoinFlipModalProps {
   onCall?: (side: 'heads' | 'tails') => void;
   remoteCall?: 'heads' | 'tails' | null;
   remoteOrder?: PlayerId | null;
+  // Player 2 is the computer: it calls the flip, and goes first if it wins
+  versusComputer?: boolean;
 }
+
+const COMPUTER_CALLS_MS = 900;
+const COMPUTER_CHOOSES_MS = 1600;
 
 export const CoinFlipModal: React.FC<CoinFlipModalProps> = ({
   isOpen,
@@ -24,7 +29,8 @@ export const CoinFlipModal: React.FC<CoinFlipModalProps> = ({
   canChoose = () => true,
   onCall,
   remoteCall = null,
-  remoteOrder = null
+  remoteOrder = null,
+  versusComputer = false
 }) => {
   const [caller] = useState<PlayerId>('player2'); // Player 1 flips, Player 2 calls
   const [calledSide, setCalledSide] = useState<'heads' | 'tails' | null>(null);
@@ -50,9 +56,24 @@ export const CoinFlipModal: React.FC<CoinFlipModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, remoteOrder, winner]);
 
+  // The computer's call, then its choice of order
+  const player2Name = versusComputer ? 'the computer' : 'Player 2';
+  useEffect(() => {
+    if (!isOpen || !versusComputer || calledSide) return;
+    const timer = setTimeout(() => handleCallAndFlip(random() < 0.5 ? 'heads' : 'tails'), COMPUTER_CALLS_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, versusComputer, calledSide]);
+  useEffect(() => {
+    if (!isOpen || !versusComputer || winner !== 'player2') return;
+    const timer = setTimeout(() => handleChooseOrder('player2'), COMPUTER_CHOOSES_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, versusComputer, winner]);
+
   if (!isOpen) return null;
 
-  const handleCallAndFlip = (side: 'heads' | 'tails', local = false) => {
+  function handleCallAndFlip(side: 'heads' | 'tails', local = false) {
     if (isFlipping || calledSide) return;
     if (local) onCall?.(side);
     setCalledSide(side);
@@ -71,12 +92,12 @@ export const CoinFlipModal: React.FC<CoinFlipModalProps> = ({
       setIsFlipping(false);
       playCardDrawSound();
     }, 1000);
-  };
+  }
 
-  const handleChooseOrder = (firstPlayer: PlayerId) => {
+  function handleChooseOrder(firstPlayer: PlayerId) {
     playCardDrawSound();
     onComplete(firstPlayer);
-  };
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs animate-in fade-in duration-150 select-none">
@@ -106,7 +127,7 @@ export const CoinFlipModal: React.FC<CoinFlipModalProps> = ({
         {!winner && (
           <div className="flex flex-col items-center gap-3 w-full">
             <p className="text-xs text-stone-400">
-              <span className="text-sky-400 font-semibold">P1</span> flips. <span className="text-rose-400 font-semibold">P2</span>, call:
+              <span className="text-sky-400 font-semibold">P1</span> flips. <span className="text-rose-400 font-semibold">{versusComputer ? 'Computer' : 'P2'}</span>, call:
             </p>
 
             <div className="flex gap-2.5 w-full">
@@ -140,7 +161,7 @@ export const CoinFlipModal: React.FC<CoinFlipModalProps> = ({
               </span>
             )}
             {!canCall && !isFlipping && (
-              <span className="text-[11px] font-mono text-stone-400 animate-pulse">Waiting for Player 2 to call…</span>
+              <span className="text-[11px] font-mono text-stone-400 animate-pulse">Waiting for {player2Name} to call…</span>
             )}
           </div>
         )}
@@ -154,7 +175,7 @@ export const CoinFlipModal: React.FC<CoinFlipModalProps> = ({
               </span>
               <span className="text-xs text-stone-400 mt-1">
                 <strong className={winner === 'player1' ? 'text-sky-400' : 'text-rose-400'}>
-                  {winner === 'player1' ? 'Player 1' : 'Player 2'}
+                  {winner === 'player1' ? 'Player 1' : versusComputer ? 'The computer' : player2Name}
                 </strong>{' '}
                 won the flip.
               </span>
@@ -162,7 +183,7 @@ export const CoinFlipModal: React.FC<CoinFlipModalProps> = ({
 
             {!canChoose(winner) ? (
               <span className="text-[11px] font-mono text-stone-400 animate-pulse">
-                Waiting for {winner === 'player1' ? 'Player 1' : 'Player 2'} to choose who goes first…
+                Waiting for {winner === 'player1' ? 'Player 1' : player2Name} to choose who goes first…
               </span>
             ) : (
             <div className="flex gap-2.5 w-full mt-1">

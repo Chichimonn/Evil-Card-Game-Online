@@ -916,6 +916,20 @@ export default function App() {
   const storyBattlePickRef = useRef<StoryLevel | null>(null);
   const [storyBattle, setStoryBattle] = useState<StoryLevel | null>(null);
   const storyLevel = endlessMode ? storyBattle : null;
+  // Versus Computer: an ordinary match (coin flip, both decks, no waves) that the computer plays Player 2's side of
+  const versusPickRef = useRef(false);
+  const [isVersusDeckSelect, setIsVersusDeckSelect] = useState(false);
+  const [versusMode, setVersusMode] = useState(false);
+  const isVersus = endlessMode && versusMode;
+  // (which singleplayer deck picker to open, if it's one)
+  const openDeckSelect = (kind: 'hotSeat' | 'versus' | 'endless') => {
+    endlessDeckPickRef.current = kind !== 'hotSeat';
+    versusPickRef.current = kind === 'versus';
+    setIsEndlessDeckSelect(kind === 'endless');
+    setIsVersusDeckSelect(kind === 'versus');
+    setIsDeckSelectOpen(true);
+  };
+  const sideName = (player: PlayerId): string => (player === 'player1' ? 'Player 1' : isVersus ? 'Computer' : 'Player 2');
   const storyWaves = storyLevel?.battle?.waves ?? [];
   // (one in an arena has Endless's own waves, which never stop, and losing it doesn't end the campaign: see data/storyArena)
   const arenaBattle = storyLevel?.arena ? storyLevel.battle?.endless : undefined;
@@ -931,7 +945,7 @@ export default function App() {
     return wave > unnumbered && storyWaves.length > 1 ? `Wave ${wave - unnumbered} of ${storyWaves.length - unnumbered}` : '';
   };
   // The computer has a deck and a hand of its own in this match, and plays them (see game/cpuDeck)
-  const cpuHasDeck = Boolean(storyLevel?.battle?.deck);
+  const cpuHasDeck = isVersus || Boolean(storyLevel?.battle?.deck);
   // The campaign chooses its own battlefield background (the level's own, or the default one): the player can't change it there
   const boardBackgroundSrc = storyLevel ? storyLevel.battle?.background ?? getStoryBackgroundPath(storyLevel) : boardBackgroundChoices[boardBackgroundIndex];
   useEffect(() => {
@@ -1459,7 +1473,10 @@ export default function App() {
 
     endlessDeckPickRef.current = false;
     setEndlessMode(endless);
-    const cpuPlaysDeck = endless && Boolean(storyBattlePickRef.current?.battle?.deck);
+    const versus = endless && versusPickRef.current && !storyBattlePickRef.current;
+    versusPickRef.current = false;
+    setVersusMode(versus);
+    const cpuPlaysDeck = versus || (endless && Boolean(storyBattlePickRef.current?.battle?.deck));
     setStoryBattle(endless ? storyBattlePickRef.current : null);
     storyBattlePickRef.current = null;
     setEndlessWave(0);
@@ -1585,7 +1602,7 @@ export default function App() {
     if (pictureChoices.length > 0) setBoardBackgroundIndex(pictureChoices[Math.floor(Math.random() * pictureChoices.length)]);
 
     setActiveTab('play');
-    if (endless) {
+    if (endless && !versus) {
       // Endless: no coin flip, the player goes first
       setIsCoinFlipOpen(false);
       handleCoinFlipComplete(ENDLESS_PLAYER);
@@ -1610,7 +1627,7 @@ export default function App() {
     setP2HasCycled(false);
     setTurnCount(1);
     setMatchTallies(null);
-    showNotification(`${firstPlayer === 'player1' ? 'Player 1' : 'Player 2'} won the coin flip and chose to go first! Pregame Reinforcement Phase begins (Rule 5).`);
+    showNotification(`${sideName(firstPlayer)} won the coin flip and chose to go first! Pregame Reinforcement Phase begins (Rule 5).`);
   };
 
   // Handle "Start Game" action during pregame reinforcement setup (Rule 5)
@@ -1625,7 +1642,7 @@ export default function App() {
       const next: PlayerId = activePlayer === 'player1' ? 'player2' : 'player1';
       setActivePlayer(next);
       setBoardYaw(next === 'player1' ? 0 : 180);
-      showNotification(`${activePlayer === 'player1' ? 'Player 1' : 'Player 2'} chose Start! If ${next === 'player1' ? 'Player 1' : 'Player 2'} also chooses Start in a row, the game will begin.`);
+      showNotification(`${sideName(activePlayer)} chose Start! If ${sideName(next)} also chooses Start in a row, the game will begin.`);
     }
   };
 
@@ -1706,7 +1723,7 @@ export default function App() {
     const next: PlayerId = activePlayer === 'player1' ? 'player2' : 'player1';
     setActivePlayer(next);
     setBoardYaw(next === 'player1' ? 0 : 180);
-    showNotification(`Cycled ${selectedIndices.length} card(s) to the bottom of the deck and drew ${selectedIndices.length} new card(s) from the top! It is now ${next === 'player1' ? 'Player 1' : 'Player 2'}'s setup turn.`);
+    showNotification(`Cycled ${selectedIndices.length} card(s) to the bottom of the deck and drew ${selectedIndices.length} new card(s) from the top! It is now ${sideName(next)}'s setup turn.`);
   };
 
   const resetToOriginalPerspective = () => {
@@ -1894,7 +1911,7 @@ export default function App() {
       }
       return;
     }
-    if (endlessMode) {
+    if (endlessMode && !isVersus) {
       if (p1Units.length === 0) {
         const cleared = Math.max(0, endlessWave - 1);
         setWinner(ENDLESS_CPU);
@@ -1914,7 +1931,7 @@ export default function App() {
       }
       if (p2Units.length === 0 && p1Units.length > 0) {
         setWinner('player1');
-        setVictoryReason('Player 2 has no non-token units left on the board.');
+        setVictoryReason(`${sideName('player2')} has no non-token units left on the board.`);
         setIsVictoryOpen(true);
         return;
       }
@@ -5419,7 +5436,7 @@ export default function App() {
       const next = activePlayer === 'player1' ? 'player2' : 'player1';
       setActivePlayer(next);
       setBoardYaw(next === 'player1' ? 0 : 180);
-      showNotification(`Reinforced ${cardToPlace.name}! Now ${next === 'player1' ? 'Player 1' : 'Player 2'}'s setup turn.`);
+      showNotification(`Reinforced ${cardToPlace.name}! Now ${sideName(next)}'s setup turn.`);
       return;
     }
 
@@ -20016,7 +20033,7 @@ export default function App() {
     ![
       ...Object.values(board),
       // (in a campaign match, an enemy that's only being carried or up in the air isn't beaten)
-      ...(storyLevel
+      ...(storyLevel || isVersus
         ? [...Object.values(board).flatMap((u) => (u.carriedUnit ? [u.carriedUnit.unit] : [])), ...Object.values(airborneUnits).map((a) => a.unit)]
         : [])
     ].some((u) => u.owner === ENDLESS_CPU && u.card.type !== 'token' && !u.card.isWall);
@@ -20032,7 +20049,8 @@ export default function App() {
     popupQueue.length > 0 ||
     Boolean(multiStageState || pendingFreeMove || pendingRabbleMove || pendingMomentumCharge || pendingAttackReplayHex || readySpellReact);
   useEffect(() => {
-    if (!endlessMode || activeTab !== 'play' || winner || gamePhase !== 'playing') return;
+    // (no waves in Versus Computer: the computer's last unit gone is the match won, checked below)
+    if (!endlessMode || isVersus || activeTab !== 'play' || winner || gamePhase !== 'playing') return;
     if (!isEndlessWaveCleared(unitsOnBoard)) {
       endlessClearedOnTurnRef.current = null;
       return;
@@ -20109,23 +20127,28 @@ export default function App() {
   }, [endlessMode, activeTab, winner, gamePhase, endlessBusy, isResolving, dying, unitsOnBoard, endlessWave, activePlayer, turnCount]);
   // A side whose last unit is gone has lost, however it went: the checks made as units die can miss the last one when it's
   // also the first of the match to die (e.g. crushed by Bounce Up High's landing), so it's checked again once all is settled.
+  // (In Versus Computer that goes for the computer's side too. Elsewhere its last unit is a wave cleared, or the battle won: see above.)
   const lastPlayerIdsRef = useRef<string[]>([]);
+  const lastCpuIdsRef = useRef<string[]>([]);
   useEffect(() => {
     if (!endlessMode || activeTab !== 'play' || winner || gamePhase !== 'playing') {
       lastPlayerIdsRef.current = [];
+      lastCpuIdsRef.current = [];
       return;
     }
-    const mine = [...Object.values(unitsOnBoard).flatMap((u) => (u.carriedUnit ? [u, u.carriedUnit.unit] : [u])), ...Object.values(airborneUnits).map((a) => a.unit)].filter(
-      (u) => u.owner === ENDLESS_PLAYER && u.card.type !== 'token' && !u.card.isWall
+    const inPlay = [...Object.values(unitsOnBoard).flatMap((u) => (u.carriedUnit ? [u, u.carriedUnit.unit] : [u])), ...Object.values(airborneUnits).map((a) => a.unit)].filter(
+      (u) => u.card.type !== 'token' && !u.card.isWall
     );
-    if (mine.length > 0) {
-      lastPlayerIdsRef.current = mine.map((u) => u.instanceId);
-      return;
-    }
-    const ids = lastPlayerIdsRef.current;
-    if (ids.length === 0 || isResolving || dying || isTurnTransitioning) return;
     // (one that left play alive isn't a kill: see checkVictory)
-    if (!unitKilledRef.current && ids.every((id) => leftPlayAliveRef.current.has(id))) return;
+    const isGone = (player: PlayerId, last: React.MutableRefObject<string[]>): boolean => {
+      const units = inPlay.filter((u) => u.owner === player);
+      if (units.length > 0) last.current = units.map((u) => u.instanceId);
+      const ids = last.current;
+      return units.length === 0 && ids.length > 0 && (unitKilledRef.current || !ids.every((id) => leftPlayAliveRef.current.has(id)));
+    };
+    const isPlayerGone = isGone(ENDLESS_PLAYER, lastPlayerIdsRef);
+    const isCpuGone = isVersus && isGone(ENDLESS_CPU, lastCpuIdsRef);
+    if ((!isPlayerGone && !isCpuGone) || isResolving || dying || isTurnTransitioning) return;
     const timer = setTimeout(() => {
       unitKilledRef.current = true;
       setUnitKilled(true);
@@ -20484,7 +20507,7 @@ export default function App() {
     const ownInterrupt = Boolean(readySpellReact?.started && readySpellReact.reactorOwner === ENDLESS_CPU);
     if (openDecision() || popupQueue.length > 0 || isCpuActingPrompt || (readySpellReact && !ownInterrupt)) return;
     // (a new wave is about to arrive: wait for it)
-    if (gamePhase === 'playing' && isEndlessWaveCleared(unitsOnBoard)) return;
+    if (gamePhase === 'playing' && !isVersus && isEndlessWaveCleared(unitsOnBoard)) return;
     const timer = setTimeout(() => {
       runCpuStep();
       setCpuTick((t) => t + 1);
@@ -21676,10 +21699,8 @@ export default function App() {
           onClose={() => setIsPlayModeOpen(false)}
           onHotSeat={() => {
             setIsPlayModeOpen(false);
-            endlessDeckPickRef.current = false;
-            setIsEndlessDeckSelect(false);
             if (!isOnline()) setLocalPlayer(null);
-            setIsDeckSelectOpen(true);
+            openDeckSelect('hotSeat');
           }}
           onOnline={() => {
             setIsPlayModeOpen(false);
@@ -21688,11 +21709,13 @@ export default function App() {
             setEndlessMode(false);
             setIsLobbyOpen(true);
           }}
+          onVersusComputer={() => {
+            setIsPlayModeOpen(false);
+            openDeckSelect('versus');
+          }}
           onEndless={() => {
             setIsPlayModeOpen(false);
-            endlessDeckPickRef.current = true;
-            setIsEndlessDeckSelect(true);
-            setIsDeckSelectOpen(true);
+            openDeckSelect('endless');
           }}
           onCampaign={() => {
             setIsPlayModeOpen(false);
@@ -21736,6 +21759,7 @@ export default function App() {
           allCards={playableCardList}
           customArtMap={customArtMap}
           singlePlayer={isEndlessDeckSelect}
+          versusComputer={isVersusDeckSelect}
         />
       </div>
 
@@ -21749,13 +21773,14 @@ export default function App() {
             handleCoinFlipComplete(first);
           }}
           random={matchRandom}
-          canCall={!onlineMatchRef.current || localPlayer === 'player2'}
-          canChoose={(w) => !onlineMatchRef.current || localPlayer === w}
+          canCall={isVersus ? false : !onlineMatchRef.current || localPlayer === 'player2'}
+          canChoose={(w) => isVersus ? w === ENDLESS_PLAYER : !onlineMatchRef.current || localPlayer === w}
           onCall={(side) => {
             if (onlineMatchRef.current) roomRef.current?.send('coin_call', { side });
           }}
           remoteCall={coinRemote.call}
           remoteOrder={coinRemote.order}
+          versusComputer={isVersus}
         />
       </div>
 
@@ -21777,7 +21802,7 @@ export default function App() {
           winner={winner}
           reason={victoryReason}
           title={
-            storyLevel
+            storyLevel || isVersus
               ? winner === 'player1' ? 'Victory!' : winner === 'draw' ? 'Draw' : 'Defeat'
               : endlessMode ? `Endless run over: wave ${endlessWave}` : undefined
           }
@@ -21811,9 +21836,7 @@ export default function App() {
               return;
             }
             setIsVictoryOpen(false);
-            endlessDeckPickRef.current = endlessMode;
-            setIsEndlessDeckSelect(endlessMode);
-            setIsDeckSelectOpen(true);
+            openDeckSelect(isVersus ? 'versus' : endlessMode ? 'endless' : 'hotSeat');
           }}
           onClose={() => setIsVictoryOpen(false)}
         />
@@ -22177,7 +22200,7 @@ export default function App() {
             {/* Endless (single player): the banner gives the wave instead, for the whole match */}
             {endlessMode && (gamePhase === 'setup' || gamePhase === 'playing') && !winner ? (
               <div className="w-full text-center px-4 py-3 bite bg-stone-900/95 border-2 border-amber-500/80 text-amber-200 text-xl font-title shadow-xl slow-pulse" style={pulseInStep()}>
-                {storyLevel && !isArena
+                {(storyLevel && !isArena) || isVersus
                   ? cpuHasDeck && gamePhase === 'setup'
                     ? activePlayer === ENDLESS_PLAYER ? 'Set up your units' : 'The enemy is setting up'
                     : endlessWave === 0 && !cpuHasDeck
@@ -22495,7 +22518,7 @@ export default function App() {
                             : 'bg-rose-950 border-rose-500 text-rose-200'
                         }`}
                       >
-                        {activePlayer === 'player1' ? "Player 1's Setup Turn" : "Player 2's Setup Turn"}
+                        {activePlayer === 'player1' ? "Player 1's Setup Turn" : endlessMode ? "Computer's Setup Turn" : "Player 2's Setup Turn"}
                       </div>
                       {/* Indicator throughout reinforcement phase */}
                       <div className="flex items-center gap-1.5 px-2 py-0.5 bite-sm bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 text-[10px] font-mono font-bold shadow-xs">
@@ -22559,6 +22582,7 @@ export default function App() {
                     pendingAssistDeployment={pendingAssistDeployment}
                     lockedAssistCard={lockedAssist?.card}
                     onCancelAssist={handleCancelAssist}
+                    versusComputer={endlessMode}
                     tagTeam={tagTeam}
                     onFinishTagTeam={
                       tagTeam && !activeAbility && !multiStageState && !providerChain && !anyPopupOpen && !cardChoicePrompt && !lockedAssist && !pendingAssistDeployment
